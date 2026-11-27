@@ -12,11 +12,13 @@
   - **(a) Un script hors du paquet**, dans un dossier `scripts/` : aucune règle touchée, mais du code exécuté en production échappe aux contrats d'imports, et double `tests/rejeu/partie_reference.py`.
   - **(b) Un module à la racine du paquet**, à côté de `fourx/__main__.py`, que les contrats d'imports ne couvrent pas : une seule fonction pour les tests, la CI et la page, mais un usage aujourd'hui limité au lanceur du jeu s'étend sans que le niveau 1 le prévoie.
   - **(c) `tools` peut importer `clients` et `policies`** : tout le code de l'observabilité dans un seul paquet, au prix d'un paquet d'outils moins contraint.
-- **Décision :** l'option (c), choisie par le propriétaire le 2026-11-26. `tools` peut importer `core`, `schema`, `server`, `clients` et `policies`. Il ne peut toujours pas importer `training`.
+  - **(d) Un mode « partie générée » du lanceur du jeu** (`python -m fourx --partie-generee`), sans écran : `src/fourx/__main__.py` assemble déjà serveur, PNJ et politiques, et `tools` ne ferait que lire des dossiers de parties déjà jouées. Aucune règle touchée, mais le lanceur, prévu pour jouer, gagne un second usage. Option relevée par la revue EGM (étape 5) et présentée au propriétaire le 2026-11-27.
+- **Décision :** l'option (c), choisie par le propriétaire le 2026-11-26, et maintenue le 2026-11-27 après la présentation de l'option (d). `tools` peut importer `core`, `schema`, `server`, `clients` et `policies`. Il ne peut toujours pas importer `training`.
 - **Conséquences :**
   - le contrat `tools` de `.importlinter` n'interdit plus que `fourx.training` ;
   - le niveau 1, §1 (tableau des paquets et schéma), est modifié dans la pull request qui accepte cette ADR ;
   - le glossaire (paquet `tools`) suit ;
+  - `tests/rejeu/partie_reference.py` appelle la fonction de `tools` qui joue la partie générée : il n'en existe qu'une seule définition ;
   - aucun autre paquet ne gagne de droit d'import : `clients` et `policies` n'importent toujours ni `core`, ni `server`, ni `tools`.
 - **Condition de révision :** si `tools` doit un jour importer `training`, ou si un autre paquet demande le même élargissement, la séparation entre un paquet d'outils et un paquet d'assemblage est réexaminée.
 - **Section du niveau 1 modifiée :** §1, à l'acceptation.
