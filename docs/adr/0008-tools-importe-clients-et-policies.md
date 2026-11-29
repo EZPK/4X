@@ -3,17 +3,17 @@
 - **Numéro :** 0008
 - **Titre :** `tools` importe `clients` et `policies`
 - **Statut :** proposée
-- **Date :** 2026-11-26
+- **Date :** 2026-11-26 ; mise à jour le 2026-11-27 (option (d), décision maintenue)
 - **Décideur :** le propriétaire
 - **Contexte :**
   - *Le cadre.* Le niveau 1 (§1) permet à `tools` d'importer `core`, `schema` et `server`, et le contrat d'imports de `tools` (`.importlinter`) lui interdit `policies`, `clients` et `training`.
-  - *Le besoin.* Chaque jour sur le portable, et à chaque pull request en CI, le code livré par M2 joue une partie générée : la graine 1, ses PNJ, 100 000 ticks ([niveau 2 de M2](../designs/niveau-2-m2-observabilite.md), Technical Plan, points 7 à 9). Une telle partie assemble `server`, l'hôte des PNJ (`clients`) et `scripted_miner` (`policies`). À M1, la partie de référence vit pour cette raison sous `tests/` (`tests/rejeu/partie_reference.py`), où elle n'est lancée que par les tests.
+  - *Le besoin.* Chaque jour sur le portable, et à chaque pull request en CI, le code livré par M2 joue une partie générée : la graine 1, ses PNJ, 100 000 ticks ([niveau 2 de M2](../designs/niveau-2-m2-observabilite.md), Technical Plan, point 12). Une telle partie assemble `server`, l'hôte des PNJ (`clients`) et `scripted_miner` (`policies`). À la fin de M1, la partie de référence vit pour cette raison sous `tests/` (`tests/rejeu/partie_reference.py`), où elle n'est lancée que par les tests.
 - **Options :**
-  - **(a) Script hors du paquet**, dans un dossier `scripts/` : aucune règle touchée, mais du code exécuté chaque jour échappe aux contrats d'imports, et fait doublon avec `tests/rejeu/partie_reference.py`.
-  - **(b) Module racine**, à côté de `fourx/__main__.py`, que les contrats d'imports ne couvrent pas : une seule fonction pour les tests, la CI et la page, mais le dossier racine du paquet, qui ne contient aujourd'hui que le lanceur, reçoit un second module sans que le niveau 1 le prévoie.
-  - **(c) `tools` importe tout ce qu'il assemble** : `tools` peut importer `clients` et `policies`, au prix d'un paquet `tools` qui n'est plus séparé des clients et des politiques.
-  - **(d) Mode du lanceur** : `python -m fourx --partie-generee`, sans écran. `src/fourx/__main__.py` assemble déjà serveur, PNJ et politiques, et `tools` ne ferait que lire des dossiers de parties déjà jouées. Aucune règle touchée, mais le lanceur, prévu pour jouer, gagne un second usage. Option relevée par la revue EGM du niveau 2 de M2 (étape 5, la prise de recul) et présentée au propriétaire le 2026-11-27.
-- **Décision :** l'option (c), choisie par le propriétaire le 2026-11-26 et maintenue le 2026-11-27 après la présentation de l'option (d). Raison : tout le code de l'observabilité (partie générée, panneau, métriques, page) dans un seul paquet, couvert par un contrat d'imports. `tools` peut importer `core`, `schema`, `server`, `clients` et `policies`. Il ne peut toujours pas importer `training`.
+  - **(a) Script hors du paquet :** un script dans un dossier `scripts/`. Aucune règle touchée, mais du code exécuté chaque jour échappe aux contrats d'imports, et fait doublon avec `tests/rejeu/partie_reference.py`.
+  - **(b) Module racine :** un module à côté de `fourx/__main__.py`, que les contrats d'imports ne couvrent pas. Une seule fonction pour les tests, la CI et la page, mais le dossier racine du paquet, qui ne contient à la fin de M1 que le lanceur, reçoit un second module sans que le niveau 1 le prévoie.
+  - **(c) `tools` importe tout ce qu'il assemble :** `tools` peut importer `clients` et `policies`, au prix d'un paquet `tools` qui n'est plus séparé des clients et des politiques.
+  - **(d) Mode du lanceur :** `python -m fourx --partie-generee`, sans écran. `src/fourx/__main__.py` assemble déjà serveur, PNJ et politiques, et `tools` ne ferait que lire des dossiers de parties déjà jouées. Aucune règle touchée, mais le lanceur, prévu pour jouer, gagne un second usage.
+- **Décision :** l'option (c), choisie par le propriétaire le 2026-11-26. L'option (d), relevée par la revue EGM du niveau 2 de M2 (étape 5, la prise de recul), lui a été présentée le 2026-11-27 ; il a maintenu (c). Raison : tout le code de l'observabilité (partie générée, panneau, métriques, page) dans un seul paquet, couvert par un contrat d'imports ; les notebooks, hors du paquet, n'appellent que des fonctions de ce paquet, ce qu'un test vérifie. `tools` peut importer `core`, `schema`, `server`, `clients` et `policies`. Il ne peut toujours pas importer `training`.
 - **Conséquences :**
   - le contrat `tools` de `.importlinter` n'interdit plus que `fourx.training` ;
   - le niveau 1, §1 (tableau des paquets et schéma), est modifié dans la pull request qui accepte cette ADR ;
