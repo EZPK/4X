@@ -7,19 +7,19 @@
 - **Décideur :** le propriétaire
 - **Contexte :**
   - *Le cadre.* Le niveau 1 (§1) permet à `tools` d'importer `core`, `schema` et `server`, et le contrat d'imports de `tools` (`.importlinter`) lui interdit `policies`, `clients` et `training`.
-  - *Le besoin.* Chaque jour sur le portable, et à chaque pull request en CI, M2 joue une partie générée : la graine 1, ses PNJ, 100 000 ticks ([niveau 2 de M2](../designs/niveau-2-m2-observabilite.md), Technical Plan, points 7 à 9). Une telle partie assemble `server`, l'hôte des PNJ (`clients`) et `scripted_miner` (`policies`). À M1, la partie de référence vit pour cette raison sous `tests/` (`tests/rejeu/partie_reference.py`), où elle n'est lancée que par les tests.
+  - *Le besoin.* Chaque jour sur le portable, et à chaque pull request en CI, le code livré par M2 joue une partie générée : la graine 1, ses PNJ, 100 000 ticks ([niveau 2 de M2](../designs/niveau-2-m2-observabilite.md), Technical Plan, points 7 à 9). Une telle partie assemble `server`, l'hôte des PNJ (`clients`) et `scripted_miner` (`policies`). À M1, la partie de référence vit pour cette raison sous `tests/` (`tests/rejeu/partie_reference.py`), où elle n'est lancée que par les tests.
 - **Options :**
   - **(a) Script hors du paquet**, dans un dossier `scripts/` : aucune règle touchée, mais du code exécuté chaque jour échappe aux contrats d'imports, et fait doublon avec `tests/rejeu/partie_reference.py`.
   - **(b) Module racine**, à côté de `fourx/__main__.py`, que les contrats d'imports ne couvrent pas : une seule fonction pour les tests, la CI et la page, mais le dossier racine du paquet, qui ne contient aujourd'hui que le lanceur, reçoit un second module sans que le niveau 1 le prévoie.
-  - **(c) `tools` importe tout ce qu'il assemble** : `tools` peut importer `clients` et `policies`. Tout le code de l'observabilité est dans un seul paquet, au prix d'un paquet `tools` qui n'est plus séparé des clients et des politiques.
+  - **(c) `tools` importe tout ce qu'il assemble** : `tools` peut importer `clients` et `policies`, au prix d'un paquet `tools` qui n'est plus séparé des clients et des politiques.
   - **(d) Mode du lanceur** : `python -m fourx --partie-generee`, sans écran. `src/fourx/__main__.py` assemble déjà serveur, PNJ et politiques, et `tools` ne ferait que lire des dossiers de parties déjà jouées. Aucune règle touchée, mais le lanceur, prévu pour jouer, gagne un second usage. Option relevée par la revue EGM du niveau 2 de M2 (étape 5, la prise de recul) et présentée au propriétaire le 2026-11-27.
 - **Décision :** l'option (c), choisie par le propriétaire le 2026-11-26 et maintenue le 2026-11-27 après la présentation de l'option (d). Raison : tout le code de l'observabilité (partie générée, panneau, métriques, page) dans un seul paquet, couvert par un contrat d'imports. `tools` peut importer `core`, `schema`, `server`, `clients` et `policies`. Il ne peut toujours pas importer `training`.
 - **Conséquences :**
   - le contrat `tools` de `.importlinter` n'interdit plus que `fourx.training` ;
   - le niveau 1, §1 (tableau des paquets et schéma), est modifié dans la pull request qui accepte cette ADR ;
   - le glossaire (paquet `tools`) suit ;
-  - `tests/rejeu/partie_reference.py` appelle la fonction de `tools` qui joue la partie générée : il n'en existe qu'une seule définition ;
-  - `creer_pnj` passe de `fourx/__main__.py` à `tools`, et le lanceur l'importe de là : `tools` n'importe pas le lanceur, qui dépend de l'écran (Textual) ;
+  - `tests/rejeu/partie_reference.py` appelle la fonction de `tools` qui joue la partie générée : il n'en existe qu'une définition ;
+  - `creer_pnj` passe de `fourx/__main__.py` à `tools`, et le lanceur l'importe de là : `tools` n'importe pas le lanceur, ce qui créerait un cycle d'imports ;
   - aucun autre paquet ne gagne de droit d'import : `clients` et `policies` n'importent toujours ni `core`, ni `server`, ni `tools`.
 - **Condition de révision :** si `tools` doit un jour importer `training`, ou si un autre paquet demande le même élargissement, on réexamine la séparation de `tools` en deux paquets : un paquet d'outils qui ne fait que lire (rejeu, divergence, métriques), et un paquet qui assemble les autres pour jouer une partie.
 - **Section du niveau 1 modifiée :** §1, à l'acceptation.
