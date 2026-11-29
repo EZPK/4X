@@ -2,378 +2,461 @@
 
 *   **Auteur :** Thomas (thom.bruyer)
 *   **Statut :** Proposed
-*   **Date :** 2026-11-26 ; mis à jour le 2026-11-27 (corrections des étapes 5 et 6 de la revue EGM, et décisions du propriétaire du même jour)
-*   **Niveau 1 :** [architecture-niveau-1.md](./architecture-niveau-1.md) (CUJ 5, §3, §6, §7, §9, §9bis, §10, §11 ligne M2, objectif 6)
+*   **Date :** 2026-11-26 ; mis à jour le 2026-11-27 (corrections des étapes 5 et 6 de la revue EGM, et décisions du propriétaire du même jour) et le 2026-11-29 (corrections de l'étape 7, acceptées par le propriétaire)
+*   **Niveau 1 :** [architecture-niveau-1.md](./architecture-niveau-1.md) (CUJ 5, §3, §4, §6, §7, §9, §9bis, §10, §11 ligne M2, objectif 6, Non-Functional Requirements « Stockage »)
 *   **Jalon précédent :** [niveau 2 de M1](./niveau-2-m1-noyau.md), livré le 2026-11-26. Le niveau 1 fait foi en cas d'écart.
 *   **ADR liée :** [0008](../adr/0008-tools-importe-clients-et-policies.md), `tools` importe `clients` et `policies` (proposée).
 
-Les titres de section (`##`), le statut et les intitulés du gabarit du plan suivent le gabarit de conception d'EGM, en anglais, comme le document de M1. Le reste est en français (convention de langue du glossaire).
+Les titres de section (`##`), le statut et les intitulés du gabarit du plan suivent le gabarit de conception d'EGM, en anglais, comme le document de M1 ; « Risks & Mitigations », « Additional Resources » et « Future Improvements » sont des sections de premier niveau, comme dans le document de M1. Le reste est en français (convention de langue du glossaire). Les décisions du propriétaire sont datées : c'est la trace que demande le circuit des documents de niveau 2.
 
 ## Overview
 
 M2 donne au propriétaire **un seul endroit où voir si le projet va bien** : la page d'accueil de l'observabilité. Elle affiche, pour chaque domaine disponible à ce jalon, un statut vert, orange ou rouge, une phrase d'explication, et pour chaque chiffre un lien vers le notebook qui le calcule (CUJ 5).
 
-Deux domaines sont disponibles à M2 (niveau 1, §9) :
-- **économie et jeu**, calculé à partir des événements ;
-- **avancement du projet**, calculé à partir de l'API GitHub, contrôles de nuit compris.
-
-Pour que les chiffres de jeu et d'économie soient fiables, M2 change aussi la forme des événements : ils passent de la version 0, en fichiers JSONL jetables, à la **version 1, en segments Parquet** écrits par le serveur à la fermeture de chaque partie et lus par DuckDB (niveau 1, §3).
-
-Enfin, M2 ajoute un **contrôle obligatoire** sur chaque pull request : un panneau de cinq grandeurs, calculées sur une partie générée à graine fixe et comparées à celles de `main` (niveau 1, §10 et §9bis).
-
 Deux sortes de parties sont mesurées :
-- une **partie générée** est jouée par les seuls PNJ, à graine fixe (graine 1, 100 000 ticks : la partie de référence de M1), lancée par le code lui-même, en CI ou par la tâche planifiée ;
+- une **partie générée** est jouée par les seuls PNJ, à graine fixe (graine 1, 100 000 ticks : c'est la partie de référence de M1), lancée par le code lui-même, en CI ou par la construction quotidienne de la page ;
 - une **partie jouée** est lancée par le propriétaire avec `make jouer`, qui lance la *version stable* : le dernier `main` de GitHub, dans le worktree `.worktrees/stable`. Ses dossiers sont rangés dans `.worktrees/stable/runs/`.
+
+Deux domaines sont disponibles à M2 (niveau 1, §9) :
+- **économie et jeu**, calculé à partir des événements de la partie générée ;
+- **avancement du projet**, calculé à partir de l'API GitHub. Il comprend les *contrôles après fusion*, qui tournent sur `main` sans bloquer de fusion : les trois tâches de nuit de `nuit.yml` (`canari`, la suite canari ; `mutation-complete`, la mutation complète du noyau ; `protection`, la relecture de la protection de `main`) et la CI du dernier commit de `main`.
+
+Pour que les chiffres soient fiables, M2 change la forme des événements : ils passent de la version 0, en fichiers JSONL jetables, à la **version 1, en segments Parquet** (un fichier par type d'événement et par partie), écrits par le serveur à la fermeture de chaque partie et lus par DuckDB (niveau 1, §3).
+
+Enfin, M2 ajoute un **contrôle obligatoire** sur chaque pull request : un panneau de cinq grandeurs, calculées sur la partie générée et comparées à celles de `main` (niveau 1, §10 et §9bis).
 
 M2 ne change pas les règles du jeu, ni l'écran du client.
 
 ## The Problem
 
-*   **Aucune vue d'ensemble.** Pour savoir si le projet va bien aujourd'hui, le propriétaire doit croiser lui-même :
-    - les courriels d'échec de GitHub Actions, seul signal des contrôles de nuit avant M2 (niveau 1, §9) ;
-    - l'état des pull requests et des jalons sur GitHub ;
-    - les mesures d'économie, qui n'existent que dans des tests et dans le compte rendu de M1.
-*   **Les événements ne sont pas faits pour l'analyse.** Les événements v0 sont des fichiers JSONL d'un dossier de partie, écrits ligne à ligne par `EventsWriter` : rien ne signale à un lecteur qu'un fichier est complet, ni qu'une partie s'est arrêtée proprement. Rien ne les rassemble d'une partie à l'autre, et aucune requête ne les lit directement.
-*   **Les calculs d'économie sont enfermés dans des tests.** `fourx.tools.economy` calcule les émissions, destructions et masse monétaire par fenêtre de 10 000 ticks, mais il ne sert que dans les tests (ses propres tests, et les fourchettes de la partie de référence, `tests/economie/`) et dans le notebook `notebooks/economie_m1.py`, qu'il faut ouvrir à la main sur un fichier choisi. Aucun chiffre n'est produit sans intervention, ni comparé à une fourchette hors de la CI, et rien ne montre au propriétaire qu'un chiffre affiché vient bien des événements (objectif 6 du niveau 1).
-*   **Un changement de code peut déplacer l'économie sans que personne ne le voie.** Les contrôles de M1 vérifient la conservation et les fourchettes de la partie de référence. Ils ne montrent pas, sur une pull request, de combien un changement fait bouger les grandeurs du jeu par rapport à `main`. Le propriétaire, qui ne lit pas le code, n'a pas de chiffre à regarder avant de fusionner.
+- **Aucune vue d'ensemble.** Pour savoir si le projet va bien aujourd'hui, le propriétaire doit croiser lui-même :
+  - les courriels d'échec de GitHub Actions, seul signal des contrôles de nuit avant M2 (niveau 1, §9) ;
+  - l'état des pull requests et des jalons sur GitHub ;
+  - les mesures d'économie, qui n'existent que dans des tests et dans le compte rendu de M1.
+- **Les événements ne sont pas faits pour l'analyse.** Les événements v0 sont des fichiers JSONL d'un dossier de partie, écrits ligne à ligne par `EventsWriter`. Rien ne signale à un programme de lecture qu'un fichier est complet, ni qu'une partie s'est arrêtée proprement. Rien ne les rassemble d'une partie à l'autre.
+- **Les calculs d'économie sont enfermés dans des tests.** `fourx.tools.economy` calcule l'émission, la destruction et la masse monétaire par fenêtre de 10 000 ticks. Il ne sert que dans les tests (ses propres tests, et les fourchettes de la partie de référence, `tests/economie/`) et dans le notebook `notebooks/economie_m1.py`, qu'il faut ouvrir à la main sur un fichier choisi. Hors de la CI, aucun chiffre n'est produit sans intervention ni comparé à une fourchette, et rien ne montre au propriétaire qu'un chiffre affiché vient bien des événements (objectif 6 du niveau 1).
+- **Un changement de code peut déplacer l'économie sans que personne ne le voie.** Les contrôles de M1 vérifient la conservation et les fourchettes de la partie de référence. Ils ne montrent pas, sur une pull request, de combien un changement fait bouger les chiffres du jeu par rapport à `main`. Le propriétaire, qui ne lit pas le code, n'a pas de chiffre à regarder avant de fusionner.
 
 ## Goals
 
 Chaque objectif est vérifiable par un contrôle automatique, ou validé explicitement par le propriétaire quand le document le dit.
 
 1. **Les événements passent en version 1, en segments Parquet.** Le serveur écrit les événements en segments Parquet, avec `event_schema_version` = 1. Les événements v0 ne sont pas convertis : ils sont régénérés par rejeu (niveau 1, §7).
-   *Vérification :* des tests d'écriture et de lecture des segments, et un test qui régénère les segments d'une partie à partir de son journal et retrouve les mêmes événements.
+   *Vérification :* des tests d'écriture et de lecture des segments ; un test qui régénère les segments d'une partie à partir de son journal et retrouve les mêmes événements.
 2. **DuckDB ne lit jamais un segment incomplet** (niveau 1, §3 : moyen à fixer ici).
-   *Vérification :* un test qui interrompt l'écriture d'un segment à plusieurs moments, puis vérifie que la lecture ne voit que les segments complets.
-3. **Chaque chiffre de jeu ou d'économie de la page d'accueil se recalcule à partir des événements** (objectif 6 du niveau 1, critère de sortie de M2). Les chiffres visés sont ceux des sections « économie et jeu » et « parties jouées ».
-   *Vérification :* un test copie le seul dossier `events/` d'une partie dans un dossier neuf, sans instantané ni journal, construit la page à partir de ce dossier, et compare chaque chiffre à celui de la page construite à partir du dossier complet ; un second test fait de même sur des événements construits à la main, dont les valeurs attendues sont écrites dans le test.
-4. **La page d'accueil répond au CUJ 5.** Pour chaque domaine disponible, elle affiche un statut, une phrase d'explication, et pour chaque chiffre un lien vers le notebook qui le calcule. Un domaine est rouge si un invariant est violé ou si un contrôle après fusion échoue sur `main`, orange si une métrique sort de sa fourchette, vert sinon (niveau 1, §9).
-   *Vérification :* des tests de la règle des statuts, cas par cas ; un scénario qui construit la page à partir d'événements et d'un état GitHub de test ; le verdict du propriétaire sur la page réelle, consigné dans le compte rendu de M2.
+   *Vérification :* un test qui interrompt l'écriture à plusieurs moments, puis vérifie que la lecture ne voit que des segments complets.
+3. **Chaque chiffre de jeu ou d'économie de la page d'accueil se recalcule à partir des événements** (objectif 6 du niveau 1, critère de sortie de M2). Les chiffres visés sont les métriques des sections « économie et jeu » et « parties jouées ». La date, la graine et la durée d'une partie sont des métadonnées de la partie, lues hors des événements (Technical Plan, point 8) : elles ne sont pas visées.
+   *Vérification :* un test copie le seul dossier `events/` d'une partie dans un dossier neuf, sans instantané ni journal, construit la page à partir de ce dossier, et compare chaque métrique à celle de la page construite à partir du dossier complet. Un second test fait de même sur des événements construits à la main, dont les valeurs attendues sont écrites dans le test.
+4. **La page d'accueil répond au CUJ 5.** Pour chaque domaine, elle affiche un statut, une phrase d'explication, et pour chaque chiffre un lien vers le notebook qui le calcule. La règle du niveau 1, §9, s'applique domaine par domaine (Technical Plan, point 8) :
+   - « économie et jeu » : rouge si un invariant est violé, orange si une métrique sort de sa fourchette, vert sinon ;
+   - « avancement du projet » : rouge si un contrôle après fusion échoue sur `main`, orange si une de ses métriques (fraîcheur des contrôles de nuit, appels GitHub en échec) sort de sa fourchette, vert sinon.
+
+   *Vérification :* des tests de la règle des statuts, cas par cas ; un test qui vérifie que chaque chiffre de la page figure dans le notebook exporté qui le calcule ; un scénario qui construit la page à partir d'événements et d'un état GitHub de test ; le verdict du propriétaire sur la page réelle, consigné dans le compte rendu de M2.
 5. **Les fourchettes des métriques sont fixées et justifiées dans ce document** (niveau 1, §9 : « Les fourchettes sont fixées au niveau 2 de M2 »).
-   *Vérification :* chaque métrique de la page a une fourchette écrite dans le Technical Plan, avec sa source (mesure ou raisonnement).
-6. **La page dit de quand datent ses données.** Elle est produite par une tâche planifiée sur le portable (niveau 1, §9bis), qui n'est pas toujours allumé. Sans date visible, une page vieille de plusieurs jours aurait l'air à jour.
+   *Vérification :* chaque métrique mesurable de la page a une fourchette écrite dans le Technical Plan, avec sa source (mesure ou raisonnement).
+6. **La page dit de quand datent ses données, et affiche un bandeau orange si elle a plus de 48 h.** Elle est construite sur le portable (niveau 1, §9bis), qui n'est pas toujours allumé. Sans date visible, une page vieille de plusieurs jours aurait l'air à jour.
    *Vérification :* un test de la page : l'heure de construction y est écrite, avec le script du bandeau et son seuil de 48 h ; le propriétaire ouvre une page construite avec une heure ancienne et confirme le bandeau (compte rendu de M2). Le script ne s'exécute pas dans les tests, qui n'ont pas de navigateur.
 7. **Le panneau de métriques devient un contrôle obligatoire.** Sur chaque pull request, la CI calcule cinq grandeurs sur la partie générée, les compare à celles de `main`, et publie le panneau. La protection de `main` l'exige (niveau 1, §10).
-   *Vérification :* la protection de `main` relue par la tâche de nuit ; un essai E6, sur le modèle des essais E1 à E5 de M1 (des pull requests d'essai qui vérifient qu'une fusion aux contrôles rouges est refusée : [niveau 2 de M1](./niveau-2-m1-noyau.md), point 32 bis), avec un changement qui modifie une grandeur sans changer de version : le contrôle échoue et la fusion est refusée.
+   *Vérification :* la protection de `main`, relue chaque nuit. Un essai E6 : une pull request d'essai modifie une grandeur sans changer de version ; le contrôle doit échouer et la fusion être refusée. C'est le modèle des essais E1 à E5 de M1 ([niveau 2 de M1](./niveau-2-m1-noyau.md), point 32 bis).
+8. **Le stockage a un budget mesuré et une règle de conservation** (niveau 1, Non-Functional Requirements, « Stockage » : « un budget de volume d'événements par jour est mesuré et fixé au niveau 2 de M2, avec une politique de conservation du journal, des instantanés et des segments »).
+   *Vérification :* le budget et la règle sont écrits au Technical Plan, point 11, à partir d'une mesure ; un test de la règle de conservation sur des dossiers de test ; la taille occupée est affichée sur la page.
 
 ## Non-Goals
 
-*   **Les autres domaines de l'observabilité.** Joueurs IA (MLflow) à M4, santé technique (télémétrie) à M5 (niveau 1, §9).
-*   **Le disjoncteur et l'arrêt d'urgence** d'un joueur IA : M5 (niveau 1, §9).
-*   **Grafana, Prometheus, ou toute autre pile d'observabilité.** Grafana n'arrive qu'avec un serveur qui tourne 24 h/24, et seulement pour la santé technique (niveau 1, §9 ; alternative J).
-*   **Une page d'accueil publiée sur Internet.** Elle est produite et lue sur le portable (niveau 1, §9bis).
-*   **L'historique public** tiré des événements de classe « public » : il sert le monde en ligne, à partir de M5.
-*   **Les migrations d'événements entre versions.** Avant M5, un changement incompatible fait monter la version, et les événements sont régénérés par rejeu (niveau 1, §7).
-*   **L'écran du client.** À la fin de M1, le propriétaire a jugé défavorablement le cadre « Prochaine étape », qui conseille au joueur son action suivante (objectif 18 de M1, [compte rendu de M1](../revues/2026-11-25-compte-rendu-m1/compte-rendu-m1.md), section 7). Sa suite, et la conception d'un écran fait de cadres interchangeables, ne font pas partie de M2.
-*   **Les règles du jeu.** M2 ne change ni `step`, ni les réglages, ni `rules_version`.
+- **Les autres domaines de l'observabilité.** Joueurs IA (MLflow) à M4, santé technique (télémétrie) à M5 (niveau 1, §9).
+- **Le disjoncteur et l'arrêt d'urgence** d'un joueur IA : M5 (niveau 1, §9).
+- **Grafana, Prometheus, ou toute autre pile d'observabilité.** Grafana n'arrive qu'avec un serveur qui tourne 24 h/24, et seulement pour la santé technique (niveau 1, §9, et alternative J du niveau 1).
+- **Une page d'accueil publiée sur Internet.** Elle est construite et lue sur le portable (niveau 1, §9bis).
+- **L'historique public** tiré des événements de classe « public » : il sert le monde en ligne, à partir de M5.
+- **Les migrations d'événements entre versions.** Avant M5, un changement incompatible fait monter la version, et les événements sont régénérés par rejeu (niveau 1, §7).
+- **L'écran du client.** À la fin de M1, le propriétaire a jugé défavorablement le cadre « Prochaine étape », qui conseille au joueur son action suivante (objectif 18 de M1, [compte rendu de M1](../revues/2026-11-25-compte-rendu-m1/compte-rendu-m1.md), section 7). Sa suite, et la conception d'un écran fait de cadres interchangeables, ne font pas partie de M2.
+- **Les règles du jeu.** M2 ne change ni `step`, ni les réglages, ni `rules_version`.
 
 ## Open Questions
 
-*   **Nom de `T_inactif`.** Le glossaire attend son nom définitif de ce document. Proposé : `idle_threshold_ticks`, valeur 10 000 ticks (Technical Plan, point 4). À confirmer à l'approbation.
-*   **Heure de la tâche planifiée.** Proposé : 06 h 00, heure locale, avec rattrapage au démarrage. À confirmer par le propriétaire, selon ses horaires d'usage du portable.
-*   **Dossier de sortie de la page.** Proposé : `~/.local/share/fourx/accueil/`, hors du dépôt. À confirmer.
+- **Nom de `T_inactif`.** Le glossaire attend son nom définitif de ce document. Proposé : `idle_threshold_ticks`, valeur 10 000 ticks (Technical Plan, point 4). À confirmer à l'approbation.
+- **Heure de la construction quotidienne.** Proposé : 06 h 00, heure locale, avec rattrapage au démarrage. À confirmer selon les horaires d'usage du portable.
+- **Dossiers hors du dépôt.** Proposés : `~/.local/share/fourx/accueil/` (la page), `~/.local/share/fourx/parties-generees/` (les parties générées), `~/.config/fourx/gh-token` (le jeton en lecture seule). À confirmer.
 
 ## Critical User Journeys (CUJs)
 
+Le CUJ 5 reprend celui du niveau 1 ; le CUJ A est propre à ce document.
+
 ### CUJ 5 : le propriétaire vérifie la santé du projet (niveau 1, repris)
 
-*   **Given :** la tâche planifiée a tourné depuis `main` dans les 48 dernières heures ; au moins une partie jouée a ses neuf segments (un par type d'événement, Technical Plan, points 2 et 3).
-*   **When :** le propriétaire ouvre `index.html` dans son navigateur.
-*   **Then :**
-    - la section « économie et jeu » affiche un statut vert, orange ou rouge et une phrase qui en donne la cause ;
-    - la section « avancement du projet » affiche un statut et sa cause, puis le jalon en cours, les pull requests ouvertes et les fusions des sept derniers jours ;
-    - la section « parties jouées » liste les parties, sans statut ;
-    - chaque chiffre est un lien vers le notebook exporté qui le calcule, et ce notebook affiche le même chiffre ;
-    - l'heure de construction est écrite en tête ; aucun bandeau n'apparaît.
+- **Given :** la construction quotidienne a tourné depuis `main` dans les 48 dernières heures ; au moins une partie jouée a ses neuf segments (un par type d'événement, Technical Plan, points 2 et 3).
+- **When :** le propriétaire ouvre `index.html` dans son navigateur.
+- **Then :**
+  - la section « économie et jeu » affiche un statut vert, orange ou rouge et une phrase qui en donne la cause ;
+  - la section « avancement du projet » affiche un statut et sa cause, puis le jalon en cours, les pull requests ouvertes et les fusions des sept derniers jours ;
+  - la section « parties jouées » liste les parties, sans statut, y compris celles qui sont à régénérer ;
+  - chaque chiffre est un lien vers le notebook exporté qui le calcule, et ce notebook affiche le même chiffre ;
+  - l'heure de construction et la place occupée sont écrites en tête ; aucun bandeau n'apparaît.
 
-### CUJ B : un changement déplace l'économie sans l'annoncer
+### CUJ A : un changement déplace l'économie sans l'annoncer
 
-*   **Given :** une pull request modifie le comportement des PNJ sans augmenter leur `policy_version`.
-*   **When :** la CI tourne sur la pull request.
-*   **Then :** la tâche `panneau` échoue ; son résumé montre, pour chaque métrique, la valeur sur `main`, celle de la branche et l'écart ; la fusion est refusée tant que la tâche est rouge.
+- **Given :** une pull request modifie le comportement des PNJ sans augmenter leur `policy_version`.
+- **When :** la CI tourne sur la pull request.
+- **Then :** la tâche `panneau` échoue ; son résumé montre, pour chaque grandeur, la valeur sur `main`, celle de la branche et l'écart ; la fusion est refusée tant que la tâche est rouge. Si l'auteur augmente une version pour faire passer le panneau, le contrôle de garde pose l'étiquette « version changée » et écrit l'écart en tête de la description : le propriétaire le voit avant de fusionner.
 
 ## Technical Plan (Architecture)
 
 ```text
-  Portable (tâche planifiée, chaque jour, depuis main)        CI GitHub (chaque pull request)
-  +-------------------------------------------------+        +-------------------------------+
-  | partie générée : graine 1, 100 000 ticks, PNJ   |        | partie générée sur la branche |
-  |   (tools : server + clients + policies)         |        | partie générée sur main       |
-  |        |                                        |        |        |              |       |
-  |        v                                        |        |        v              v       |
-  | runs/<partie>/events/<type>.parquet  (v1)       |        |  segments         segments    |
-  | runs/<partie>/invariants.jsonl                  |        |        \______  ______/       |
-  |        v                                        |        |  5 grandeurs (code branche)   |
-  | tools : lecture (DuckDB), métriques, statuts    |        |  égalité exacte, sauf version |
-  |        |                       parties jouées --+--+     |  changée (règles, PNJ, évén.) |
-  |        v                       (sans statut)    |  |     |  -> résumé de la tâche        |
-  | page d'accueil statique  <---------------------+---+     +-------------------------------+
-  |   économie et jeu | parties jouées | avancement |
-  |   chaque chiffre -> notebook marimo exporté     |
-  |        ^                                        |
-  |        | API GitHub (authentification de gh)    |
-  +-------------------------------------------------+
+  Portable : construction quotidienne, depuis main            CI GitHub (chaque pull request)
+  +--------------------------------------------------+        +--------------------------------+
+  | partie générée : graine 1, 100 000 ticks, PNJ    |        | partie générée, code branche   |
+  |   (tools : server + clients + policies)          |        | partie générée, code main      |
+  |        |                                         |        |        |               |       |
+  |        v                                         |        |        v               v       |
+  | parties-generees/<partie>/events/<type>.parquet  |        |   segments        segments     |
+  | parties-generees/<partie>/invariants.jsonl       |        |        \_______  _______/      |
+  |        v                                         |        |   5 grandeurs (code branche)   |
+  | tools : lecture (DuckDB), métriques, statuts     |        |   égalité exacte, sauf version |
+  |        |       .worktrees/stable/runs/ ----------+--+     |   changée -> résumé de tâche   |
+  |        v       (parties jouées, sans statut)     |  |     +--------------------------------+
+  | page d'accueil statique  <-----------------------+--+     contrôle de garde (depuis main) :
+  |   économie et jeu | parties jouées | avancement  |        étiquette « version changée »
+  |   chaque chiffre -> notebook marimo exporté      |
+  |        ^                                         |
+  |        | API GitHub (jeton en lecture seule)     |
+  +--------------------------------------------------+
 ```
 
 ### 1. Décisions prises pour M2
 
-Toutes prises par le propriétaire, en session, après présentation des options (voir Alternatives Considered) : le 2026-11-26 pendant la rédaction, le 2026-11-27 après les étapes 5 et 6 de la revue EGM.
+Chaque décision a été prise par le propriétaire, en session, après présentation des options ; la colonne « Alternative » renvoie aux options écartées.
 
-| Question | Décision |
-| :-- | :-- |
-| Forme des événements dans Parquet | une table par type d'événement |
-| Complétude des segments | un segment est un seul fichier d'un seul type, écrit sous un nom temporaire puis renommé |
-| Parties mesurées par la page | les parties générées donnent le statut ; les parties jouées sont affichées à part, sans statut |
-| Découpage des segments | un segment par type et par partie, écrit à la fin de la partie |
-| Métriques de l'économie | les six métriques du niveau 1, §9 |
-| Panier de l'indice de prix (2026-11-27) | fixe : une unité de chaque minerai du jeu ; « non mesurable » tant qu'un minerai ne s'est jamais vendu |
-| Règle d'échec du panneau | égalité exacte avec `main`, sauf si une version change (point 7) |
-| Grandeurs du panneau | cinq : masse monétaire, émission totale, destruction totale, inégalité, vitesse de circulation ; l'indice de prix et la part de l'argent inactif en sont exclus (confirmé le 2026-11-27) |
-| Parties générées | une seule : graine 1, 100 000 ticks, la partie de référence de M1 |
-| Domaine « avancement du projet » | contrôles après fusion, fraîcheur, et travail en cours sans statut |
-| Données anciennes | date affichée, et bandeau orange au-delà de 48 h, calculé à l'ouverture |
-| Écriture des segments | DuckDB, qui devient une dépendance du jeu |
-| Code des parties générées | `tools` peut importer `clients` et `policies` : ADR 0008, proposée (maintenue le 2026-11-27, après présentation d'un mode « partie générée » du lanceur) |
-| Fichier des fourchettes (2026-11-27) | non protégé : modifié dans une pull request de fonctionnalité ordinaire |
+| Question | Décision | Date | Alternative |
+| :-- | :-- | :-- | :-- |
+| Forme des événements dans Parquet | une table par type d'événement | 2026-11-26 | A |
+| Complétude des segments | un segment est un seul fichier d'un seul type, écrit sous un nom temporaire puis renommé | 2026-11-26, maintenue le 2026-11-29 | B, C |
+| Parties mesurées par la page | les parties générées donnent le statut ; les parties jouées sont affichées à part, sans statut | 2026-11-26 | D |
+| Découpage des segments | un segment par type et par partie, écrit à la fin de la partie | 2026-11-26 | E |
+| Métriques de l'économie | les six métriques du niveau 1, §9 | 2026-11-26 | F |
+| Règle d'échec du panneau | égalité exacte avec `main`, par fenêtre et sur la partie entière, sauf si une version change (point 7) | 2026-11-26 ; par fenêtre le 2026-11-29 | G |
+| Grandeurs du panneau | cinq : masse monétaire, émission totale, destruction totale, inégalité, vitesse de circulation ; l'indice de prix et la part de l'argent inactif en sont exclus | 2026-11-26, confirmée le 2026-11-27 | H |
+| Parties générées | une seule : graine 1, 100 000 ticks | 2026-11-26 | I |
+| Domaine « avancement du projet » | contrôles après fusion, fraîcheur des contrôles de nuit, et travail en cours sans statut | 2026-11-26 | J |
+| Âge de la page | date affichée, et bandeau orange au-delà de 48 h, calculé à l'ouverture | 2026-11-26 | K |
+| Écriture des segments | DuckDB, qui devient une dépendance du jeu | 2026-11-26 | L |
+| Code des parties générées | `tools` peut importer `clients` et `policies` : ADR 0008, proposée | 2026-11-26, maintenue le 2026-11-27 | M |
+| Panier de l'indice de prix | fixe : une unité de chaque minerai du jeu ; « non mesurable » tant qu'au moins un minerai n'a jamais été vendu | 2026-11-27 | N |
+| Fichier des fourchettes | non protégé : modifié dans une pull request de fonctionnalité ordinaire | 2026-11-27 | O |
+| Vérification des invariants | une fonction de `tools`, appelée à chaque tick de la partie générée | proposée par l'agent de code après l'étape 5 de la revue, acceptée le 2026-11-29 | P |
+| Versions changées | signalées par le contrôle de garde (étiquette et en-tête de la pull request) ; un numéro `PANEL_REVISION` pour les changements voulus sans version | 2026-11-29 | Q |
+| Conservation | les 7 dernières parties générées, entières ; jamais de suppression d'une partie jouée | 2026-11-29 | R |
+| Accès à GitHub de la construction | un jeton à grain fin, en lecture seule, rangé hors du dépôt | 2026-11-29 | S |
+| Construction quotidienne | un minuteur systemd de l'utilisateur, avec rattrapage | proposée par l'agent de code, acceptée le 2026-11-29 | T |
+| Forme de la page | page statique et notebooks marimo exportés | imposée par le niveau 1, §9 | — |
 
 ### 2. Les événements v1
 
 - `EVENT_SCHEMA_VERSION` passe à 1. Les types d'événements, leurs champs et leurs classes de visibilité ne changent pas : seule la forme de stockage change, ce qui suffit à monter la version (niveau 1, §7 : « changement incompatible = montée de version »).
 - **Une table par type.** Chacun des neuf types (`character_created`, `order_refused`, `departed`, `arrived`, `mining_started`, `mining_ended`, `sale`, `deposit_regenerated`, `ledger_entry_recorded`) a sa table. Ses colonnes sont :
-  - les champs de l'enveloppe (niveau 1, §6) : `tick`, `seq`, `event_schema_version`, `rules_version`, `actor_id`, `actor_kind`, `policy_id`, `policy_version`, `causation_id`, `visibility` ;
-  - les champs de la charge utile du type, à plat. Un champ composé est déplié avec un préfixe : l'écriture du registre (`entry`) donne `entry_debit_account_id`, `entry_credit_account_id`, `entry_amount`, `entry_reason`, `entry_cause`. Une cause d'ordre (`OrderId`) est dépliée de la même façon.
-- **Types des colonnes :** tous les entiers en `BIGINT` (64 bits signés, niveau 1, §2) ; les énumérations en texte, par leur valeur ; un champ facultatif absent en `NULL`.
+  - les champs de l'*enveloppe*, communs à tous les événements (niveau 1, §6) : `tick`, `seq`, `event_schema_version`, `rules_version`, `actor_id`, `actor_kind`, `policy_id`, `policy_version`, `causation_id`, `visibility` ;
+  - les champs de la *charge utile*, propres au type, à plat. Un champ composé est déplié avec un préfixe : l'écriture du registre (`entry`) donne `entry_debit_account_id`, `entry_credit_account_id`, `entry_amount`, `entry_reason`, `entry_cause`. Une cause d'ordre (`OrderId`) est dépliée de la même façon.
+- **Types des colonnes :** tous les entiers en entiers signés de 64 bits (niveau 1, §2) ; les énumérations en texte, par leur valeur ; un champ facultatif absent est laissé vide (valeur nulle).
 - Les types `msgspec` restent la référence. Une fonction de `schema` donne, pour chaque type, la liste ordonnée de ses colonnes et de leurs types, déduite des types `msgspec`. L'écriture et la lecture s'en servent toutes les deux, et un test vérifie qu'un événement écrit puis relu est identique à l'original.
 
 ### 3. Les segments et leur complétude
 
-- **Un segment** est un fichier Parquet qui contient tous les événements d'un type pour une partie : `runs/<partie>/events/<type>.parquet`. Une partie fermée normalement a donc neuf segments.
-- **Écriture :** pendant la partie, le serveur garde les événements en mémoire, rangés par type. À la fermeture de la partie (`Game.close`), il charge chaque type dans une table DuckDB en mémoire, l'écrit par `COPY … TO '<type>.parquet.tmp' (FORMAT PARQUET)`, puis renomme le fichier en `<type>.parquet` (`os.replace`, instantané sur un même disque sous Linux). Aucune autre bibliothèque n'est utilisée : pyarrow n'est pas dans le lockfile, et les tests d'écriture tournent sans lui. Un type sans événement donne un fichier vide, avec ses colonnes.
-- **Lecture :** les lecteurs ne lisent que les fichiers `*.parquet`, jamais les `.tmp`. Un fichier visible est donc toujours complet.
-- **Le niveau 1 et le segment.** Le niveau 1, §3, exige que « DuckDB ne lit jamais un segment d'événements incomplet » et renvoie le moyen au niveau 2 de M2 ; il ne définit pas le segment. Ce document le définit comme un seul fichier : le renommage tient donc l'exigence à la lettre, sans ADR.
-- **Limite acceptée** (décision du propriétaire) : les neuf fichiers d'une partie sont renommés l'un après l'autre. Un lecteur qui lirait la partie entre deux renommages verrait certains types seulement. La page, le panneau et les notebooks passent tous par la fonction de lecture de `tools`, qui ne lit une partie que si ses neuf fichiers sont présents ; seul un lecteur qui contourne cette fonction reste exposé.
-- **Plantage :** une partie qui s'arrête sans fermeture ne laisse aucun segment visible. Ses segments se régénèrent en rejouant son journal (niveau 1, §3 : « les événements non publiés sont régénérés »), par une commande de `tools`, qui commence par supprimer les `.tmp` de ce seul dossier. Le serveur ne nettoie aucun autre dossier : deux parties dans le même `runs/` ne se gênent pas.
-- **Parties de M1 :** leurs fichiers `events.jsonl` (v0) ne sont pas convertis. La même commande régénère leurs segments v1 à partir de leur journal, si besoin (niveau 1, §7).
+- **Un segment** est un fichier Parquet qui contient tous les événements d'un type pour une partie : `<dossier de partie>/events/<type>.parquet`. Une partie fermée normalement a donc neuf segments.
+- **Écriture :** pendant la partie, le serveur garde les événements en mémoire, rangés par type. À la fermeture de la partie (`Game.close`), il écrit chaque type avec DuckDB sous un nom temporaire (`<type>.parquet.tmp`), puis renomme le fichier en `<type>.parquet` (`os.replace`, instantané sur un même disque sous Linux). DuckDB écrit le Parquet seul, sans pyarrow (essai du 2026-11-29 avec la version du lockfile, Additional Resources). Un type sans événement donne un fichier vide, avec ses colonnes.
+- **Lecture :** une seule fonction de `tools` lit les segments, et seulement les fichiers `*.parquet`, jamais les `.tmp`. Un fichier visible est donc toujours complet.
+- **Le niveau 1 et le segment.** Le niveau 1, §3, exige que « DuckDB ne lit jamais un segment d'événements incomplet » et renvoie le moyen au niveau 2 de M2, sans définir le segment. Ce document le définit comme un seul fichier : le renommage respecte l'exigence à la lettre, sans ADR.
+- **Limite acceptée** (décision du propriétaire) : les neuf fichiers d'une partie sont renommés l'un après l'autre. Un programme qui lirait la partie entre deux renommages verrait certains types seulement. La fonction de lecture de `tools` ne lit une partie que si ses neuf fichiers sont présents (`complete(run_dir)`), et la page, le panneau et les notebooks passent tous par elle (point 8). Un notebook qui explore avec DuckDB reçoit une connexion ouverte par cette fonction, sur les seuls segments d'une partie complète.
+- **Plantage :** une partie qui s'arrête sans fermeture ne laisse aucun segment visible. Ses segments se régénèrent en rejouant son journal (niveau 1, §3 : « les événements non publiés sont régénérés »), par une commande de `tools`. La commande supprime d'abord les `.tmp` de ce seul dossier, et refuse un journal dont la `rules_version` diffère de celle du code (niveau 1, §3 : rejouer « avec le code de la même `rules_version` »). Le serveur ne nettoie aucun autre dossier : deux parties dans le même dossier ne se gênent pas.
+- **Parties de M1 :** leurs fichiers `events.jsonl` (v0) ne sont pas convertis. La même commande régénère leurs segments v1 à partir de leur journal, si leur `rules_version` est celle du code (niveau 1, §7).
 
 ### 4. Les métriques de l'économie
 
 Les six métriques du niveau 1, §9.
 
-- **Un seul chemin de calcul.** DuckDB ne sert qu'à lire les segments, dans la fonction de lecture de `tools` (`read_events`), qui rend des objets `Event`. Toutes les métriques sont des fonctions Python sur ces objets. `window_stats` (M1) est étendue, pas doublée. Les notebooks gardent DuckDB pour explorer, sans calcul propre.
-- **Des entiers.** Les rapports sont exprimés en pour mille, par division entière (`//`) sur des entiers positifs, pour que la comparaison exacte du panneau ne dépende d'aucun arrondi de nombre flottant.
-- Elles sont calculées par fenêtre de 10 000 ticks (les fenêtres de M1) et sur la partie entière.
+- **Un seul chemin de calcul.** DuckDB ne sert qu'à lire les segments, dans la fonction de lecture de `tools` (`read_events`), qui rend des objets `Event`. Toutes les métriques sont des fonctions Python sur ces objets. `window_stats` (M1) est étendue, pas doublée.
+- **Des entiers.** Les rapports sont exprimés en pour mille, par division entière (`//`) sur des entiers positifs : la comparaison exacte du panneau ne dépend d'aucun arrondi de nombre flottant.
+- **Non mesurable.** Une métrique dont le dénominateur est nul (aucune masse, aucun portefeuille) est « non mesurable », comme l'indice de prix tant qu'un minerai n'a jamais été vendu : elle est affichée ainsi, sans fourchette ni statut.
+- **Le registre.** Dans ce registre, le compte *débité* est celui que l'argent quitte, et le compte *crédité* celui qu'il rejoint (`LedgerEntry`, `schema/ledger.py`).
+- **Les portefeuilles comptés** sont les portefeuilles personnels qui ont au moins une écriture : les événements n'annoncent pas l'ouverture d'un compte. Dans la tranche 0, les comptes d'émission et de destruction ont des identifiants fixes (`ISSUANCE_ACCOUNT_ID`, `DESTRUCTION_ACCOUNT_ID`), et tous les autres sont des portefeuilles personnels ; un test vérifie cette règle. Quand un autre type de compte apparaîtra, un événement devra annoncer l'ouverture de chaque compte avec son type (Future Improvements).
+- **Les prix.** Dans la tranche 0, chaque station rachète chacun des deux minerais (`ore_a`, `ore_b`) à un prix fixe, écrit dans les réglages (`station_ore_prices`, [niveau 2 de M1](./niveau-2-m1-noyau.md), point 2) : `ore_a` de 8 à 12, `ore_b` de 12 à 18 selon la station.
+- Les métriques sont calculées par fenêtre de 10 000 ticks (les fenêtres de M1) et sur la partie entière.
 
 | Métrique | Par fenêtre | Sur la partie entière |
 | :-- | :-- | :-- |
-| masse monétaire | émission cumulée moins destruction cumulée en fin de fenêtre (définition de `window_stats`) ; par l'invariant 2 du niveau 1, §4, elle est égale à la somme des comptes de portefeuille, de corporation et de séquestre | valeur en fin de partie |
+| masse monétaire (en unités de monnaie du jeu) | émission cumulée moins destruction cumulée en fin de fenêtre (définition de `window_stats`) ; par l'invariant 2 (point 5), elle est égale à la somme des comptes de portefeuille, de corporation et de séquestre | valeur en fin de partie |
 | émission et destruction par motif | somme des écritures dont le compte débité est le compte d'émission, et de celles dont le compte crédité est le compte de destruction, par motif (`window_stats`) | totaux de la partie, par motif et tous motifs confondus |
-| indice de prix | panier fixe : une unité de chaque minerai du jeu. Prix d'un minerai dans la fenêtre : paiements bruts (avant taxe) ÷ quantités vendues, ou, sans vente dans la fenêtre, son dernier prix connu. Indice : prix du panier rapporté à son prix dans la première fenêtre où tous les minerais avaient un prix, en pour mille. **Non mesurable** tant qu'un minerai ne s'est jamais vendu | valeur de la dernière fenêtre |
+| indice de prix | panier fixe : une unité de chaque minerai du jeu. Prix d'un minerai dans la fenêtre : paiements bruts (avant taxe) ÷ quantités vendues, ou, sans vente dans la fenêtre, son dernier prix connu. Indice : prix du panier rapporté à son prix dans la première fenêtre où tous les minerais avaient un prix, en pour mille. Non mesurable tant qu'au moins un minerai n'a jamais été vendu | valeur de la dernière fenêtre |
 | vitesse de circulation | argent sorti des portefeuilles pendant la fenêtre (écritures dont le compte débité est un portefeuille), rapporté à la masse monétaire de fin de fenêtre, en pour mille | argent sorti des portefeuilles sur toute la partie, rapporté à la masse de fin de partie |
 | part de l'argent inactif | somme des soldes des portefeuilles sans aucune écriture depuis plus de `T_inactif` ticks, rapportée à la masse monétaire, en pour mille | valeur en fin de partie |
-| inégalité des portefeuilles | coefficient de Gini des soldes des portefeuilles personnels en fin de fenêtre, en pour mille | valeur en fin de partie |
+| inégalité des portefeuilles | coefficient de Gini des soldes en fin de fenêtre, en pour mille (0 ‰ si tous les soldes sont égaux ; il approche 1 000 ‰ quand un seul portefeuille détient presque tout) : `Σᵢ Σⱼ |xᵢ − xⱼ| × 1000 // (2 × n × Σx)` sur les `n` portefeuilles comptés | valeur en fin de partie |
 
-- **Indice non mesurable dans la tranche 0.** Sur la partie de référence, seul l'`ore_b` se vend : l'indice y est toujours « non mesurable ». Il est alors affiché ainsi, sans fourchette ni statut. Il deviendra mesurable quand les PNJ ou les joueurs vendront tous les minerais.
-- **`T_inactif`** reçoit son nom définitif ici (glossaire : « nom définitif au niveau 2 de M2 ») : `idle_threshold_ticks` (proposé), avec la valeur de 10 000 ticks, la taille d'une fenêtre : de l'argent qui n'a pas bougé pendant toute une fenêtre est inactif. C'est un réglage d'analyse, pas une règle du jeu : il vit avec les fourchettes (point 6), hors de `tunables.toml`, et ne change pas `rules_version`.
+- **Indice non mesurable dans la tranche 0.** Sur la partie générée, seul l'`ore_b` se vend : l'indice y est toujours « non mesurable ». Il deviendra mesurable quand tous les minerais se vendront.
+- **`T_inactif`** reçoit ici un nom définitif proposé, à confirmer (Open Questions) : `idle_threshold_ticks`, avec la valeur de 10 000 ticks, la taille d'une fenêtre. De l'argent qui n'a pas bougé pendant toute une fenêtre est inactif. C'est un réglage d'analyse, pas une règle du jeu : il vit avec les fourchettes (point 6), hors de `tunables.toml`, et ne change pas `rules_version`.
 - Une seule fonction par métrique. La page, les notebooks, le panneau de CI et le test de recalcul (objectif 3) l'appellent tous.
-- **Type des comptes.** Les événements ne portent pas le type d'un compte. Dans la tranche 0, les comptes d'émission et de destruction ont des identifiants fixes (`ISSUANCE_ACCOUNT_ID`, `DESTRUCTION_ACCOUNT_ID`), et tous les autres sont des portefeuilles personnels. Les métriques s'appuient sur cette règle, vérifiée par un test. Quand un autre type de compte apparaîtra (corporation, séquestre), un événement devra annoncer l'ouverture de chaque compte avec son type (Future Improvements).
-- **Mesures sur la partie de référence** (graine 1, 100 000 ticks, 2026-11-26, script exploratoire hors dépôt) : 1 814 événements, dont 318 écritures et 159 ventes, toutes d'`ore_b`, à un prix moyen de 12 à 15 par unité selon les fenêtres ; masse monétaire de 415 800 à 3 824 217 ; vitesse de circulation de 111 ‰ à 7 ‰ ; argent inactif 0 ‰ sur chaque fenêtre ; inégalité de 7 ‰ à 32 ‰ sur 5 portefeuilles.
+- **Mesures sur la partie générée** (graine 1, 100 000 ticks, 2026-11-26, script exploratoire hors dépôt) : 1 814 événements, dont 318 écritures et 159 ventes, toutes d'`ore_b`, à un prix moyen de 12 à 15 par unité selon les fenêtres ; masse monétaire de 415 800 (première fenêtre) à 3 824 217 (dernière fenêtre) ; vitesse de circulation de 111 ‰ (première fenêtre) à 7 ‰ (dernière fenêtre), parce que l'argent s'accumule et que seule la taxe sort des portefeuilles ; argent inactif 0 ‰ sur chaque fenêtre ; inégalité de 7 ‰ à 32 ‰ sur 5 portefeuilles.
 
 ### 5. Les invariants de la partie générée
 
-Le domaine « économie et jeu » est rouge si un invariant est violé (niveau 1, §9).
+Les trois invariants du niveau 1, §4 :
+1. la somme de tous les comptes vaut zéro (partie double) ;
+2. la masse monétaire d'un tick est égale à celle du tick précédent, plus l'émission du tick, moins la destruction du tick ;
+3. les biens se conservent : aucune quantité n'est négative, et le minerai extrait est égal au minerai stocké, plus le minerai transporté (en soute), plus le minerai vendu.
 
-- **Aujourd'hui,** `step` ne vérifie aucun invariant. Les trois invariants du niveau 1, §4, sont vérifiés dans les tests, par deux copies de la même logique : `verifier_invariants` dans `tests/scenarios/steps/steps_noyau.py`, et `tests/proprietes/test_proprietes.py`.
-- **À M2,** une seule fonction de `tools`, `check_invariants(avant, après, événements du tick)`, vérifie les trois invariants sur les états, soute comprise. Les deux copies de test l'appellent. La partie générée l'appelle à chaque tick et écrit les violations trouvées (invariant, tick, détail) dans `invariants.jsonl`, dans le dossier de la partie ; le fichier est vide s'il n'y en a pas.
+- **Aujourd'hui,** `step` ne vérifie aucun invariant. Ils sont vérifiés dans les tests, par deux copies de la même logique : `verifier_invariants` dans `tests/scenarios/steps/steps_noyau.py`, et `tests/proprietes/test_proprietes.py`.
+- **À M2,** une seule fonction de `tools`, `check_invariants(avant, après, événements du tick)`, vérifie les trois invariants sur les états, soute comprise. Les deux copies de test l'appellent. La partie générée l'appelle à chaque tick et écrit les violations trouvées (invariant, tick, détail) dans `invariants.jsonl`, dans le dossier de la partie ; le fichier est vide s'il n'y en a pas, et il n'est écrit qu'à la fin de la partie.
 - **Pourquoi :** la partie générée de chaque jour tourne avec le code de `main` du jour. Une violation que les tests n'auraient pas provoquée apparaît sur la page le lendemain.
-- Les vérifications à partir des seuls événements sont abandonnées : la somme des soldes reconstitués vaut zéro par construction, et le montant positif et les comptes distincts sont déjà refusés par le registre (`post`). Elles ne pourraient jamais échouer.
+- La page ne vérifie pas les invariants à partir des seuls événements : la somme des soldes reconstitués à partir des écritures vaut zéro par construction, et le montant positif et les comptes distincts sont déjà refusés par le registre (`post`, `core/ledger.py`). Ces vérifications ne pourraient jamais échouer.
 
 ### 6. Les fourchettes
 
-Chaque métrique mesurable a une fourchette par fenêtre, **bornes incluses**, écrite dans `src/fourx/tools/ranges.py` (et non dans `tunables.toml`). Elles sont dérivées de la partie générée (graine 1, ses PNJ, les réglages), selon la même méthode que les bornes de M1 : par raisonnement quand c'est possible, sinon par mesure avec une marge écrite.
+Chaque métrique mesurable a une *fourchette de métrique* par fenêtre, **bornes incluses**, écrite dans `src/fourx/tools/ranges.py` (et non dans `tunables.toml`). Ce sens du mot diffère des fourchettes de génération du monde de l'ADR 0004, qui sont des réglages. Les fourchettes sont dérivées de la partie générée (graine 1, ses PNJ, les réglages), selon la méthode des bornes de M1 : par raisonnement quand c'est possible, sinon par mesure avec une marge écrite.
 
-- **Masse monétaire, émission, destruction :** les bornes de M1 (plan détaillé de M1, point 27), reprises sans changement.
-- **Indice de prix :** de `1000 × Σ prix minimaux ÷ Σ prix maximaux` à `1000 × Σ prix maximaux ÷ Σ prix minimaux`, les sommes portant sur les minerais du panier, avec les prix extrêmes des stations lus dans les réglages. Réglages actuels : `ore_a` de 8 à 12, `ore_b` de 12 à 18, soit 20 et 30, donc de 666 ‰ à 1 500 ‰. Avec des prix fixes, l'indice ne peut en sortir que si les réglages changent. Sans objet tant qu'il est non mesurable.
-- **Vitesse de circulation :** de 0 à `1000 × taxe ÷ (10 000 − taxe)`, la taxe étant en points de base (`tax_rate_bp` = 1000, soit 111 ‰, atteint à la première fenêtre). La taxe est le seul flux qui sort des portefeuilles dans la tranche 0, et la masse de fin de fenêtre contient au moins les paiements nets de taxe de la fenêtre.
-- **Part de l'argent inactif :** de 0 à 100 ‰. Mesuré : 0 ‰. Les soldes des PNJ sont proches (inégalité au plus 32 ‰) : un PNJ bloqué sur cinq représente environ 200 ‰ de la masse, et fait passer à l'orange.
-- **Inégalité :** de 0 à 100 ‰. Mesuré : de 7 à 32 ‰ ; marge d'un facteur 3 environ.
+- **Masse monétaire et émission :** les bornes de M1 ([niveau 2 de M1](./niveau-2-m1-noyau.md), plan détaillé, point 27), reprises sans changement. Un test protégé vérifie qu'elles restent égales à celles de `tests/economie/bornes.py` (plan détaillé, point 12).
+- **Destruction :** M1 n'a pas de fourchette mais une règle, que M2 reprend : la destruction d'une fenêtre est égale à la somme des taxes des ventes de la fenêtre. La règle violée fait passer à l'orange, comme une métrique hors fourchette.
+- **Indice de prix :** de `1000 × Σ prix minimaux ÷ Σ prix maximaux` à `1000 × Σ prix maximaux ÷ Σ prix minimaux`, les sommes portant sur les minerais du panier, avec les prix extrêmes des stations. Réglages actuels : somme des prix minimaux 8 + 12 = 20 ; somme des prix maximaux 12 + 18 = 30 ; bornes 1000 × 20 ÷ 30 = 666 ‰ et 1000 × 30 ÷ 20 = 1 500 ‰. Avec des prix fixes, l'indice ne peut en sortir que si les réglages changent. Sans objet tant qu'il est non mesurable.
+- **Vitesse de circulation :** de 0 à `1000 × t ÷ (p − t)`, où `p` est le plus petit prix des stations et `t = ⌈p × tax_rate_bp ÷ 10 000⌉` la taxe de la plus petite vente possible (une unité), la taxe étant arrondie vers le haut par `step` (`mul_div_ceil`) et exprimée en points de base (1 000 points = 10 %). Raison : la taxe est le seul flux qui sort des portefeuilles dans la tranche 0, et la masse de fin de fenêtre contient au moins les paiements nets de taxe de la fenêtre ; la vitesse est donc au plus le plus grand rapport taxe ÷ paiement net d'une vente, atteint pour la plus petite vente. Réglages actuels : `p` = 8, `t` = 1, borne 1000 × 1 ÷ 7 = 142 ‰.
+- **Part de l'argent inactif :** de 0 à 100 ‰. Mesurée : 0 ‰. Elle détecte un PNJ qui s'arrête après avoir vendu, tant que la part de son solde dans la masse reste au-dessus de 100 ‰ ; comme la masse croît, cette part baisse avec le temps. Elle ne détecte pas un PNJ qui n'a jamais vendu, dont le portefeuille n'a aucune écriture (Risks & Mitigations).
+- **Inégalité :** de 0 à 100 ‰. Mesurée : de 7 à 32 ‰ ; marge d'un facteur 3 environ.
 
 `ranges.py` n'est pas un chemin protégé (décision du propriétaire, 2026-11-27) : une fourchette se modifie dans une pull request de fonctionnalité ordinaire, et seule la relecture du propriétaire rend ce changement visible.
 
 ### 7. Le panneau de métriques en CI
 
-- Une nouvelle tâche de `ci.yml`, `panneau`, qui ne tourne que sur les pull requests (pas sur les pushes vers `main`) :
+- **Les cinq grandeurs.** Une *grandeur du panneau* est une métrique comparée entre la branche et `main` : masse monétaire, émission totale, destruction totale, inégalité et vitesse de circulation, chacune par fenêtre et sur la partie entière. Deux métriques de la page en sont exclues : l'indice de prix, non mesurable dans la tranche 0, et la part de l'argent inactif, nulle sur la partie générée. Toutes deux restent sur la page (décision du propriétaire, confirmée le 2026-11-27).
+- **La tâche `panneau`** de `ci.yml` ne tourne que sur les pull requests, pas sur les pushes vers `main` :
   1. elle joue la partie générée (graine 1, 100 000 ticks) avec le code de la branche (`python -m fourx.tools.panel jouer <dossier>`) ;
   2. elle récupère `main` dans un dossier à part et y joue la même partie avec le code de `main`, par la même commande ;
-  3. avec le code de la branche, elle lit les segments des deux parties et calcule les cinq grandeurs sur la partie entière ;
-  4. elle écrit un tableau (grandeur, `main`, branche, écart) dans le résumé de la tâche ;
-  5. elle échoue si une grandeur diffère et qu'aucune version n'a changé entre `main` et la branche : ni `rules_version`, ni la `policy_version` d'un PNJ, ni `event_schema_version`. Si une version a changé, elle affiche l'écart et réussit. Si le code de la branche ne sait pas lire les segments de `main` (changement de `event_schema_version`), elle l'écrit et réussit.
-- **Les cinq grandeurs :** masse monétaire en fin de partie, émission totale, destruction totale, inégalité et vitesse de circulation. Deux métriques de la page en sont exclues : l'indice de prix, non mesurable dans la tranche 0, et la part de l'argent inactif, nulle sur la partie de référence. Toutes deux restent sur la page (décision du propriétaire, confirmée le 2026-11-27).
-- Comme les métriques des deux côtés sont calculées par le même code, une correction de la définition d'une métrique ne crée pas d'écart.
-- Elle écrit dans le résumé de la tâche, pas dans un commentaire de pull request : aucune permission d'écriture n'est nécessaire.
-- **Devenir obligatoire.** Trois éléments de M1 tiennent la liste des contrôles exigés, aujourd'hui 12 : `.github/protection-main.json` (référence), la tâche `protection` de `nuit.yml` (qui compare la protection réelle à ce fichier chaque nuit), et la copie `REFERENCE_PROTECTION` du hook Claude Code (`.claude/hooks/garde_commandes.py`), que le hook compare à ce même fichier. Passer à 13 demande de modifier les deux fichiers dans la même pull request ; la copie du hook est modifiée par le propriétaire, qui seul édite `.claude/`. Le propriétaire applique ensuite la protection : l'agent de code ne la modifie jamais (CLAUDE.md).
+  3. avec le code de la branche, elle lit les segments des deux parties et calcule les cinq grandeurs ;
+  4. elle écrit dans le résumé de la tâche un tableau : la partie entière (grandeur, `main`, branche, écart), puis les seules fenêtres en écart ;
+  5. elle échoue si une grandeur diffère, sur une fenêtre ou sur la partie entière, et qu'aucune version n'a changé entre `main` et la branche. Si une version a changé, elle affiche l'écart et réussit. Si le code de la branche ne sait pas lire les segments de `main` (changement de `event_schema_version`), elle l'écrit et réussit.
+- **Les versions lues** comme du texte, dans le code des deux côtés : `RULES_REVISION` (`core/version.py`, qui entre dans `rules_version`), `POLICY_VERSION` (`policies/scripted_miner.py`), `EVENT_SCHEMA_VERSION` (`schema/events.py`) et `PANEL_REVISION` (`tools/generated_game.py`).
+- **Un changement voulu sans version.** Un changement de l'hôte des PNJ, du serveur (ordre de soumission des ordres) ou de l'assemblage de la partie générée peut déplacer les grandeurs sans relever d'aucune de ces versions. L'auteur augmente alors `PANEL_REVISION` de un.
+- **Toute version changée est signalée.** Le contrôle de garde (lancé depuis le code de `main`, sans exécuter la branche, comme à M0) lit ces quatre constantes dans la branche et dans `main`. Si l'une change, il pose l'étiquette « version changée » et écrit en tête de la description la liste des versions changées et l'écart du panneau. Un canari vérifie ce signal (plan détaillé, point 12). Monter une version ne fait donc jamais passer un changement en silence.
+- Comme les grandeurs des deux côtés sont calculées par le même code, une correction de la définition d'une métrique ne crée pas d'écart.
+- La tâche écrit dans son résumé, pas dans un commentaire : aucune permission d'écriture n'est nécessaire.
+- **Devenir obligatoire.** La liste des contrôles exigés (aujourd'hui 12, dont le contrôle `rejeu` qui rejoue la partie de référence, et `tests-outillage`, les tests de l'outillage) est tenue à trois endroits : `.github/protection-main.json`, le fichier de référence ; la tâche `protection` de `nuit.yml`, qui compare chaque nuit la protection réelle à ce fichier ; et la copie `REFERENCE_PROTECTION` du hook Claude Code (`.claude/hooks/garde_commandes.py`), que le hook compare à ce même fichier. Passer à 13 contrôles demande de modifier `.github/protection-main.json` et `.claude/hooks/garde_commandes.py` dans la même pull request protégée ; `nuit.yml` ne change pas. Le propriétaire modifie lui-même la copie du hook, car il est seul à éditer `.claude/`. Il applique ensuite la protection : l'agent de code ne la modifie jamais (CLAUDE.md).
 
 ### 8. La page d'accueil
 
-- **Production :** une commande de `tools` construit un dossier statique : `index.html`, et un notebook marimo exporté en HTML par section (trois : économie et jeu, parties jouées, avancement), par `marimo export html … -- <arguments>`. Chaque notebook reçoit ses dossiers de parties par ses arguments de ligne de commande (`mo.cli_args()`), et non par un champ de saisie. Chaque chiffre de la page est un lien vers le notebook qui le calcule, avec la même fonction (point 4).
-- **Section « économie et jeu » (avec statut) :** la dernière partie générée. Rouge si `invariants.jsonl` contient une violation ; orange si une métrique mesurable sort de sa fourchette sur une fenêtre ; vert sinon. La phrase d'explication nomme la cause (invariant et tick, ou métrique et fenêtre). Les contrôles de nuit ne comptent pas ici : le niveau 1, §9, les rattache à l'avancement du projet.
-- **Section « parties jouées » (sans statut) :** pour chaque partie jouée dont les neuf segments sont présents, sa date, sa graine, sa durée en ticks et les six métriques sur la partie entière. Les dossiers lus sont passés à la commande (`.worktrees/stable/runs/` pour la tâche planifiée).
+- **Production :** une commande de `tools` construit un dossier statique : `index.html`, et un notebook marimo exporté en HTML par section (trois : économie et jeu, parties jouées, avancement), par `marimo export html … -- <arguments>`. L'export contient les sorties calculées (essai du 2026-11-29). Chaque notebook reçoit ses entrées par ses arguments de ligne de commande (`mo.cli_args()`) : les dossiers de parties, ou, pour l'avancement, le fichier des données GitHub déjà lues pour la page. Chaque chiffre de la page est un lien vers le notebook qui le calcule, avec la même fonction (point 4).
+- **Métadonnées d'une partie,** lues hors des événements et donc hors de l'objectif 3 : la date (nom horodaté du dossier), la graine (instantané) et la durée en ticks (dernier tick du journal).
+- **Section « économie et jeu » (avec statut) :** la dernière partie générée.
+  - rouge si `invariants.jsonl` contient une violation, si ce fichier manque, ou si la partie n'a pas ses neuf segments (la cause est écrite : invariant et tick, ou « partie générée incomplète ») ;
+  - orange si une métrique mesurable sort de sa fourchette sur une fenêtre, ou si la règle de la destruction est violée ;
+  - vert sinon. Les contrôles de nuit ne comptent pas ici : le niveau 1, §9, les rattache à l'avancement du projet.
+- **Section « parties jouées » (sans statut) :** pour chaque partie de `.worktrees/stable/runs/`, ses métadonnées et les six métriques sur la partie entière. Une partie sans ses neuf segments est listée « segments absents : à régénérer », ou « régénération impossible : `rules_version` différente ».
 - **Section « avancement du projet » :**
-  - statut rouge si un contrôle après fusion a échoué sur `main` (niveau 1, §9) : le dernier passage de l'une des trois tâches de `nuit.yml` (`canari`, la suite canari ; `mutation-complete`, la mutation complète du noyau ; `protection`, la relecture de la protection de `main`), ou la CI du dernier commit de `main` ;
-  - orange si le dernier passage de `nuit.yml` date de plus de 48 h, ou si les données GitHub sont indisponibles (`gh` non authentifié, API injoignable), avec la cause ;
-  - vert sinon ;
+  - rouge si un contrôle après fusion a échoué sur `main` : le dernier passage terminé de l'une des trois tâches de `nuit.yml`, ou de la CI du dernier commit de `main`, a le résultat `failure` ;
+  - orange si l'une de ses métriques sort de sa fourchette : *fraîcheur des contrôles de nuit* (âge du dernier passage terminé de `nuit.yml`, de 0 à 48 h), *appels GitHub en échec* (de 0 à 0), *passages sans résultat* (dernier passage annulé ou ignoré, de 0 à 0) ;
+  - vert sinon ; un passage en cours fait lire le passage terminé précédent ;
   - sans statut : le jalon en cours (lu dans `docs/feuille-de-route.md`), les pull requests ouvertes (âge, état des contrôles), et les fusions des sept derniers jours ;
-  - les données viennent de l'API GitHub, par `gh` et l'authentification déjà présente sur le portable. Aucun jeton n'entre dans le dépôt.
-- **Ancienneté :** l'heure de construction est écrite dans la page. Un petit script dans la page la compare à l'heure d'ouverture et affiche, au-delà de 48 h, un bandeau orange « Données de plus de 48 h ». Les statuts des domaines ne changent pas.
+  - les données viennent de l'API GitHub, avec le jeton en lecture seule du point 9. Tout texte venu de GitHub (titres de pull request, écrits par n'importe qui sur un dépôt public) est échappé avant d'entrer dans la page.
+- **Âge de la page :** l'heure de construction est écrite dans la page. Un script dans la page la compare à l'heure d'ouverture et affiche, au-delà de 48 h, un bandeau orange « Données de plus de 48 h ». Les statuts des domaines ne changent pas.
+- **Place occupée :** la page affiche, sans statut, la place occupée par les parties générées et par les parties jouées (point 11).
 
-### 9. La tâche planifiée
+### 9. La construction quotidienne
 
-- Un minuteur systemd de l'utilisateur, sur le portable, une fois par jour, avec rattrapage au démarrage si le portable était éteint à l'heure prévue (`Persistent=true`). Les fichiers d'unité vivent dans le dépôt ; le propriétaire les installe une fois.
-- La tâche met à jour un worktree dédié, détaché sur `origin/main` (sur le modèle de la cible `stable` du `Makefile`), y installe les dépendances avec le groupe `notebooks` (marimo), puis y joue la partie générée, construit la page et l'écrit dans un dossier hors du dépôt.
+- **Minuteur.** Un minuteur systemd de l'utilisateur (un service de Linux qui lance une commande à heure fixe) lance la construction une fois par jour, avec rattrapage au démarrage si le portable était éteint à l'heure prévue (`Persistent=true`). Les fichiers d'unité vivent dans le dépôt ; le propriétaire les installe une fois.
+- **Code exécuté.** Le service met d'abord à jour le worktree `.worktrees/accueil`, détaché sur `origin/main`, par des commandes `git` écrites dans l'unité elle-même ; puis il lance `make -C .worktrees/accueil accueil`. Le `Makefile` exécuté est donc celui de `main`, jamais celui de la branche extraite dans la copie de travail.
+- **Étapes de `make accueil` :** installer les dépendances avec le groupe `notebooks` (marimo) ; jouer la partie générée dans `~/.local/share/fourx/parties-generees/` ; régénérer les parties jouées incomplètes dont la `rules_version` est celle du code ; appliquer la règle de conservation (point 11) ; construire la page dans `~/.local/share/fourx/accueil/`.
+- **Accès à GitHub.** La construction lit l'API GitHub avec un jeton à grain fin, en lecture seule sur le seul dépôt (contenu, actions, pull requests, métadonnées), que le propriétaire crée une fois et range hors du dépôt (`~/.config/fourx/gh-token`). Le code de `main` tourne chaque jour sans surveillance : il n'utilise jamais l'authentification habituelle de `gh`, qui a tous les droits.
 - Elle ne pousse rien, ne modifie aucun réglage du dépôt, et n'exécute que le code de `main`.
 
 ### 10. Ce qui change dans les paquets
 
 - `schema` : version 1, et la description des colonnes de chaque type (point 2).
 - `server` : l'écriture des segments remplace l'écriture JSONL.
-- `tools` : lecture et régénération des segments, métriques, fonction des invariants, fourchettes, partie générée, panneau, page. Il peut importer `clients` et `policies` (ADR 0008, proposée) : le contrat d'imports de `tools` et le §1 du niveau 1 changent quand l'ADR est acceptée.
+- `tools` : lecture et régénération des segments, métriques, fonction des invariants, fourchettes, partie générée et `PANEL_REVISION`, panneau, page. Il peut importer `clients` et `policies` (ADR 0008, proposée) : le contrat d'imports de `tools` et le §1 du niveau 1 changent quand l'ADR est acceptée.
 - `core`, `policies`, `clients` : aucun changement. `rules_version` ne change pas.
 - Dépendances : DuckDB passe du groupe `notebooks` aux dépendances du jeu ; marimo reste dans le groupe `notebooks`.
 
+### 11. Le stockage et la conservation
+
+- **Mesures** (2026-11-29, portable) : le dossier d'une partie générée pèse 34 897 801 octets, soit environ 35 Mo, dont 34 340 864 pour le journal des ordres (`orders.sqlite`, une ligne par tick) et 556 039 pour les événements v0 ; une partie jouée d'une heure (environ 1 200 ticks à 3 s par tick) en fait environ 0,4 Mo, à la même proportion.
+- **Budget :** une partie générée par jour, soit 35 Mo par jour avant conservation ; les parties jouées s'ajoutent selon le temps de jeu.
+- **Conservation** (décision du propriétaire, 2026-11-29) : la construction garde les 7 dernières parties générées, entières (journal, instantané, segments, `invariants.jsonl`), soit environ 245 Mo, et supprime les plus anciennes. Elle ne supprime jamais une partie jouée. En CI, les dossiers disparaissent avec la machine.
+- **Révision :** si une partie générée dépasse de plus de 50 % la mesure (plus de 52 Mo), le budget et la règle sont revus ; la page affiche la place occupée (point 8).
+
 ## Alternatives Considered
 
-Chaque choix du Technical Plan, point 1, a été présenté au propriétaire avec ses options, leurs avantages, leurs inconvénients et les conditions où elles échouent, sans recommandation. Les options écartées, et la raison de chaque rejet, sont rangées ci-dessous, une entrée par choix.
+Chaque choix du Technical Plan, point 1, a été présenté au propriétaire avec ses options, leurs avantages, leurs inconvénients et les conditions où elles échouent, sans recommandation. Une entrée par choix ; la complétude des segments en a deux (B et C).
 
 ### Alternative A : une seule table pour tous les types d'événements
 
-*   **Options écartées :** (a) une table large, avec toutes les colonnes de tous les types, vides quand elles ne concernent pas l'événement ; (b) une table avec l'enveloppe en colonnes et la charge utile dans une colonne imbriquée.
-*   **Avantages :** un seul fichier par segment, et l'ordre global des événements conservé sans réunir plusieurs tables.
-*   **Inconvénients :** (a) une vingtaine de colonnes, en majorité vides, dont certaines changent de sens selon le type (`quantity`) ; (b) des requêtes moins courantes dans les notebooks, et un aller-retour entre pyarrow et DuckDB sur des colonnes imbriquées à types multiples qui restait à essayer.
-*   **Raison du rejet :** le propriétaire a choisi une table par type : des colonnes typées sans trous et des requêtes simples, au prix de neuf familles de fichiers.
+- **Options écartées :** (a) une table large, avec toutes les colonnes de tous les types, vides quand elles ne concernent pas l'événement ; (b) une table avec l'enveloppe en colonnes et la charge utile dans une colonne imbriquée.
+- **Avantages :** un seul fichier par partie, et l'ordre global des événements conservé sans réunir plusieurs tables.
+- **Inconvénients :** (a) une vingtaine de colonnes, en majorité vides, dont certaines changent de sens selon le type (`quantity`) ; (b) des requêtes moins courantes dans les notebooks, et un aller-retour sur des colonnes imbriquées à types multiples qui restait à essayer.
+- **Raison du rejet :** le propriétaire a choisi une table par type : des colonnes typées sans trous et des requêtes simples, au prix de neuf fichiers par partie.
 
-### Alternative B : un dossier par segment, renommé d'un coup
+### Alternative B : un dossier d'événements par partie, renommé d'un coup
 
-*   **Avantages :** tous les types d'un segment apparaissent ensemble ou pas du tout, avec une lecture directe par motif de noms.
-*   **Inconvénients :** repose sur le renommage instantané d'un dossier, garanti sous Linux sur un même disque seulement ; des dossiers `.tmp` à nettoyer après un plantage.
-*   **Raison du rejet :** le propriétaire a choisi le renommage de chaque fichier. Ce choix lui a été présenté une seconde fois, avec l'écart qu'il créait au niveau 1, §3 (« DuckDB ne lit jamais un segment d'événements incomplet ») tant qu'un segment désignait l'ensemble des fichiers d'une partie. Il l'a maintenu en définissant le segment comme un seul fichier. Le niveau 1 renvoie le moyen à M2 sans définir le segment : cette définition tient l'exigence à la lettre, sans ADR (Technical Plan, point 3).
+- **Options écartées :** écrire les neuf fichiers dans `events.tmp/`, puis renommer le dossier en `events/`.
+- **Avantages :** les neuf types d'une partie apparaissent ensemble ou pas du tout, sans limite acceptée.
+- **Inconvénients :** les mêmes que l'option retenue : un renommage instantané garanti sous Linux sur un même disque seulement, et un dossier temporaire à supprimer après un plantage.
+- **Raison du rejet :** les deux options ont le même coût et les mêmes contraintes techniques ; B supprime en plus la limite acceptée. Le propriétaire a choisi le renommage de chaque fichier (2026-11-26) et l'a maintenu le 2026-11-29, après que la revue a montré que les inconvénients d'abord cités pour B valaient aussi pour son choix. Le choix ne repose donc pas sur une raison technique, mais sur la décision du propriétaire.
 
 ### Alternative C : un manifeste des segments complets, ou une règle de lecture par plage de ticks
 
-*   **Avantages :** cohérence entre les types d'une même partie, sans dépendre du système de fichiers.
-*   **Inconvénients :** un fichier de plus à tenir juste, ou une plage de ticks commune à tous les types avec des fichiers vides ; dans les deux cas, chaque lecteur, notebooks compris, doit passer par une fonction du projet.
-*   **Raison du rejet :** plus de code de lecture pour un risque (une lecture pendant les renommages) que le propriétaire accepte.
+- **Avantages :** cohérence entre les types d'une même partie, sans dépendre du système de fichiers.
+- **Inconvénients :** un fichier manifeste de plus à écrire et à tenir juste, ou une plage de ticks commune à tous les types. La fonction de lecture du projet, elle, est commune à toutes les options.
+- **Raison du rejet :** un fichier de plus à tenir juste, pour un risque (une lecture pendant les renommages) que le propriétaire accepte.
 
 ### Alternative D : ne mesurer que les parties jouées, ou que les parties générées
 
-*   **Avantages :** les parties jouées seules parlent du jeu réel ; les parties générées seules donnent un seul chemin de calcul.
-*   **Inconvénients :** les parties jouées sont rares et toutes différentes, ce qui rend les fourchettes sans objet et la page souvent vide ; les parties générées seules ne disent rien des parties réelles.
-*   **Raison du rejet :** le propriétaire a choisi les deux : le statut sur les parties générées, les parties jouées affichées à part, sans statut.
+- **Avantages :** les parties jouées seules parlent du jeu réel ; les parties générées seules donnent un seul chemin de calcul.
+- **Inconvénients :** les parties jouées sont rares et toutes différentes, ce qui rend les fourchettes sans objet et la page souvent vide ; les parties générées seules ne disent rien des parties réelles.
+- **Raison du rejet :** le propriétaire a choisi les deux : le statut sur les parties générées, les parties jouées affichées à part, sans statut.
 
 ### Alternative E : des segments par tranche de ticks (10 000 ou 1 000)
 
-*   **Avantages :** les événements d'une partie en cours deviennent lisibles au fil de la partie, et un plantage ne fait perdre que la tranche en cours.
-*   **Inconvénients :** plus de fichiers (jusqu'à 900 pour une partie de 100 000 ticks avec des tranches de 1 000) ; avec 10 000 ticks, plus de 8 h de retard à la période nominale.
-*   **Raison du rejet :** le propriétaire a choisi un segment par partie, le plus simple, en acceptant qu'une partie plantée se régénère par rejeu et que ce découpage soit revu pour le serveur persistant de M5 (Future Improvements).
+- **Options écartées :** des segments fermés tous les 10 000 ticks, ou tous les 1 000 ticks, et à la fin de la partie.
+- **Avantages :** les événements d'une partie en cours deviennent lisibles au fil de la partie, et un plantage ne fait perdre que la tranche en cours.
+- **Inconvénients :** plus de fichiers (jusqu'à 900 pour une partie de 100 000 ticks avec des tranches de 1 000) ; avec des tranches de 10 000 ticks, un événement n'est lisible qu'après plus de 8 h de jeu (3 s par tick).
+- **Raison du rejet :** le propriétaire a choisi un segment par partie (neuf fichiers par partie, aucune règle de lecture de plus), en acceptant qu'une partie plantée se régénère par rejeu et que ce découpage soit revu pour le serveur persistant de M5 (Future Improvements).
 
 ### Alternative F : ne garder que les métriques qui ont un sens dans la tranche 0
 
-*   **Options écartées :** (a) masse monétaire, émission et destruction, inégalité, plus des métriques de jeu (ventes, refus, épuisement), les trois autres métriques du §9 étant reportées ; (b) le minimum déjà calculé à M1.
-*   **Avantages :** aucune fourchette sans fondement ; (a) une vue du jeu, pas seulement de l'argent.
-*   **Inconvénients :** un écart à la liste du §9 pour M2 ; (b) rien sur le jeu lui-même.
-*   **Raison du rejet :** le propriétaire a choisi les six métriques du §9. Les fourchettes des métriques peu variables dans la tranche 0 sont dérivées par raisonnement (Technical Plan, point 6).
+- **Options écartées :** (a) masse monétaire, émission et destruction, inégalité, plus des métriques de jeu (ventes, refus, épuisement), les trois autres métriques du §9 étant reportées ; (b) le minimum déjà calculé à M1.
+- **Avantages :** aucune fourchette sans fondement ; (a) une vue du jeu, pas seulement de l'argent.
+- **Inconvénients :** un écart à la liste du §9 pour M2 ; (b) rien sur le jeu lui-même.
+- **Raison du rejet :** le propriétaire a choisi les six métriques du §9. Les fourchettes des métriques peu variables dans la tranche 0 sont dérivées par raisonnement (Technical Plan, point 6).
 
 ### Alternative G : un panneau qui n'échoue qu'hors fourchette, ou au-delà d'une tolérance
 
-*   **Avantages :** hors fourchette, une seule règle pour la page et le panneau ; avec une tolérance, un déplacement notable est attrapé même dans les fourchettes.
-*   **Inconvénients :** hors fourchette, un grand déplacement dans des fourchettes larges passe sans bloquer ; la tolérance est un chiffre arbitraire, et une petite dérive répétée s'accumule sous elle.
-*   **Raison du rejet :** les parties générées sont déterministes : sans changement de règles ni de PNJ, tout écart est un changement de comportement caché. Le propriétaire a choisi l'égalité exacte.
+- **Options écartées :** échec seulement hors fourchette ; échec au-delà d'une tolérance relative ; comparaison sur la partie entière seulement.
+- **Avantages :** hors fourchette, une seule règle pour la page et le panneau ; avec une tolérance, un déplacement notable est attrapé même dans les fourchettes ; la partie entière seule donne un tableau plus court.
+- **Inconvénients :** hors fourchette, un grand déplacement dans des fourchettes larges passe sans bloquer ; la tolérance est un chiffre arbitraire, et une petite dérive répétée s'accumule sous elle ; sur la partie entière seule, deux écarts de sens opposé entre fenêtres se compensent.
+- **Raison du rejet :** les parties générées sont déterministes : tout écart non annoncé par une version est un changement de comportement caché. Le propriétaire a choisi l'égalité exacte (2026-11-26), par fenêtre et sur la partie entière (2026-11-29).
 
 ### Alternative H : un autre choix de grandeurs pour le panneau
 
-*   **Options écartées :** trois grandeurs (masse, émission, destruction) ; deux grandeurs de jeu (ventes, refus) à la place de l'inégalité et de la vitesse ; l'indice de prix à la place de la vitesse ou de l'inégalité ; la part de l'argent inactif à la place de la vitesse ou de l'inégalité.
-*   **Avantages :** trois grandeurs sont déjà calculées par `window_stats` ; des grandeurs de jeu montreraient l'effet d'un changement sur la façon de jouer ; l'argent inactif nommerait directement un PNJ bloqué ; la vitesse, déductible de la destruction et de la masse dans la tranche 0, n'apporte rien à la détection.
-*   **Inconvénients :** trois grandeurs ne disent rien de la répartition de l'argent ; des grandeurs de jeu absentes de la page feraient diverger la page et le panneau ; remplacer l'inégalité ferait perdre la répartition.
-*   **Raison du rejet :** le propriétaire a choisi masse monétaire, émission totale, destruction totale, inégalité et vitesse. Deux présentations ont été corrigées en chemin. La première écartait l'indice de prix par un argument faux (« constant tant que les prix sont fixes ») : il varie selon les stations où se font les ventes. La seconde ne disait pas que la part de l'argent inactif était exclue elle aussi. Après ces corrections, le propriétaire a maintenu son choix (2026-11-26, puis 2026-11-27) : l'indice et l'argent inactif restent sur la page seulement.
+- **Options écartées :** trois grandeurs (masse, émission, destruction) ; deux grandeurs de jeu (ventes, refus) à la place de l'inégalité et de la vitesse ; l'indice de prix à la place de la vitesse ou de l'inégalité ; la part de l'argent inactif à la place de la vitesse ou de l'inégalité.
+- **Avantages :** trois grandeurs sont déjà calculées par `window_stats` ; des grandeurs de jeu montreraient l'effet d'un changement sur la façon de jouer ; l'argent inactif nommerait un PNJ bloqué. Pour les options qui retirent la vitesse : dans la tranche 0, elle se déduit de la destruction et de la masse, et la retirer ne fait rien perdre à la détection.
+- **Inconvénients :** trois grandeurs ne disent rien de la répartition de l'argent ; des grandeurs de jeu absentes de la page feraient diverger la page et le panneau ; remplacer l'inégalité ferait perdre la répartition.
+- **Raison du rejet :** le propriétaire a choisi masse monétaire, émission totale, destruction totale, inégalité et vitesse (2026-11-26, confirmé le 2026-11-27). La vitesse est gardée parce qu'elle mesurera la circulation quand les joueurs échangeront entre eux. Deux présentations ont été corrigées avant la confirmation : l'indice de prix n'est pas constant (il varie selon les stations où se font les ventes), et la part de l'argent inactif était exclue elle aussi.
 
 ### Alternative I : plusieurs graines pour les parties générées
 
-*   **Options écartées :** cinq graines de 100 000 ticks ; vingt graines de 20 000 ticks.
-*   **Avantages :** plusieurs mondes, donc des écarts qui n'apparaissent que dans certains mondes.
-*   **Inconvénients :** deux à trois minutes de calcul pour cinq graines, des fourchettes à dériver pour chaque monde ; des parties de 20 000 ticks trop courtes pour les phénomènes lents.
-*   **Raison du rejet :** le propriétaire a choisi la seule partie de référence de M1 (graine 1, environ 30 s d'après une mesure sur le portable : 2,8 s pour 10 000 ticks). La limite d'un seul monde est rangée dans Risks & Mitigations.
+- **Options écartées :** cinq graines de 100 000 ticks ; vingt graines de 20 000 ticks.
+- **Avantages :** plusieurs mondes, donc des écarts qui n'apparaissent que dans certains mondes.
+- **Inconvénients :** deux à trois minutes de calcul pour cinq graines, des fourchettes à dériver pour chaque monde ; des parties de 20 000 ticks trop courtes pour les phénomènes lents.
+- **Raison du rejet :** le propriétaire a choisi la seule graine 1 (environ 30 s par partie d'après une mesure sur le portable : 2,8 s pour 10 000 ticks). La limite d'un seul monde est rangée dans Risks & Mitigations.
 
 ### Alternative J : un domaine « avancement du projet » limité aux contrôles de nuit
 
-*   **Options écartées :** les contrôles de nuit seuls ; les contrôles de nuit plus la fraîcheur, sans le travail en cours.
-*   **Avantages :** exactement le niveau 1, sans seuil à inventer.
-*   **Inconvénients :** la page ne dit rien de l'avancement réel ; avec les contrôles de nuit seuls, une tâche de nuit qui ne tourne plus laisse la page verte.
-*   **Raison du rejet :** le propriétaire a choisi la fraîcheur et le travail en cours, affiché sans statut.
+- **Options écartées :** les contrôles de nuit seuls ; les contrôles de nuit plus la fraîcheur, sans le travail en cours.
+- **Avantages :** au plus près du niveau 1, sans seuil à fixer.
+- **Inconvénients :** la page ne dit rien de l'avancement réel ; avec les contrôles de nuit seuls, une tâche de nuit qui ne tourne plus laisse la page verte.
+- **Raison du rejet :** le propriétaire a choisi la fraîcheur et le travail en cours, affiché sans statut. La fraîcheur est une métrique avec sa fourchette, ce qui reste dans la règle des statuts du niveau 1, §9.
 
-### Alternative K : des données anciennes sans signal, ou qui font passer les domaines à l'orange
+### Alternative K : un âge de la page sans signal, ou qui fait passer les domaines à l'orange
 
-*   **Avantages :** la date seule ne fausse aucun statut ; l'orange rend une page périmée impossible à prendre pour saine.
-*   **Inconvénients :** avec la date seule, un vert vieux d'une semaine reste vert ; l'orange à l'ouverture mélange l'âge des données et l'état du projet dans le même statut.
-*   **Raison du rejet :** le propriétaire a choisi la date et un bandeau, sans toucher aux statuts des domaines.
+- **Avantages :** la date seule ne fausse aucun statut ; l'orange rend une page périmée impossible à prendre pour saine.
+- **Inconvénients :** avec la date seule, un vert vieux d'une semaine reste vert ; l'orange à l'ouverture mélange l'âge de la page et l'état du projet dans le même statut.
+- **Raison du rejet :** le propriétaire a choisi la date et un bandeau, sans toucher aux statuts des domaines.
 
 ### Alternative L : pyarrow pour écrire les segments
 
-*   **Avantages :** écriture au fil de la partie, mémoire bornée quelle que soit la durée ; l'outil le plus courant pour écrire du Parquet (26.0.0, publié le 2026-10-09 avec des paquets pour Python 3.15, compatible avec `exclude-newer`).
-*   **Inconvénients :** une dépendance lourde de plus, à épingler et à suivre.
-*   **Raison du rejet :** le propriétaire a choisi DuckDB, le même outil pour écrire et lire. Les volumes de la tranche 0 sont faibles (152 événements pour 10 000 ticks de PNJ). Le choix a été confirmé après la correction d'une erreur de présentation : DuckDB n'était pas une dépendance du jeu, seulement du groupe `notebooks`.
+- **Avantages :** écriture au fil de la partie, mémoire bornée quelle que soit la durée (version 26.0.0, publiée le 2026-10-09 avec des paquets pour Python 3.15, compatible avec `exclude-newer`).
+- **Inconvénients :** une dépendance lourde de plus, à épingler et à suivre.
+- **Raison du rejet :** le propriétaire a choisi DuckDB, le même outil pour écrire et lire. Les volumes de la tranche 0 sont faibles (152 événements pour 10 000 ticks de PNJ). Le choix a été confirmé après une correction : DuckDB n'était pas une dépendance du jeu, seulement du groupe `notebooks`.
 
 ### Alternative M : un script, un module racine, ou un mode du lanceur, pour les parties générées
 
-*   **Options écartées :** (a) un script hors du paquet ; (b) un module à la racine du paquet ; (c) un mode « partie générée » du lanceur du jeu (`python -m fourx --partie-generee`), sans écran, `tools` ne faisant que lire des dossiers de parties déjà jouées. L'option (c) a été relevée par la revue EGM (étape 5) et présentée au propriétaire le 2026-11-27.
-*   **Avantages :** aucune règle d'import ni section du niveau 1 à changer ; avec (c), `src/fourx/__main__.py` assemble déjà serveur, PNJ et politiques, et `tests/rejeu/partie_reference.py` réutilise déjà sa fonction `creer_pnj`.
-*   **Inconvénients :** (a) du code exécuté en production échappe aux contrats d'imports ; (b) étend un usage aujourd'hui limité au lanceur, sans que le niveau 1 le prévoie ; (c) le lanceur, prévu pour jouer, gagne un second usage, et la CI enchaîne deux commandes au lieu d'une.
-*   **Raison du rejet :** le propriétaire a maintenu l'ADR 0008 (2026-11-26, puis 2026-11-27) : tout le code de l'observabilité dans un seul paquet. Pour éviter un doublon, `tests/rejeu/partie_reference.py` appellera la fonction de `tools` qui joue la partie générée (plan détaillé, point 12).
+- **Options écartées** (lettres de l'ADR 0008) : (a) un script hors du paquet ; (b) un module à la racine du paquet ; (d) un mode « partie générée » du lanceur du jeu (`python -m fourx --partie-generee`), sans écran, `tools` ne faisant que lire des dossiers de parties déjà jouées. L'option (c) est l'option retenue.
+- **Avantages :** aucune règle d'import ni section du niveau 1 à changer ; avec (d), `src/fourx/__main__.py` assemble déjà serveur, PNJ et politiques, et `tests/rejeu/partie_reference.py` réutilise déjà sa fonction `creer_pnj`.
+- **Inconvénients :** (a) du code exécuté en production échappe aux contrats d'imports ; (b) étend un usage aujourd'hui limité au lanceur, sans que le niveau 1 le prévoie ; (d) le lanceur, prévu pour jouer, gagne un second usage, et la CI enchaîne deux commandes au lieu d'une.
+- **Raison du rejet :** le propriétaire a maintenu l'ADR 0008 (2026-11-26, puis 2026-11-27, après la présentation de (d)) : tout le code de l'observabilité dans un seul paquet. Pour éviter un doublon, `tests/rejeu/partie_reference.py` appellera la fonction de `tools` qui joue la partie générée (plan détaillé, point 12).
 
 ### Alternative N : un autre panier pour l'indice de prix
 
-*   **Options écartées :** (a) un panier variable, fait des minerais vendus dans chaque fenêtre ; (b) un panier fixe pour une partie, fait des minerais vendus au moins une fois dans la partie, avec report du dernier prix connu.
-*   **Avantages :** l'indice est calculable sur la partie de référence, où seul l'`ore_b` se vend.
-*   **Inconvénients :** (a) s'écarte du « panier fixe » du niveau 1, §9, et l'indice change quand un minerai entre ou sort du panier sans aucun changement de prix ; (b) le panier dépend de la partie, et deux parties ne sont pas comparables.
-*   **Raison du rejet :** le propriétaire a choisi un panier fixe absolu, une unité de chaque minerai du jeu (2026-11-27), en acceptant que l'indice soit « non mesurable » dans la tranche 0. Les prix affichés par les stations ne sont pas dans les événements : un indice qui les utiliserait ne se recalculerait pas à partir des événements (objectif 3).
+- **Options écartées :** (a) un panier variable, fait des minerais vendus dans chaque fenêtre ; (b) un panier fixe pour une partie, fait des minerais vendus au moins une fois dans la partie, avec report du dernier prix connu.
+- **Avantages :** l'indice est calculable sur la partie générée, où seul l'`ore_b` se vend.
+- **Inconvénients :** (a) s'écarte du « panier fixe » du niveau 1, §9, et l'indice change quand un minerai entre ou sort du panier sans aucun changement de prix ; (b) le panier dépend de la partie, et deux parties ne sont pas comparables.
+- **Raison du rejet :** le propriétaire a choisi un panier fixe absolu, une unité de chaque minerai du jeu (2026-11-27), en acceptant que l'indice soit « non mesurable » dans la tranche 0. Les prix affichés par les stations ne sont pas dans les événements : un indice qui les utiliserait ne se recalculerait pas à partir des événements (objectif 3).
 
 ### Alternative O : protéger le fichier des fourchettes
 
-*   **Avantages :** aucune fourchette ne bougerait sans une pull request protégée, une revue EGM et un résumé pour le propriétaire, comme les bornes de M1 sous `tests/economie/`.
-*   **Inconvénients :** changer une fourchette coûterait une pull request protégée, et une pull request de fonctionnalité qui en a besoin devrait l'attendre.
-*   **Raison du rejet :** le propriétaire a choisi de ne pas protéger `ranges.py` (2026-11-27). Le risque d'une fourchette élargie sans signal est rangé dans Risks & Mitigations.
+- **Avantages :** aucune fourchette ne bougerait sans une pull request protégée, une revue EGM et un résumé pour le propriétaire, comme les bornes de M1 sous `tests/economie/`.
+- **Inconvénients :** changer une fourchette coûterait une pull request protégée, et une pull request de fonctionnalité qui en a besoin devrait l'attendre.
+- **Raison du rejet :** le propriétaire a choisi de ne pas protéger `ranges.py` (2026-11-27). Le risque d'une fourchette élargie sans signal est rangé dans Risks & Mitigations.
+
+### Alternative P : vérifier les invariants ailleurs
+
+- **Options écartées :** dans le serveur, pour toute partie, parties jouées comprises ; en fin de partie seulement ; à partir des seuls événements.
+- **Avantages :** dans le serveur, les parties jouées seraient vérifiées aussi ; en fin de partie, le coût serait nul pendant la partie.
+- **Inconvénients :** dans le serveur, une vérification à chaque tick ralentirait le jeu réel ; en fin de partie, l'invariant 2, qui porte sur chaque tick, ne se vérifie pas ; à partir des événements, les vérifications ne peuvent pas échouer (Technical Plan, point 5).
+- **Raison du rejet :** proposition de l'agent de code après l'étape 5 de la revue, acceptée par le propriétaire le 2026-11-29 : une seule fonction, appelée par les tests et par la partie générée.
+
+### Alternative Q : rendre les montées de version visibles autrement
+
+- **Options écartées :** protéger les fichiers qui portent les versions (toute montée passerait par une pull request protégée) ; pas de numéro pour les changements voulus sans version.
+- **Avantages :** la protection donnerait une revue EGM à chaque montée ; sans numéro, une version de moins à tenir.
+- **Inconvénients :** protéger ces fichiers obligerait une pull request de fonctionnalité qui change le comportement des PNJ à attendre une pull request protégée ; sans numéro, un changement voulu hors des versions ne pourrait jamais passer le panneau.
+- **Raison du rejet :** le propriétaire a choisi le signal par le contrôle de garde et le numéro `PANEL_REVISION` (2026-11-29).
+
+### Alternative R : une autre règle de conservation
+
+- **Options écartées :** garder les 30 dernières parties générées, en supprimant leur journal et leur instantané une fois la page construite (une partie générée se rejoue à l'identique) ; aucune suppression.
+- **Avantages :** 30 parties donnent un mois d'historique pour environ 30 Mo d'événements.
+- **Inconvénients :** une partie sans journal ne se rejoue plus pour l'outil de divergence sans la refaire ; sans suppression, environ 1 Go par mois.
+- **Raison du rejet :** le propriétaire a choisi les 7 dernières parties entières (2026-11-29).
+
+### Alternative S : l'authentification habituelle de `gh` pour la construction
+
+- **Options écartées :** l'authentification habituelle de `gh`, avec l'acceptation écrite du risque.
+- **Avantages :** rien à créer.
+- **Inconvénients :** le code de `main`, écrit par l'agent de code, tournerait chaque jour sans surveillance avec tous les droits du propriétaire, fusion et réglages compris.
+- **Raison du rejet :** le propriétaire a choisi un jeton à grain fin en lecture seule (2026-11-29).
+
+### Alternative T : une construction lancée à la main
+
+- **Options écartées :** une commande que le propriétaire lance lui-même, ou une ligne `cron`.
+- **Avantages :** aucune unité à installer.
+- **Inconvénients :** à la main, la page n'est construite que si le propriétaire y pense ; `cron` ne rattrape pas un passage manqué quand le portable était éteint.
+- **Raison du rejet :** proposition de l'agent de code, acceptée le 2026-11-29 : le minuteur systemd rattrape les passages manqués.
 
 ## Non-Functional Requirements
 
-*   **Durée du panneau en CI :** deux parties de 100 000 ticks (branche et `main`), environ 30 s chacune d'après la mesure du portable ; la tâche doit rester sous 5 minutes.
-*   **Déterminisme :** les métriques sont des entiers, calculées dans l'ordre des identifiants ; deux calculs sur les mêmes segments donnent les mêmes valeurs, sous deux `PYTHONHASHSEED` (vérifié en test).
-*   **Aucun secret :** la page lit l'API GitHub par `gh` et son authentification locale ; aucun jeton dans le dépôt, les unités systemd ou la page.
-*   **Aucune donnée du monde en ligne :** il n'existe pas avant M5 ; la page ne lit que des parties locales.
-*   **Mémoire :** les événements d'une partie restent en mémoire jusqu'à sa fermeture (décision du propriétaire) ; 1 814 événements pour la partie de référence de 100 000 ticks.
+- **Durée du panneau en CI :** deux parties de 100 000 ticks (branche et `main`), environ 30 s chacune d'après la mesure du portable, sans `check_invariants` ni la seconde installation des dépendances : à remesurer en CI dès la pull request du point 9 du plan détaillé. La tâche doit rester sous 5 minutes.
+- **Déterminisme :** les métriques sont des entiers, calculées dans l'ordre des identifiants ; deux calculs sur les mêmes segments donnent les mêmes valeurs sous deux valeurs de `PYTHONHASHSEED` (la graine de hachage de Python), vérifié en test.
+- **Aucun secret :** le jeton de la construction vit hors du dépôt ; aucun jeton dans le dépôt, les unités systemd ou la page.
+- **Aucune donnée du monde en ligne :** il n'existe pas avant M5 ; la page ne lit que des parties locales.
+- **Mémoire :** les événements d'une partie restent en mémoire jusqu'à sa fermeture (décision du propriétaire) ; 1 814 événements pour la partie générée de 100 000 ticks.
+- **Stockage :** budget et conservation au Technical Plan, point 11.
+- **Mise à jour et retour arrière :** le passage de v0 à v1 est incompatible. Après la mise à jour, les parties jouées de M1 n'apparaissent qu'après régénération de leurs segments, si leur `rules_version` est celle du code. Un retour arrière vers le code de M1 relit les `events.jsonl`, qui ne sont pas supprimés.
 
 ## Risks & Mitigations
 
 | Risque | Effet | Mesure |
 | :-- | :-- | :-- |
-| Lecture pendant les renommages des neuf fichiers d'une partie | un chiffre croisant plusieurs types est faux une fois | la page, le panneau et les notebooks lisent par la fonction de `tools`, qui exige les neuf fichiers ; seul un lecteur qui la contourne reste exposé |
-| Une fourchette élargie dans une pull request de fonctionnalité | une dérive passe sans orange | `ranges.py` n'est pas protégé (décision du propriétaire) : seule la relecture du diff le rend visible ; la description de toute pull request qui touche `ranges.py` le dit en tête |
-| Les tests de `tests/observabilite/` modifiés avant leur protection | un test affaibli entre sa création et le palier 5 | ils ne sont créés qu'aux points 9 et 10, et protégés au point 12 ; le propriétaire relit leur création |
+| Lecture pendant les renommages des neuf fichiers d'une partie | un chiffre croisant plusieurs types est faux une fois | la page, le panneau et les notebooks lisent par la fonction de `tools`, qui exige les neuf fichiers ; seul un programme qui la contourne reste exposé |
+| Une pull request augmente une version pour faire passer le panneau | un changement de comportement passe | le contrôle de garde pose l'étiquette « version changée » et écrit l'écart en tête de la pull request, pour les quatre versions ; un canari vérifie ce signal |
+| Une fourchette élargie dans une pull request de fonctionnalité | une dérive passe sans orange | `ranges.py` n'est pas protégé (décision du propriétaire) : seule la relecture du propriétaire le rend visible ; les bornes de M1 sont gardées égales à celles de `tests/economie/bornes.py` par un test protégé |
+| Un PNJ qui n'a jamais vendu | invisible pour l'argent inactif et l'inégalité | l'émission plus faible apparaît dans les métriques et dans le panneau ; une grandeur « PNJ sans vente » est en Future Improvements |
+| Les tests de `tests/observabilite/` modifiés avant leur protection | un test affaibli entre sa création et le palier 5 | ils ne sont créés qu'aux points 9 et 10 du plan détaillé, et protégés au point 12 ; le propriétaire relit leur création |
 | Une seule graine pour les parties générées | un écart propre à d'autres mondes passe inaperçu | le contrôle `rejeu` et les tests de propriétés couvrent d'autres graines ; revoir le choix si un tel écart est trouvé |
-| Une PR augmente une version pour faire passer le panneau | un changement de comportement passe sans être vu | le panneau affiche toujours l'écart ; le garde signale toute modification de `tunables.toml` et des références ; le propriétaire lit le résumé |
+| Le code de `main` tourne chaque jour sans surveillance | un code fautif agit avec des droits sur le dépôt | jeton à grain fin en lecture seule ; la construction ne pousse rien |
+| Texte venu de tiers dans la page | du HTML ou un script injecté dans `index.html` | tout texte venu de GitHub est échappé ; test d'un titre de pull request qui contient des balises |
+| Disque plein | parties ou page perdues | conservation des 7 dernières parties générées ; place occupée affichée ; révision au-delà de 52 Mo par partie |
 | Le portable reste éteint | page périmée | rattrapage au démarrage (`Persistent=true`) et bandeau au-delà de 48 h |
 | Navigateur qui bloque les scripts | pas de bandeau | l'heure de construction reste écrite en clair |
-| `gh` non authentifié ou API GitHub indisponible | section « avancement » sans données | la section affiche « données GitHub indisponibles » et passe à l'orange, avec la cause |
+| Jeton absent ou API GitHub indisponible | section « avancement » sans données | métrique « appels GitHub en échec » hors fourchette : orange, avec la cause |
 | Type des comptes absent des événements | métriques fausses quand un nouveau type de compte apparaît | test qui vérifie la règle de la tranche 0 ; un événement d'ouverture de compte est prévu (Future Improvements) |
-| Partie plantée | aucun segment | régénération depuis le journal par une commande de `tools` |
+| Partie plantée | aucun segment | partie générée : rouge, « partie générée incomplète » ; partie jouée : listée « à régénérer », et régénérée par la construction si sa `rules_version` est celle du code |
 
 ## Additional Resources
 
-*   Mesures exploratoires du 2026-11-26 sur le portable : partie de PNJ de 10 000 ticks en 2,8 s (152 événements) ; partie de référence de 100 000 ticks : métriques du Technical Plan, point 4.
-*   Essai d'installation sous Python 3.15.2 : DuckDB 2.0.1, pyarrow 26.0.1 et marimo 0.26.0 s'installent, et un segment Parquet écrit puis relu par DuckDB donne le résultat attendu.
+- Mesures exploratoires du 2026-11-26 sur le portable : partie de PNJ de 10 000 ticks en 2,8 s (152 événements) ; partie générée de 100 000 ticks : métriques du Technical Plan, point 4.
+- Mesure du 2026-11-29 : taille d'un dossier de partie générée (Technical Plan, point 11).
+- Essai du 2026-11-29 avec les versions du lockfile (DuckDB 2.0.0, marimo 0.25.2, Python 3.15.2, pyarrow absent) : écriture par `COPY … TO '….parquet.tmp' (FORMAT PARQUET)` puis renommage, relue avec ses valeurs nulles ; fichier vide avec colonnes relu (0 ligne) ; `mo.cli_args()` présent ; `marimo export html carnet.py -- --partie runs/test-123` donne un HTML qui contient la sortie calculée (« dossier recu : runs/test-123 ; valeur-test : 2468 »).
 
 ## Future Improvements
 
-*   **Segments par tranche de ticks pour le serveur persistant (M5)**, qui ne s'arrête jamais : un segment par partie n'y tient plus.
-*   **Un événement d'ouverture de compte**, avec son type, dès qu'un autre type que le portefeuille personnel apparaît.
-*   **Plusieurs graines pour les parties générées**, si un écart propre à d'autres mondes est trouvé.
-*   **Les domaines « joueurs IA » (M4) et « santé technique » (M5)** sur la même page.
+- **Segments par tranche de ticks pour le serveur persistant (M5)**, qui ne s'arrête jamais : un segment par partie n'y tient plus.
+- **Un événement d'ouverture de compte**, avec son type, dès qu'un autre type que le portefeuille personnel apparaît.
+- **Une grandeur « PNJ sans vente sur la fenêtre »**, si un PNJ qui ne vend jamais doit être détecté directement.
+- **Plusieurs graines pour les parties générées**, si un écart propre à d'autres mondes est trouvé.
+- **Les domaines « joueurs IA » (M4) et « santé technique » (M5)** sur la même page.
 
 ## Detailed Implementation Plan
 
@@ -385,128 +468,137 @@ Le plan suit le circuit des pull requests de `CLAUDE.md` : une seule pull reques
 
 #### 1. Action : ce document, l'ADR 0008 et la revue (pull request protégée)
 
-*   `docs/designs/niveau-2-m2-observabilite.md` (Create) : ce document, au statut Proposed.
-*   `docs/adr/0008-tools-importe-clients-et-policies.md` (Create) : l'ADR, au statut « proposée ».
-*   `docs/adr/README.md` (Modify) : la ligne 0008 dans l'index.
-*   `docs/feuille-de-route.md` (Modify) : M2 passe à « en revue ».
-*   `docs/revues/2026-11-26-niveau-2-m2-observabilite/` (Create) : les rapports de la revue EGM complète (étapes 5 à 9).
+- `docs/designs/niveau-2-m2-observabilite.md` (Create) : ce document, au statut Proposed.
+- `docs/adr/0008-tools-importe-clients-et-policies.md` (Create) : l'ADR, au statut « proposée ».
+- `docs/adr/README.md` (Modify) : la ligne 0008 dans l'index.
+- `docs/feuille-de-route.md` (Modify) : M2 passe à « en revue ».
+- `docs/revues/2026-11-26-niveau-2-m2-observabilite/` (Create) : les rapports de la revue EGM complète (étapes 5 à 9).
 
 #### 2. Action : approbation (pull request protégée, sur décision du propriétaire)
 
-*   `docs/designs/niveau-2-m2-observabilite.md` (Modify) : statut Approved.
-*   `docs/adr/0008-tools-importe-clients-et-policies.md` et `docs/adr/README.md` (Modify) : « acceptée ».
-*   `docs/designs/architecture-niveau-1.md` (Modify) : §1, tableau des paquets et schéma : `tools` peut importer `clients` et `policies`.
-*   `docs/glossaire.md` (Modify) : paquet `tools` ; nouveaux termes : segment d'événements, partie générée, partie jouée, version stable, panneau de métriques, indice de prix, vitesse de circulation, part de l'argent inactif, inégalité des portefeuilles, bandeau d'ancienneté ; `T_inactif` reçoit son nom définitif.
-*   `docs/feuille-de-route.md` (Modify) : M2 passe à « approuvé ».
+- `docs/designs/niveau-2-m2-observabilite.md` (Modify) : statut Approved.
+- `docs/adr/0008-tools-importe-clients-et-policies.md` et `docs/adr/README.md` (Modify) : « acceptée ».
+- `docs/designs/architecture-niveau-1.md` (Modify) : §1, tableau des paquets et schéma : `tools` peut importer `clients` et `policies`.
+- `docs/glossaire.md` (Modify) : paquet `tools` ; nouveaux termes : segment d'événements, partie générée, partie jouée, version stable, construction quotidienne, contrôle après fusion (précisé), panneau de métriques, grandeur du panneau, fourchette de métrique, indice de prix, vitesse de circulation, part de l'argent inactif, inégalité des portefeuilles, fraîcheur des contrôles de nuit, âge de la page, `PANEL_REVISION` ; `T_inactif` reçoit son nom définitif.
+- `docs/feuille-de-route.md` (Modify) : M2 passe à « approuvé ».
 
 ### Palier 2 : outillage (pull request protégée)
 
 #### 3. Action : contrat d'imports et dépendances
 
-*   `.importlinter` (Modify) : le contrat `tools` n'interdit plus que `fourx.training`.
-*   `pyproject.toml` (Modify) : `duckdb==2.0.0` passe du groupe `notebooks` aux dépendances du jeu ; marimo reste dans `notebooks`.
-*   `uv.lock` (Modify) : régénéré par `uv lock`, sans autre changement de version (`exclude-newer` inchangé). pyarrow n'y entre pas.
+- `.importlinter` (Modify) : le contrat `tools` n'interdit plus que `fourx.training`.
+- `pyproject.toml` (Modify) : `duckdb==2.0.0` passe du groupe `notebooks` aux dépendances du jeu ; marimo reste dans `notebooks`.
+- `uv.lock` (Modify) : régénéré par `uv lock`, sans autre changement de version (`exclude-newer` inchangé). pyarrow n'y entre pas.
 
 ### Palier 3 : scénarios (pull request de scénarios)
 
 #### 4. Action : scénarios de M2, en attente
 
-*   `tests/scenarios/observabilite.feature` (Create) : scénarios en français, en attente :
-    - « Une partie fermée laisse un segment par type d'événement, et aucun fichier temporaire » ;
-    - « Une partie interrompue ne laisse aucun segment lisible, et ses segments se régénèrent depuis son journal » ;
-    - « Chaque chiffre de la page se recalcule à partir des seuls segments de la partie générée » ;
-    - « Le domaine économie et jeu passe au rouge quand la partie générée a relevé une violation d'invariant » ;
-    - « Le domaine économie et jeu passe à l'orange quand une métrique sort de sa fourchette » ;
-    - « L'indice de prix est non mesurable tant qu'un minerai ne s'est jamais vendu, et n'a alors pas de statut » ;
-    - « Le domaine avancement passe au rouge quand une tâche de nuit ou la CI de main a échoué, et à l'orange quand la dernière nuit a plus de 48 h » ;
-    - « Le panneau échoue quand une grandeur change sans changement de version » ;
-    - « Le panneau réussit et montre l'écart quand rules_version change ».
-*   `tests/scenarios/steps/steps_observabilite.py` (Create) : leurs définitions d'étapes. L'état GitHub est simulé par un fichier de réponses de test, jamais par un appel réseau.
-*   `tests/scenarios/en_attente.txt` (Modify) : les scénarios ci-dessus.
+- `tests/scenarios/observabilite.feature` (Create) : scénarios en français, en attente :
+  - « Une partie fermée laisse un segment par type d'événement, et aucun fichier temporaire » ;
+  - « Une partie interrompue ne laisse aucun segment lisible, et ses segments se régénèrent depuis son journal » ;
+  - « La régénération refuse un journal d'une autre rules_version » ;
+  - « Chaque chiffre de la page se recalcule à partir des seuls segments de la partie générée » ;
+  - « Le domaine économie et jeu passe au rouge quand la partie générée a relevé une violation d'invariant, ou quand elle est incomplète » ;
+  - « Le domaine économie et jeu passe à l'orange quand une métrique sort de sa fourchette » ;
+  - « L'indice de prix est non mesurable tant qu'au moins un minerai n'a jamais été vendu, et n'a alors pas de statut » ;
+  - « Le domaine avancement passe au rouge quand une tâche de nuit ou la CI de main a échoué, et à l'orange quand la dernière nuit a plus de 48 h » ;
+  - « Le panneau échoue quand une grandeur change sans changement de version » ;
+  - « Le panneau réussit et montre l'écart quand PANEL_REVISION augmente ».
+- `tests/scenarios/steps/steps_observabilite.py` (Create) : leurs définitions d'étapes. L'état GitHub est simulé par un fichier de réponses de test, jamais par un appel réseau.
+- `tests/scenarios/en_attente.txt` (Modify) : les scénarios ci-dessus.
 
 ### Palier 4 : fonctionnalités
 
 #### 5. Action : la fonction de lecture, sur le JSONL (pull request de fonctionnalité)
 
-*   `src/fourx/tools/segments.py` (Create) : `read_events(run_dir)`, qui lit pour l'instant `events.jsonl` et rend les objets `Event` dans l'ordre (`tick`, `seq`).
-*   `tests/tools/test_segments.py` (Create) : lecture d'un dossier de partie de test.
+- `src/fourx/tools/segments.py` (Create) : `read_events(run_dir)`, qui lit pour l'instant `events.jsonl` et rend les objets `Event` dans l'ordre (`tick`, `seq`).
+- `tests/tools/test_segments.py` (Create) : lecture d'un dossier de partie de test.
 
 #### 6. Action : les tests protégés lisent par `read_events` (pull request protégée, puis pull request de scénarios)
 
-*   `tests/rejeu/partie_reference.py` (Modify, protégée) : lit les événements par `fourx.tools.segments.read_events` au lieu de `events.jsonl`.
-*   `tests/scenarios/steps/steps_partie.py`, `tests/scenarios/steps/steps_rejeu.py` (Modify, pull request de scénarios, sans scénario nouveau) : même changement.
+- `tests/rejeu/partie_reference.py` (Modify, protégée) : lit les événements par `fourx.tools.segments.read_events` au lieu de `events.jsonl`.
+- `tests/scenarios/steps/steps_partie.py`, `tests/scenarios/steps/steps_rejeu.py` (Modify, pull request de scénarios, sans scénario nouveau) : même changement.
 
 #### 7. Action : le passage au Parquet (pull request de fonctionnalité)
 
-*   `src/fourx/schema/events.py` (Modify) : `EVENT_SCHEMA_VERSION = 1` ; une fonction qui donne, pour chaque type, le nom de sa table et ses colonnes ordonnées avec leurs types DuckDB, déduites des types `msgspec`.
-*   `src/fourx/server/events_writer.py` (Modify) : garde les événements en mémoire par type ; à la fermeture, charge chaque type dans une table DuckDB en mémoire, l'écrit par `COPY … TO 'events/<type>.parquet.tmp' (FORMAT PARQUET)`, puis le renomme ; écrit un fichier vide pour un type sans événement ; n'écrit plus `events.jsonl`.
-*   `src/fourx/server/game.py` (Modify) : crée le dossier `events/`. Aucun nettoyage d'autres dossiers.
-*   `src/fourx/tools/segments.py` (Modify) : `read_events` lit les neuf segments avec DuckDB et refuse une partie incomplète ; `complete(run_dir)` dit si les neuf fichiers sont présents ; régénération des segments d'une partie depuis son journal et son instantané (`replay_orders`), qui supprime d'abord les `.tmp` de ce seul dossier : `python -m fourx.tools.segments regenerer <dossier>`.
-*   `notebooks/economie_m1.py` (Delete) et `notebooks/economie.py` (Create) : le notebook de l'économie lit les segments par `read_events` ; son dossier de partie lui arrive par ses arguments (`mo.cli_args()`).
-*   `tests/schema/test_schema.py`, `tests/server/test_evenements.py` (Modify) et `tests/tools/test_segments.py` (Modify) : aller-retour exact écriture-lecture pour chaque type ; fichier vide par type ; aucun `.tmp` lisible ; interruption simulée avant chaque renommage ; régénération identique aux segments d'origine. Ces tests tournent dans l'environnement de la CI, où pyarrow n'est pas installé.
-*   `tests/scenarios/en_attente.txt` (Modify) : retire les deux premiers scénarios.
+- `src/fourx/schema/events.py` (Modify) : `EVENT_SCHEMA_VERSION = 1` ; une fonction qui donne, pour chaque type, le nom de sa table et ses colonnes ordonnées avec leurs types DuckDB, déduites des types `msgspec`.
+- `src/fourx/server/events_writer.py` (Modify) : garde les événements en mémoire par type ; à la fermeture, charge chaque type dans une table DuckDB en mémoire, l'écrit par `COPY … TO 'events/<type>.parquet.tmp' (FORMAT PARQUET)`, puis le renomme ; écrit un fichier vide pour un type sans événement ; n'écrit plus `events.jsonl`.
+- `src/fourx/server/game.py` (Modify) : crée le dossier `events/`. Aucun nettoyage d'autres dossiers.
+- `src/fourx/tools/segments.py` (Modify) : `read_events` lit les neuf segments avec DuckDB et refuse une partie incomplète ; `complete(run_dir)` dit si les neuf fichiers sont présents ; `connect(run_dir)` rend une connexion DuckDB sur les seuls segments d'une partie complète, pour l'exploration dans les notebooks ; régénération des segments d'une partie depuis son journal et son instantané (`replay_orders`), qui supprime d'abord les `.tmp` de ce seul dossier et refuse un journal d'une autre `rules_version` : `python -m fourx.tools.segments regenerer <dossier>`.
+- `notebooks/economie_m1.py` (Delete) et `notebooks/economie.py` (Create) : le notebook de l'économie lit les segments par `read_events` et `connect` ; son dossier de partie lui arrive par ses arguments (`mo.cli_args()`).
+- `tests/schema/test_schema.py`, `tests/server/test_evenements.py` (Modify) et `tests/tools/test_segments.py` (Modify) : aller-retour exact écriture-lecture pour chaque type ; fichier vide par type ; aucun `.tmp` lisible ; interruption simulée avant chaque renommage ; régénération identique aux segments d'origine ; refus d'une autre `rules_version`. Ces tests tournent dans l'environnement de la CI, où pyarrow n'est pas installé.
+- `tests/scenarios/en_attente.txt` (Modify) : retire les trois premiers scénarios.
 
 #### 8. Action : métriques, invariants et fourchettes (pull request de fonctionnalité)
 
-*   `src/fourx/tools/economy.py` (Modify) : `window_stats` est étendue (argent sorti des portefeuilles, soldes de fin de fenêtre, dernière écriture de chaque portefeuille, prix par minerai), sans changer ses grandeurs existantes, que les bornes de M1 utilisent.
-*   `src/fourx/tools/metrics.py` (Create) : les six métriques du Technical Plan, point 4, par fenêtre et sur la partie entière, en fonctions Python sur les objets `Event`, en entiers (`//`) ; l'indice de prix rend « non mesurable » tant qu'un minerai du panier ne s'est jamais vendu.
-*   `src/fourx/tools/invariants.py` (Create) : `check_invariants(avant, après, événements)`, les trois invariants du niveau 1, §4, sur les états ; rend la liste des violations.
-*   `tests/proprietes/test_proprietes.py` (Modify, chemin non protégé) : appelle `check_invariants` au lieu de sa copie.
-*   `src/fourx/tools/ranges.py` (Create) : `idle_threshold_ticks = 10_000`, et les fourchettes du Technical Plan, point 6, bornes incluses. Masse monétaire, émission et destruction : les bornes de M1, calculées par la même méthode que `tests/economie/bornes.py`, depuis le monde de la graine 1 et les réglages ; indice de prix : de `1000 × Σ prix minimaux ÷ Σ prix maximaux` à `1000 × Σ prix maximaux ÷ Σ prix minimaux` sur les stations, lus dans les réglages ; vitesse de circulation : de 0 à `1000 × tax_rate_bp ÷ (10 000 − tax_rate_bp)` ; argent inactif : de 0 à 100 ‰ ; inégalité : de 0 à 100 ‰.
-*   `notebooks/economie.py` (Modify) : affiche les six métriques par fenêtre, les fourchettes et les violations d'invariants, en appelant les mêmes fonctions.
-*   `tests/tools/test_metrics.py`, `tests/tools/test_invariants.py` (Create) : chaque métrique sur des événements construits à la main, dont les cas limites (aucune vente, un minerai jamais vendu, un seul portefeuille, masse nulle) ; la règle « tout compte autre que l'émission et la destruction est un portefeuille personnel » ; chaque violation d'invariant détectée ; mêmes valeurs sous deux `PYTHONHASHSEED`.
-*   `tests/scenarios/en_attente.txt` (Modify) : retire les scénarios des statuts du domaine économie et de l'indice.
+- `src/fourx/tools/economy.py` (Modify) : `window_stats` est étendue (argent sorti des portefeuilles, soldes de fin de fenêtre, dernière écriture de chaque portefeuille, prix par minerai, taxes des ventes), sans changer ses grandeurs existantes, que les bornes de M1 utilisent.
+- `src/fourx/tools/metrics.py` (Create) : les six métriques du Technical Plan, point 4, par fenêtre et sur la partie entière, en fonctions Python sur les objets `Event`, en entiers (`//`) ; « non mesurable » quand le dénominateur est nul et pour l'indice tant qu'au moins un minerai n'a jamais été vendu ; Gini par la formule du point 4.
+- `src/fourx/tools/invariants.py` (Create) : `check_invariants(avant, après, événements)`, les trois invariants du niveau 1, §4, sur les états ; rend la liste des violations.
+- `tests/proprietes/test_proprietes.py` (Modify, chemin non protégé) : appelle `check_invariants` au lieu de sa copie.
+- `src/fourx/tools/ranges.py` (Create) : `idle_threshold_ticks = 10_000`, et les fourchettes du Technical Plan, point 6, bornes incluses : masse monétaire et émission par les bornes de M1, calculées par la même méthode que `tests/economie/bornes.py` depuis le monde de la graine 1 et les réglages ; règle de la destruction ; indice de prix de `1000 × Σ prix minimaux ÷ Σ prix maximaux` à `1000 × Σ prix maximaux ÷ Σ prix minimaux` ; vitesse de circulation de 0 à `1000 × t ÷ (p − t)` ; argent inactif de 0 à 100 ‰ ; inégalité de 0 à 100 ‰.
+- `notebooks/economie.py` (Modify) : affiche les six métriques par fenêtre, les fourchettes et les violations d'invariants, en appelant les mêmes fonctions.
+- `tests/tools/test_metrics.py`, `tests/tools/test_invariants.py` (Create) : chaque métrique sur des événements construits à la main, dont les cas limites (aucune vente, un minerai jamais vendu, un seul portefeuille, masse nulle, vente d'une seule unité au prix le plus bas) ; la règle « tout compte autre que l'émission et la destruction est un portefeuille personnel » ; chaque violation d'invariant détectée ; mêmes valeurs sous deux `PYTHONHASHSEED`.
+- `tests/scenarios/en_attente.txt` (Modify) : retire les scénarios des statuts du domaine économie et de l'indice.
 
 #### 9. Action : la partie générée et le panneau (pull request de fonctionnalité)
 
-*   `src/fourx/tools/generated_game.py` (Create) : `play(runs_dir, tunables, seed=1, ticks=100_000)` joue la partie générée (ses PNJ par l'hôte des PNJ et `scripted_miner`, serveur sans horloge), appelle `check_invariants` à chaque tick et écrit `invariants.jsonl` ; possible depuis l'ADR 0008.
-*   `src/fourx/tools/panel.py` (Create) : `python -m fourx.tools.panel jouer <dossier>` joue la partie générée avec le code de l'arbre courant ; `python -m fourx.tools.panel comparer <dossier main> <dossier branche>` lit les segments des deux parties avec le code de l'arbre courant, calcule les cinq grandeurs, lit les versions des deux côtés (`rules_version`, `policy_version` des PNJ, `event_schema_version`), écrit le tableau en Markdown et sort en erreur selon la règle du Technical Plan, point 7.
-*   `tests/observabilite/test_panneau.py` (Create) : la règle de sortie, cas par cas, sur des grandeurs et des versions construites à la main ; le cas des segments de `main` illisibles par la branche.
-*   `tests/scenarios/en_attente.txt` (Modify) : retire les scénarios du panneau.
+- `src/fourx/tools/generated_game.py` (Create) : `PANEL_REVISION = 1` ; `play(runs_dir, tunables, seed=1, ticks=100_000)` joue la partie générée (ses PNJ par l'hôte des PNJ et `scripted_miner`, serveur sans horloge), appelle `check_invariants` à chaque tick et écrit `invariants.jsonl` à la fin ; possible depuis l'ADR 0008.
+- `src/fourx/tools/panel.py` (Create) : `python -m fourx.tools.panel jouer <dossier>` joue la partie générée avec le code de l'arbre courant ; `python -m fourx.tools.panel comparer <dossier main> <dossier branche> <arbre main> <arbre branche>` lit les segments des deux parties avec le code de l'arbre courant, calcule les cinq grandeurs par fenêtre et sur la partie entière, lit comme du texte les quatre versions dans les deux arbres, écrit le tableau en Markdown et sort en erreur selon la règle du Technical Plan, point 7.
+- `tests/observabilite/test_panneau.py` (Create) : la règle de sortie, cas par cas, sur des grandeurs et des versions construites à la main ; un écart sur une seule fenêtre ; le cas des segments de `main` illisibles par la branche.
+- `tests/scenarios/en_attente.txt` (Modify) : retire les scénarios du panneau.
+- La pull request mesure la durée de la tâche locale et la note dans sa description.
 
 #### 10. Action : la page d'accueil (pull request de fonctionnalité)
 
-*   `src/fourx/tools/homepage.py` (Create) : `python -m fourx.tools.homepage --sortie <dossier> --partie-generee <dossier> --parties <dossier>...` : statuts et phrases des trois sections (Technical Plan, point 8), `index.html` avec l'heure de construction et le script du bandeau, export des trois notebooks par `marimo export html … -- <arguments>`.
-*   `src/fourx/tools/github_status.py` (Create) : lit par `gh api` le dernier passage de chacune des trois tâches de `nuit.yml` et celui de `ci.yml` sur `main`, les pull requests ouvertes et les fusions des sept derniers jours ; rend une structure simple, avec un état « indisponible » si `gh` échoue.
-*   `notebooks/avancement.py`, `notebooks/parties.py` (Create) : un notebook par section, avec `notebooks/economie.py`, qui appellent les mêmes fonctions que la page.
-*   `tests/tools/test_homepage.py`, `tests/tools/test_github_status.py` (Create) : statuts cas par cas ; heure de construction et seuil de 48 h présents dans la page ; réponses GitHub enregistrées, aucun appel réseau.
-*   `tests/observabilite/test_recalcul.py` (Create) : les deux tests de l'objectif 3 (dossier `events/` seul, et événements construits à la main).
-*   `tests/scenarios/en_attente.txt` (Modify) : retire les derniers scénarios.
+- `src/fourx/tools/homepage.py` (Create) : `python -m fourx.tools.homepage --sortie <dossier> --partie-generee <dossier> --parties <dossier>... --github <fichier>` : statuts et phrases des trois sections (Technical Plan, point 8), métadonnées des parties, place occupée, `index.html` avec l'heure de construction et le script du bandeau, échappement de tout texte venu de GitHub, export des trois notebooks par `marimo export html … -- <arguments>`.
+- `src/fourx/tools/github_status.py` (Create) : lit par l'API GitHub, avec le jeton passé dans l'environnement (`GH_TOKEN`), le dernier passage terminé de chacune des trois tâches de `nuit.yml` et celui de `ci.yml` sur `main`, les pull requests ouvertes et les fusions des sept derniers jours ; calcule les trois métriques de l'avancement ; écrit ces données dans un fichier, relu par la page et par le notebook ; état « indisponible » si l'appel échoue.
+- `notebooks/avancement.py`, `notebooks/parties.py` (Create) : un notebook par section, avec `notebooks/economie.py`, qui appellent les mêmes fonctions que la page.
+- `tests/tools/test_homepage.py`, `tests/tools/test_github_status.py` (Create) : statuts cas par cas, dont `failure`, `cancelled` et un passage en cours ; heure de construction et seuil de 48 h présents dans la page ; un titre de pull request qui contient des balises est échappé ; réponses GitHub enregistrées, aucun appel réseau.
+- `tests/observabilite/test_recalcul.py` (Create) : les deux tests de l'objectif 3 (dossier `events/` seul, et événements construits à la main).
+- `tests/observabilite/test_notebooks.py` (Create) : exporte les trois notebooks sur un dossier de test et vérifie que chaque chiffre de la page figure dans le notebook lié.
+- `tests/observabilite/test_bornes_m1.py` (Create) : les fourchettes de `ranges.py` pour la masse et l'émission, sur la graine 1, égalent celles de `tests/economie/bornes.py`.
+- `tests/scenarios/en_attente.txt` (Modify) : retire les derniers scénarios.
 
-#### 11. Action : la tâche planifiée (pull request de fonctionnalité)
+#### 11. Action : la construction quotidienne (pull request de fonctionnalité)
 
-*   `Makefile` (Modify) : cible `accueil` : met à jour le worktree `.worktrees/accueil`, détaché sur `origin/main` (comme `stable`), y lance `uv sync --locked --group notebooks`, joue la partie générée et construit la page dans `~/.local/share/fourx/accueil/`, avec les parties jouées de `.worktrees/stable/runs/`.
-*   `outils/systemd/fourx-accueil.service`, `outils/systemd/fourx-accueil.timer` (Create) : `make accueil` chaque jour à 06 h 00, `Persistent=true`.
-*   `README.md` (Modify) : installation du minuteur (trois commandes `systemctl --user`) et ouverture de la page.
+- `Makefile` (Modify) : cible `accueil`, lancée dans `.worktrees/accueil` : `uv sync --locked --group notebooks` ; partie générée dans `~/.local/share/fourx/parties-generees/` ; régénération des parties jouées incomplètes de `.worktrees/stable/runs/` dont la `rules_version` est celle du code ; conservation des 7 dernières parties générées ; lecture de GitHub avec le jeton de `~/.config/fourx/gh-token` ; construction de la page dans `~/.local/share/fourx/accueil/`.
+- `src/fourx/tools/retention.py` (Create) et `tests/tools/test_retention.py` (Create) : la règle de conservation (7 dernières parties générées, aucune partie jouée), testée sur des dossiers de test.
+- `outils/systemd/fourx-accueil.service`, `outils/systemd/fourx-accueil.timer` (Create) : le service, avec la racine du dépôt comme dossier de travail, lance d'abord `git fetch origin main` puis la mise à jour de `.worktrees/accueil` sur `origin/main` (création par `git worktree add --detach` s'il n'existe pas), puis `make -C .worktrees/accueil accueil` ; le minuteur, chaque jour à 06 h 00, avec `Persistent=true`.
+- `README.md` (Modify) : création du jeton à grain fin en lecture seule (droits : contenu, actions, pull requests, métadonnées, sur le seul dépôt), installation du minuteur (trois commandes `systemctl --user`), ouverture de la page.
 
-### Palier 5 : le contrôle obligatoire et les protections (pull request protégée, puis pull request de scénarios)
+### Palier 5 : le contrôle obligatoire, les signaux et les protections (pull request protégée, puis pull request de scénarios)
 
-#### 12. Action : la tâche `panneau`, sa protection, son canari, et les fichiers protégés
+#### 12. Action : la tâche `panneau`, le signal des versions, les canaris, et les fichiers protégés
 
-*   `.github/workflows/ci.yml` (Modify) : tâche `panneau`, seulement sur `pull_request` : récupère `main` dans un dossier à part, lance `panel jouer` dans chaque arbre, puis `panel comparer` avec le code de la branche, et écrit le résumé.
-*   `.github/protection-main.json` (Modify) : ajoute `panneau` aux contrôles exigés (13).
-*   `.claude/hooks/garde_commandes.py` (Modify, par le propriétaire, dans la même pull request) : ajoute `panneau` à `REFERENCE_PROTECTION`, sans quoi le hook et `tests-outillage` refusent la nouvelle `protection-main.json`. L'agent de code n'édite pas `.claude/` : le propriétaire lève la règle `deny`, fait la modification, remet la règle (CLAUDE.md).
-*   `.github/scripts/canaris.py` (Modify) : ajoute à `COMMANDES` une commande `panneau`, qui joue la partie générée dans `{base}` et dans le clone modifié, puis compare.
-*   `.github/canaris/metrique-sans-version.json` (Create) : un bug volontaire qui change la politique des PNJ sans changer leur `policy_version` ; contrôle attendu : `panneau`.
-*   `.github/chemins-proteges.txt` (Modify) : ajoute `tests/observabilite/**`, désormais fusionnés.
-*   `tests/rejeu/partie_reference.py` (Modify) : `jouer` appelle `fourx.tools.generated_game.play`, pour qu'il n'existe qu'une seule définition de la partie générée.
-*   `tests/scenarios/steps/steps_noyau.py` (Modify, pull request de scénarios séparée, sans scénario nouveau) : `verifier_invariants` appelle `check_invariants`.
-*   Protection de `main` : le propriétaire l'applique avec les 13 contrôles ; l'agent de code ne modifie jamais la protection.
+- `.github/workflows/ci.yml` (Modify) : tâche `panneau`, seulement sur `pull_request` : récupère `main` dans un dossier à part, lance `panel jouer` dans chaque arbre, puis `panel comparer` avec le code de la branche, et écrit le résumé.
+- `.github/scripts/garde.py` (Modify) : lit comme du texte, dans la branche et dans `main`, `RULES_REVISION`, `POLICY_VERSION`, `EVENT_SCHEMA_VERSION` et `PANEL_REVISION` ; si l'une change, pose l'étiquette « version changée » et écrit en tête de la description la liste des versions changées.
+- `tests/outillage/test_garde.py` (Modify) : le signal des versions, cas par cas.
+- `.github/protection-main.json` (Modify) : ajoute `panneau` aux contrôles exigés (13).
+- `.claude/hooks/garde_commandes.py` (Modify, par le propriétaire, dans la même pull request) : ajoute `panneau` à `REFERENCE_PROTECTION`, sans quoi le hook et `tests-outillage` refusent la nouvelle `protection-main.json`. L'agent de code n'édite pas `.claude/` : le propriétaire lève la règle `deny`, fait la modification, remet la règle (CLAUDE.md).
+- `.github/scripts/canaris.py` (Modify) : ajoute à `COMMANDES` deux commandes : `panneau`, qui joue la partie générée dans la base (`{base}`) et dans le clone modifié, puis compare ; `versions`, qui lance le signal des versions du garde sur la base et le clone modifié.
+- `.github/canaris/metrique-sans-version.json` (Create) : un bug volontaire qui change la politique des PNJ sans changer leur `policy_version` ; contrôle attendu : `panneau`.
+- `.github/canaris/version-sans-signal.json` (Create) : une montée de `POLICY_VERSION` ; contrôle attendu : `versions`, qui doit la signaler.
+- `.github/chemins-proteges.txt` (Modify) : ajoute `tests/observabilite/**`, désormais fusionnés.
+- `tests/rejeu/partie_reference.py` (Modify) : `jouer` appelle `fourx.tools.generated_game.play`, pour qu'il n'existe qu'une seule définition de la partie générée.
+- `tests/scenarios/steps/steps_noyau.py` (Modify, pull request de scénarios séparée, sans scénario nouveau) : `verifier_invariants` appelle `check_invariants`.
+- Protection de `main` : le propriétaire l'applique avec les 13 contrôles ; l'agent de code ne modifie jamais la protection.
 
 ### Palier 6 : compte rendu
 
 #### 13. Action : essai, preuves et compte rendu de M2
 
-*   Essai E6 : une pull request d'essai qui applique le canari `metrique-sans-version` ; la tâche `panneau` doit échouer et la fusion, tentée par le propriétaire en administrateur dans la session, être refusée.
-*   `docs/revues/<date>-compte-rendu-m2/compte-rendu-m2.md` (Create, pull request protégée) : objectifs et preuves (liens CI), essai E6, verdict du propriétaire sur la page réelle (CUJ 5) et sur le bandeau (objectif 6).
-*   `docs/feuille-de-route.md` (Modify, sur décision du propriétaire) : M2 « livré », « Jalon en cours » : M3.
+- Essai E6 : une pull request d'essai qui applique le canari `metrique-sans-version` ; la tâche `panneau` doit échouer et la fusion, tentée par le propriétaire en administrateur dans la session, être refusée.
+- Essai E7 : une pull request d'essai qui monte `POLICY_VERSION` ; le contrôle de garde doit poser l'étiquette « version changée ».
+- `docs/revues/<date>-compte-rendu-m2/compte-rendu-m2.md` (Create, pull request protégée) : objectifs et preuves (liens CI), essais E6 et E7, durée mesurée de la tâche `panneau` en CI, place occupée après une semaine de construction, verdict du propriétaire sur la page réelle (CUJ 5) et sur le bandeau (objectif 6).
+- `docs/feuille-de-route.md` (Modify, sur décision du propriétaire) : M2 « livré », « Jalon en cours » : M3.
 
 ### Verification Plan
 
-*   **Contrôles de CI :** les 12 contrôles de M1 restent verts à chaque pull request ; `panneau` devient le 13e au palier 5.
-*   **Tests nouveaux :** points 5 et 7 à 10 ; les tests de recalcul et du panneau vivent sous `tests/observabilite/`, protégé au point 12.
-*   **Scénarios :** les neuf scénarios du point 4 passent tous, et `en_attente.txt` n'en contient plus aucun de M2.
-*   **Canari :** la tâche de nuit `canari` attrape `metrique-sans-version` dès le palier 5.
-*   **Essai E6 :** la tâche `panneau` rouge, et le refus de fusion de GitHub cité dans le compte rendu.
-*   **Manuel :** le propriétaire ouvre la page réelle (CUJ 5) et une page construite avec une heure ancienne (bandeau), et rend son verdict.
-*   **Critère de sortie (niveau 1, §11) :** le CUJ 5 passe, et chaque chiffre de jeu ou d'économie se recalcule à partir des événements (`tests/observabilite/test_recalcul.py`).
+- **Contrôles de CI :** les 12 contrôles de M1 restent verts à chaque pull request ; `panneau` devient le 13e au palier 5.
+- **Tests nouveaux :** points 5 et 7 à 11 ; les tests de recalcul, des notebooks, des bornes de M1 et du panneau vivent sous `tests/observabilite/`, protégé au point 12.
+- **Scénarios :** les dix scénarios du point 4 passent tous, et `en_attente.txt` n'en contient plus aucun de M2.
+- **Canaris :** la tâche de nuit `canari` attrape `metrique-sans-version` et `version-sans-signal` dès le palier 5.
+- **Essais E6 et E7 :** la tâche `panneau` rouge et le refus de fusion de GitHub ; l'étiquette « version changée » posée ; tous deux cités dans le compte rendu.
+- **Manuel :** le propriétaire ouvre la page réelle (CUJ 5) et une page construite avec une heure ancienne (bandeau), et rend son verdict.
+- **Critère de sortie (niveau 1, §11) :** le CUJ 5 passe, et chaque chiffre de jeu ou d'économie se recalcule à partir des événements (`tests/observabilite/test_recalcul.py`).
