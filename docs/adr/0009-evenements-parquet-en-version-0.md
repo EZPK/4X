@@ -2,8 +2,8 @@
 
 - **Numéro :** 0009
 - **Titre :** Les événements passent au Parquet sans changer de version
-- **Statut :** proposée
-- **Date :** 2026-11-30
+- **Statut :** acceptée
+- **Date :** 2026-11-30 ; acceptée le même jour, avec l'approbation du niveau 2 de M2
 - **Décideur :** le propriétaire
 - **Contexte :**
   - *Le cadre.* Le niveau 1 annonce pour M2 des « événements v1, Parquet » (§9, tableau des domaines ; §11, ligne M2). Sa règle de version des événements (§7) est : « régénérés par rejeu ; ajouts seulement dans une version majeure ».
@@ -17,4 +17,4 @@
   - le niveau 1 est modifié dans la pull request qui accepte cette ADR : au §9, « M2 (v1, Parquet) » devient « M2 (v0, segments Parquet) » ; au §11, « Événements v1, Parquet » devient « Événements en segments Parquet » ;
   - le niveau 2 de M2 (Technical Plan, point 2 ; alternative AE) suit déjà cette décision.
 - **Condition de révision :** si un changement de la forme de stockage doit un jour être distingué par une version, on crée une version de format propre aux segments, distincte de `event_schema_version`, plutôt que de monter celle-ci.
-- **Section du niveau 1 modifiée :** §9 et §11, à l'acceptation.
+- **Section du niveau 1 modifiée :** §9 et §11, dans la pull request qui accepte cette ADR.
