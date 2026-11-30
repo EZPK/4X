@@ -1,11 +1,17 @@
 """Événements v0.
 
 Document : docs/designs/niveau-2-m1-noyau.md, Technical Plan, points 5 et 13 ; niveau 1, §6.
+Leur forme de stockage, les segments Parquet, une table par type : docs/designs/
+niveau-2-m2-observabilite.md, Technical Plan, point 2 (`event_columns`, `event_row`,
+`event_from_row`). La version reste 0 (ADR 0009).
 """
 
+import functools
+from collections.abc import Sequence
 from typing import Any
 
 import msgspec
+import msgspec.inspect
 import msgspec.json
 
 from fourx.schema.actors import ActorKind
@@ -111,3 +117,139 @@ class Event(msgspec.Struct, frozen=True):
 def event_json_schema() -> dict[str, object]:
     """Le JSON Schema des événements v0."""
     return msgspec.json.schema(Event)
+
+
+# --- Segments Parquet : une table par type (niveau 2 de M2, Technical Plan, point 2)
+
+PREFIXE_HOMONYME = "payload_"
+TYPES_DUCKDB: dict[type[Any], str] = {
+    msgspec.inspect.IntType: "BIGINT",
+    msgspec.inspect.StrType: "VARCHAR",
+    msgspec.inspect.EnumType: "VARCHAR",
+}
+
+Valeur = int | str | None
+
+
+class EventColumn(msgspec.Struct, frozen=True):
+    """Une colonne d'une table d'événements : son nom, son type DuckDB, et le chemin de sa valeur
+    dans `msgspec.to_builtins(event)` (la charge utile est sous `payload`)."""
+
+    name: str
+    duckdb_type: str
+    path: tuple[str, ...]
+
+
+class EventTable(msgspec.Struct, frozen=True):
+    """La table d'un type d'événement : son nom (le tag du type), le type de sa charge utile, ses
+    colonnes ordonnées, et les chemins de ses champs composés facultatifs (vides sur toutes leurs
+    colonnes quand ils sont absents)."""
+
+    name: str
+    payload: Any
+    columns: tuple[EventColumn, ...]
+    optional: tuple[tuple[str, ...], ...]
+
+
+def _deplier(
+    info: msgspec.inspect.Type,
+    chemin: tuple[str, ...],
+    nom: str,
+    colonnes: list[EventColumn],
+    facultatifs: list[tuple[str, ...]],
+) -> None:
+    """Ajoute les colonnes d'un champ : un champ composé est remplacé par ses champs, préfixés par
+    son nom ; un champ facultatif l'est sur toutes ses colonnes."""
+    if isinstance(info, msgspec.inspect.UnionType):
+        presents = [t for t in info.types if not isinstance(t, msgspec.inspect.NoneType)]
+        if len(presents) != 1 or len(info.types) != 2:
+            raise TypeError(f"champ {nom} : seule l'union avec None est prise en charge")
+        info = presents[0]
+        if isinstance(info, msgspec.inspect.StructType):
+            facultatifs.append(chemin)
+    if isinstance(info, msgspec.inspect.StructType):
+        for champ in info.fields:
+            _deplier(
+                champ.type, (*chemin, champ.name), f"{nom}_{champ.name}", colonnes, facultatifs
+            )
+        return
+    type_duckdb = TYPES_DUCKDB.get(type(info))
+    if type_duckdb is None:
+        raise TypeError(f"champ {nom} : type sans colonne DuckDB : {info}")
+    colonnes.append(EventColumn(name=nom, duckdb_type=type_duckdb, path=chemin))
+
+
+@functools.cache
+def event_columns() -> tuple[EventTable, ...]:
+    """Les tables des événements, une par type de charge utile, dans l'ordre de `Payload` ;
+    calculées une fois par processus."""
+    return construire_tables()
+
+
+def construire_tables() -> tuple[EventTable, ...]:
+    """Les tables des événements, déduites des types `msgspec` (sans mémoire)."""
+    info_evenement = msgspec.inspect.type_info(Event)
+    assert isinstance(info_evenement, msgspec.inspect.StructType)
+    enveloppe = [c for c in info_evenement.fields if c.name != "payload"]
+    noms_enveloppe = {c.name for c in enveloppe}
+    tables = []
+    for type_charge in Payload.__args__:
+        info = msgspec.inspect.type_info(type_charge)
+        assert isinstance(info, msgspec.inspect.StructType)
+        colonnes: list[EventColumn] = []
+        facultatifs: list[tuple[str, ...]] = []
+        for champ in enveloppe:
+            _deplier(champ.type, (champ.name,), champ.name, colonnes, facultatifs)
+        for champ in info.fields:
+            nom = PREFIXE_HOMONYME + champ.name if champ.name in noms_enveloppe else champ.name
+            _deplier(champ.type, ("payload", champ.name), nom, colonnes, facultatifs)
+        assert isinstance(info.tag, str)
+        tables.append(
+            EventTable(
+                name=info.tag,
+                payload=type_charge,
+                columns=tuple(colonnes),
+                optional=tuple(facultatifs),
+            )
+        )
+    return tuple(tables)
+
+
+def event_table(event: Event) -> EventTable:
+    """La table du type de l'événement."""
+    for table in event_columns():
+        if type(event.payload) is table.payload:
+            return table
+    raise TypeError(f"charge utile sans table : {type(event.payload).__name__}")
+
+
+def event_row(event: Event) -> tuple[Valeur, ...]:
+    """La ligne de l'événement dans sa table, dans l'ordre des colonnes."""
+    brut = msgspec.to_builtins(event)
+    ligne: list[Valeur] = []
+    for colonne in event_table(event).columns:
+        valeur: Any = brut
+        for cle in colonne.path:
+            valeur = None if valeur is None else valeur[cle]
+        ligne.append(valeur)
+    return tuple(ligne)
+
+
+def event_from_row(table: EventTable, row: Sequence[Valeur]) -> Event:
+    """L'événement d'une ligne de sa table : l'inverse exact de `event_row`."""
+    if len(row) != len(table.columns):
+        raise ValueError(f"{table.name} : {len(row)} valeurs pour {len(table.columns)} colonnes")
+    brut: dict[str, Any] = {"payload": {"type": table.name}}
+    for colonne, valeur in zip(table.columns, row, strict=True):
+        parent = brut
+        for cle in colonne.path[:-1]:
+            parent = parent.setdefault(cle, {})
+        parent[colonne.path[-1]] = valeur
+    for chemin in sorted(table.optional, key=len, reverse=True):
+        parent = brut
+        for cle in chemin[:-1]:
+            parent = parent[cle]
+        valeurs = parent[chemin[-1]]
+        if all(v is None for v in valeurs.values()):
+            parent[chemin[-1]] = None
+    return msgspec.convert(brut, Event)
