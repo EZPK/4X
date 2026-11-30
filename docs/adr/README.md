@@ -28,3 +28,4 @@ Fichier `docs/adr/NNNN-titre-court.md` :
 0006 — Un client en mode texte au style rétro 8 bits, plutôt qu'un client ASCII — acceptée
 0007 — Les liens de la carte en caractères Braille — acceptée
 0008 — `tools` importe `clients` et `policies` — proposée
+0009 — Les événements passent au Parquet sans changer de version — proposée
