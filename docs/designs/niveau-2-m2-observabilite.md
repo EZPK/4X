@@ -2,7 +2,7 @@
 
 *   **Auteur :** Thomas (thom.bruyer)
 *   **Statut :** Proposed
-*   **Date :** 2026-11-26 ; mis à jour le 2026-11-27 (corrections des étapes 5 et 6 de la revue EGM, et décisions du propriétaire du même jour) et le 2026-11-29 (corrections des cinq tours de l'étape 7, puis simplifications de l'étape 8, acceptées par le propriétaire)
+*   **Date :** 2026-11-26 ; mis à jour le 2026-11-27 (corrections des étapes 5 et 6 de la revue EGM, et décisions du propriétaire du même jour) et le 2026-11-29 (corrections des cinq tours de l'étape 7, puis simplifications de l'étape 8, acceptées par le propriétaire) et le 2026-11-30 (corrections de l'étape 9)
 *   **Niveau 1 :** [architecture-niveau-1.md](./architecture-niveau-1.md) (CUJ 5 ; §1, à modifier par l'ADR 0008, proposée ; §2, §3, §4, §6, §7, §9, §9bis, §10 ; §11, ligne M2 ; objectif 6 ; Non-Functional Requirements, « Stockage » ; alternative J)
 *   **Jalon précédent :** [niveau 2 de M1](./niveau-2-m1-noyau.md), livré le 2026-11-26. Le niveau 1 fait foi en cas d'écart.
 *   **ADR liée :** [0008](../adr/0008-tools-importe-clients-et-policies.md), `tools` importe `clients` et `policies` (proposée).
@@ -26,7 +26,7 @@ Deux domaines sont disponibles à M2 (niveau 1, §9) :
     - `mutation-complete` : des erreurs introduites exprès dans le noyau, que les tests doivent attraper ;
     - `protection` : la relecture de la protection de `main`.
 
-Pour qu'aucun chiffre ne soit calculé sur un fichier incomplet, M2 change la forme des événements. Ils passent de la version 0, en fichiers JSONL provisoires (du texte, un événement par ligne), à la **version 1, en segments Parquet**. Parquet est un format de fichier en colonnes, fait pour l'analyse ; un *segment* est le fichier d'un type d'événement pour une partie. Le serveur les écrit à la fermeture de chaque partie ; DuckDB, un outil qui interroge ces fichiers, les lit (niveau 1, §3).
+Pour qu'aucun chiffre ne soit calculé sur un fichier incomplet, M2 change la forme des événements. Ils passent de fichiers JSONL provisoires (du texte, un événement par ligne) à des **segments Parquet**, sans changer de version : les types d'événements restent ceux de la version 0. Parquet est un format de fichier en colonnes, fait pour l'analyse ; un *segment* est le fichier d'un type d'événement pour une partie. Le serveur les écrit à la fermeture de chaque partie ; DuckDB, un outil qui interroge ces fichiers, les lit (niveau 1, §3).
 
 Enfin, M2 ajoute un **contrôle obligatoire** sur chaque pull request : la tâche `panneau`, qui publie un panneau de cinq métriques (les *grandeurs du panneau*), calculées sur la partie générée et comparées à celles de `main` (niveau 1, §10 et §9bis).
 
@@ -40,7 +40,7 @@ M2 ne change pas les règles du jeu, ni l'écran du client.
   - les courriels d'échec de GitHub Actions, seul signal des contrôles de nuit avant M2 (niveau 1, §9) ;
   - l'état des pull requests et des jalons sur GitHub ;
   - les mesures d'économie, qui n'existent que dans des tests et dans le compte rendu de M1.
-- **Les événements ne sont pas faits pour l'analyse.** Les événements v0 sont des fichiers JSONL d'un dossier de partie, écrits ligne à ligne par `EventsWriter`. Rien ne signale à un programme de lecture qu'un fichier est complet, ni qu'une partie s'est arrêtée proprement. Aucun outil ne lit les événements de plusieurs parties à la fois.
+- **Les événements ne sont pas faits pour l'analyse.** À la fin de M1, les événements sont des fichiers JSONL d'un dossier de partie, écrits ligne à ligne par `EventsWriter`. Rien ne signale à un programme de lecture qu'un fichier est complet, ni qu'une partie s'est arrêtée proprement. Aucun outil ne lit les événements de plusieurs parties à la fois.
 - **Les calculs d'économie sont enfermés dans des tests.** `fourx.tools.economy` calcule l'émission, la destruction et la masse monétaire par fenêtre de 10 000 ticks. Il ne sert que dans les tests (ses propres tests, et les fourchettes de la partie générée, `tests/economie/`) et dans le notebook `notebooks/economie_m1.py`, qu'il faut ouvrir à la main sur un fichier choisi. Hors de la CI, aucun chiffre n'est produit automatiquement, aucun n'est comparé à une fourchette, et rien ne montre au propriétaire qu'un chiffre affiché vient bien des événements (objectif 6 du niveau 1).
 - **Un changement de code peut déplacer l'économie sans que personne ne le voie.** Les contrôles de M1 vérifient la conservation et les fourchettes de la partie générée. Le contrôle `rejeu` rejoue le journal enregistré : il n'attrape pas un changement de comportement des PNJ. Rien ne montre, sur une pull request, de combien un changement fait bouger les chiffres du jeu par rapport à `main`. Le propriétaire, qui ne lit pas le code, n'a pas de chiffre à regarder avant de fusionner.
 
@@ -48,7 +48,7 @@ M2 ne change pas les règles du jeu, ni l'écran du client.
 
 Chaque objectif est vérifiable par un contrôle automatique, ou validé explicitement par le propriétaire quand le document le dit.
 
-1. **Les événements passent en version 1, en segments Parquet.** Le serveur écrit les événements en segments Parquet, avec `event_schema_version` = 1. Les événements v0 ne sont pas convertis : ils sont régénérés par rejeu (niveau 1, §7).
+1. **Les événements sont écrits en segments Parquet.** Le serveur écrit les événements en segments Parquet. Leurs types et `event_schema_version` (0) ne changent pas. Les fichiers JSONL des parties de M1 ne sont pas convertis : leurs segments sont régénérés par rejeu (niveau 1, §7).
 
    *Vérification :* des tests d'écriture et de lecture des segments ; un test qui régénère les segments d'une partie à partir de son journal et retrouve les mêmes événements.
 2. **DuckDB ne lit jamais un segment incomplet** (niveau 1, §3 : moyen à fixer ici).
@@ -154,6 +154,7 @@ Chaque décision a été prise ou acceptée par le propriétaire, en session. Le
 | Question | Décision | Origine | Date | Alternative |
 | :-- | :-- | :-- | :-- | :-- |
 | Modèle de menace | se protéger des erreurs, pas d'un code délibérément malveillant | choix du propriétaire | 2026-11-29 | X |
+| Version des événements | `event_schema_version` reste 0 : seule la forme de stockage change | choix du propriétaire | 2026-11-30 | AE |
 | Forme des événements dans Parquet | une table par type d'événement | choix du propriétaire | 2026-11-26 | A |
 | Complétude des segments | un segment est un seul fichier d'un seul type, écrit sous un nom temporaire puis renommé | choix du propriétaire | 2026-11-26, maintenue le 2026-11-29 | B, C |
 | Verrou de partie | un verrou de fichier exclusif, tenu par le serveur pendant la partie et par la commande de régénération | proposition de l'agent de code, acceptée | 2026-11-29 | AB |
@@ -162,7 +163,7 @@ Chaque décision a été prise ou acceptée par le propriétaire, en session. Le
 | Découpage des segments | un segment par type et par partie, écrit à la fin de la partie | choix du propriétaire | 2026-11-26 | E |
 | Métriques de l'économie | les six métriques du niveau 1, §9 | choix du propriétaire | 2026-11-26 | F |
 | Règle d'échec de la tâche `panneau` | égalité exacte avec `main`, par fenêtre et sur la partie entière, sauf si une version change ; échec aussi si la partie de la branche viole un invariant (point 7) | choix du propriétaire ; invariants proposés par l'agent de code, acceptés | 2026-11-26 ; par fenêtre et invariants le 2026-11-29 | G |
-| Partage du travail dans la tâche `panneau` | chaque côté joue la partie générée et calcule ses grandeurs avec son propre code ; un script de `main`, en bibliothèque standard, compare les deux fichiers | choix du propriétaire | 2026-11-29 (après l'étape 8) | W |
+| Partage du travail dans la tâche `panneau` | chaque côté joue la partie générée et calcule ses grandeurs avec son propre code ; un script de `main`, en bibliothèque standard, compare les deux fichiers ; côté branche, le commit de fusion que GitHub prépare, côté `main`, son premier parent | choix du propriétaire ; commits proposés par l'agent de code, acceptés | 2026-11-29 (après l'étape 8) ; commits le 2026-11-30 | W |
 | Grandeurs du panneau | cinq : masse monétaire, émission totale, destruction totale, inégalité, vitesse de circulation ; l'indice de prix et la part de l'argent inactif en sont exclus | choix du propriétaire | 2026-11-26, confirmée le 2026-11-27 | H |
 | Parties générées | une seule : graine 1, 100 000 ticks, avec `PYTHONHASHSEED` fixé | choix du propriétaire ; `PYTHONHASHSEED` proposé par l'agent de code, accepté, sans alternative pesée | 2026-11-26 ; 2026-11-29 | I |
 | Domaine « avancement du projet » | contrôles après fusion, lus sur les exécutions ; une métrique, la fraîcheur des contrôles de nuit ; état illisible au rouge ; travail en cours sans statut | choix du propriétaire ; lecture par exécution et état illisible au rouge proposés par l'agent de code, acceptés | 2026-11-26 ; 2026-11-29 | J |
@@ -183,9 +184,9 @@ Chaque décision a été prise ou acceptée par le propriétaire, en session. Le
 | Régénération des parties jouées | à la main, par la commande que la page affiche ; la construction lit les parties jouées sans les modifier | choix du propriétaire | 2026-11-29 (après l'étape 8) | V |
 | Forme de la page | page statique et notebooks marimo exportés | niveau 1, §9 | — | — |
 
-### 2. Les événements v1
+### 2. Les événements en segments Parquet
 
-- `EVENT_SCHEMA_VERSION` passe à 1. Les types d'événements, leurs champs et leurs classes de visibilité ne changent pas : seule la forme de stockage change, ce qui suffit à monter la version (niveau 1, §7 : « changement incompatible = montée de version »).
+- **La version ne change pas** (décision du propriétaire, 2026-11-30). Les types d'événements, leurs champs et leurs classes de visibilité ne changent pas : seule la forme de stockage change. Le niveau 1, §7, ne demande une montée de `event_schema_version` que pour un changement des événements eux-mêmes (« ajouts seulement dans une version majeure ») ; la règle « changement incompatible = montée de version » vise le journal des ordres. Monter la version aurait en outre changé les empreintes : `step` écrit `event_schema_version` dans chaque événement (`core/step.py`), et les événements du tick entrent dans l'état (`State.last_tick`), donc dans son empreinte (`core/fingerprints.py`). La forme d'une partie se reconnaît à ses fichiers : `events.jsonl` pour une partie de M1, `events/*.parquet` pour une partie de M2.
 - **Une table par type.** Chacun des neuf types (`character_created`, `order_refused`, `departed`, `arrived`, `mining_started`, `mining_ended`, `sale`, `deposit_regenerated`, `ledger_entry_recorded`) a sa table. Ses colonnes sont, dans cet ordre :
   - les champs de l'*enveloppe*, communs à tous les événements (niveau 1, §6) : `tick`, `seq`, `event_schema_version`, `rules_version`, `actor_id`, `actor_kind`, `policy_id`, `policy_version`, `causation_id_actor_id`, `causation_id_tick`, `causation_id_number`, `visibility` ;
   - les champs de la *charge utile*, propres au type, à plat.
@@ -199,15 +200,15 @@ Chaque décision a été prise ou acceptée par le propriétaire, en session. Le
 ### 3. Les segments et leur complétude
 
 - **Un segment** est un fichier Parquet qui contient tous les événements d'un type pour une partie : `<dossier de partie>/events/<type>.parquet`. Une partie fermée normalement a donc neuf segments.
-- **Verrou de partie :** dès qu'il crée le dossier de la partie, le serveur y prend un verrou exclusif sur `run.lock` (verrou de fichier du système), qu'il garde jusqu'à la fermeture. Le verrou distingue une partie en cours d'une partie arrêtée sans fermeture (plantée) : ni l'une ni l'autre n'a de segments, mais seule la première est verrouillée. Le système libère le verrou de lui-même si le processus s'arrête.
-- **Écriture :** pendant la partie, le serveur garde les événements en mémoire, rangés par type. À la fermeture de la partie (`Game.close`), pour chaque type, il :
+- **Verrou de partie :** dès qu'il crée le dossier de la partie, le serveur y prend un verrou exclusif sur `run.lock` (verrou de fichier du système, `fcntl.flock`, sans attendre), qu'il garde jusqu'à la fermeture. Pour savoir si une partie est en cours, `locked(run_dir)` ouvre `run.lock` en lecture seule, sans jamais le créer, et essaie un verrou partagé : un fichier absent (partie de M1) signifie « non verrouillée ». Le verrou distingue une partie en cours d'une partie arrêtée sans fermeture (plantée) : ni l'une ni l'autre n'a de segments, mais seule la première est verrouillée. Le système libère le verrou de lui-même si le processus s'arrête.
+- **Écriture :** pendant la partie, le serveur garde les événements en mémoire ; `Game.events()` les rend, dans l'ordre (`tick`, `seq`), tant que la partie est ouverte. À la fermeture de la partie (`Game.close`), pour chaque type, il :
   1. écrit le fichier avec DuckDB sous un nom temporaire (`<type>.parquet.tmp`) ; DuckDB écrit le Parquet seul, sans pyarrow (essai du 2026-11-29 avec la version fixée par `uv.lock`, Additional Resources) ;
   2. force l'écriture du fichier sur le disque (`fsync`) ;
   3. le renomme en `<type>.parquet` (`os.replace`) : sur un même disque sous Linux, ce renommage est *atomique*, c'est-à-dire que le fichier apparaît d'un coup, entier ou pas du tout ;
   4. force l'écriture du dossier `events/` sur le disque, pour qu'une coupure de courant ne laisse pas un segment visible mais incomplet.
 
   Un type sans événement donne un fichier vide, avec ses colonnes.
-- **Lecture :** un seul module de `tools`, `tools/segments.py`, lit les segments, et seulement les fichiers `*.parquet`, jamais les `.tmp`. Une partie est *complète* (`complete(run_dir)`) si ses neuf fichiers sont présents ; le module ne lit que les parties complètes. Si un fichier est illisible, ou si sa colonne `event_schema_version` diffère de la version du code, il marque la partie « segments illisibles : à régénérer » sans interrompre la construction de la page.
+- **Lecture :** un seul module de `tools`, `tools/segments.py`, lit les segments, et seulement les fichiers `*.parquet`, jamais les `.tmp`. Une partie est *complète* (`complete(run_dir)`) si ses neuf fichiers sont présents ; le module ne lit que les parties complètes. Si un fichier est illisible, ou si sa colonne `event_schema_version` diffère de la version du code (après une future montée de version), il marque la partie « segments illisibles : à régénérer » sans interrompre la construction de la page. L'état d'une partie est rendu par `run_state(run_dir)` (point 13) ; `read_events` lève une erreur qui porte cet état sur une partie qui n'est pas complète.
 - **Le niveau 1 et le segment.** Le niveau 1, §3, exige que « DuckDB ne lit jamais un segment d'événements incomplet » et renvoie le moyen au niveau 2 de M2, sans définir le segment. Ce document le définit comme un seul fichier : le renommage atomique respecte l'exigence à la lettre, sans ADR.
 - **Limite acceptée** (décision du propriétaire) : les neuf fichiers d'une partie sont renommés l'un après l'autre, à la fermeture comme à la régénération. Un programme qui lirait la partie entre deux renommages verrait certains types seulement, ou des types d'anciennes et de nouvelles versions. La page, la tâche `panneau` et les notebooks passent tous par le module de lecture, qui exige une partie complète ; un notebook qui explore avec DuckDB reçoit une connexion ouverte par `connect(run_dir)`, du même module, sur les seuls segments d'une partie complète. La fermeture d'une partie dure moins d'une seconde, et une régénération n'est lancée qu'à la main.
 - **Régénération :** une partie plantée ne laisse aucun segment visible, et une partie aux segments illisibles ne peut pas être lue. Dans les deux cas, ses segments se régénèrent en rejouant son journal (niveau 1, §3 : « les événements non publiés sont régénérés »), par la commande `python -m fourx.tools.segments regenerer <dossier>`, que le propriétaire lance à la main et que la page affiche à côté de chaque partie à régénérer. La commande remplace les fichiers existants et :
@@ -216,13 +217,13 @@ Chaque décision a été prise ou acceptée par le propriétaire, en session. Le
   - refuse un journal dont la `rules_version` diffère de celle du code (niveau 1, §3 : rejouer « avec le code de la même `rules_version` »).
 
   La construction quotidienne ne régénère rien : elle ne modifie aucune partie jouée. Une partie générée n'a jamais besoin d'être régénérée : la suivante est jouée le lendemain.
-- **Parties de M1 :** leurs fichiers `events.jsonl` (v0) ne sont pas convertis. La même commande régénère leurs segments v1 à partir de leur journal, si leur `rules_version` est celle du code (niveau 1, §7).
+- **Parties de M1 :** leurs fichiers `events.jsonl` ne sont pas convertis. La même commande régénère leurs segments à partir de leur journal, si leur `rules_version` est celle du code (niveau 1, §7).
 
 ### 4. Les métriques de l'économie
 
 Les six métriques du niveau 1, §9.
 
-- **Un seul chemin de calcul.** Pour les métriques, DuckDB ne sert qu'à lire les segments, dans le module de lecture (`read_events`), qui rend des objets `Event` triés par (`tick`, `seq`). Toutes les métriques sont des fonctions Python sur ces objets. `window_stats` (M1) est étendue, sans être recopiée.
+- **Un seul chemin de calcul.** Pour les métriques, DuckDB ne sert qu'à lire les segments, dans le module de lecture (`read_events`), qui rend des objets `Event` triés par (`tick`, `seq`). Toutes les métriques sont calculées en Python sur ces objets, par une seule fonction, `compute` (`tools/metrics.py`, point 13). Elle appelle `window_stats` (M1), inchangée, pour l'émission, la destruction et la masse monétaire, et calcule le reste.
 - **Des entiers.** Les rapports sont exprimés en pour mille, par une seule division entière (`//`) finale sur des entiers positifs ou nuls : la comparaison exacte de la tâche `panneau` ne dépend d'aucun arrondi de nombre flottant.
 - **Non mesurable.** Une métrique dont le dénominateur est nul (aucune masse, aucun portefeuille) est « non mesurable », comme l'indice de prix tant qu'un minerai n'a jamais été vendu : elle est affichée ainsi, sans fourchette ni statut.
 - **Fenêtres et fin de partie.** Les métriques sont calculées par fenêtre de 10 000 ticks (les fenêtres de M1) et sur la partie entière. La *fin de partie* est la fin de la fenêtre du dernier événement : la durée réelle d'une partie est une métadonnée, hors des événements. Un nombre de fenêtres différent entre deux parties est un écart.
@@ -244,7 +245,7 @@ Les six métriques du niveau 1, §9.
 - **Formule du Gini :** `Σᵢ Σⱼ abs(xᵢ − xⱼ) × 1000 // (2 × n × Σ x)`, sur les `n` portefeuilles comptés, de soldes `x`.
 - **Indice non mesurable dans la tranche 0.** Sur la partie générée, seul l'`ore_b` se vend : l'indice y est toujours « non mesurable ». Il deviendra mesurable quand tous les minerais se vendront.
 - **`T_inactif`** reçoit ici un nom proposé, définitif à l'approbation (Open Questions) : `idle_threshold_ticks`, avec la valeur de 10 000 ticks, la taille d'une fenêtre. De l'argent qui n'a pas bougé pendant toute une fenêtre est inactif. C'est un paramètre d'analyse, pas un réglage du jeu : il vit avec les fourchettes (point 6), hors de `tunables.toml`, et ne change pas `rules_version`.
-- Une seule fonction par métrique. La page, les notebooks, la tâche `panneau` et le test de recalcul (objectif 3) l'appellent tous.
+- La page, les notebooks, la tâche `panneau` et le test de recalcul (objectif 3) appellent tous `compute`.
 - **Mesures sur la partie générée** (graine 1, 100 000 ticks, 2026-11-26, par un script exploratoire hors dépôt) :
   - 1 814 événements, dont 318 écritures et 159 ventes, toutes d'`ore_b`, à un prix moyen de 12 à 15 par unité selon les fenêtres ;
   - masse monétaire de 415 800 (première fenêtre) à 3 824 217 (dernière fenêtre) ;
@@ -262,7 +263,7 @@ Les trois invariants du niveau 1, §4 :
 3. les biens se conservent : aucune quantité n'est négative, et le minerai extrait est égal au minerai stocké, plus le minerai transporté (en soute), plus le minerai vendu (termes du niveau 1, §4).
 
 - **À la fin de M1,** `step` ne vérifie aucun invariant. Ils sont vérifiés dans les tests, par deux copies de la même logique : `verifier_invariants` dans `tests/scenarios/steps/steps_noyau.py`, et `tests/proprietes/test_proprietes.py`.
-- **À M2,** un seul vérificateur de `tools`, `InvariantChecker`, vérifie les trois invariants. On le crée sur l'état initial de la partie ; à chaque tick, `check(before, after, events)` reçoit l'état avant et après le tick et les événements du tick, et rend les violations trouvées. Le vérificateur tient des totaux cumulés depuis le début de la partie. L'invariant 3 y est vérifié sur ces totaux, comme dans `verifier_invariants` : la soute initiale, plus le minerai des fins de minage, plus le minerai des minages en cours, est égale à la soute actuelle plus le minerai vendu ; le minerai extrait se lit ainsi dans les fins de minage et les minages en cours, pas dans la seule soute. Les deux copies de test appellent ce vérificateur à la place de leur propre logique.
+- **À M2,** un seul vérificateur de `tools`, `InvariantChecker`, vérifie les trois invariants. On le crée sur l'état initial de la partie ; à chaque tick, `check(before, after, events)` reçoit l'état avant et après le tick et les événements du tick, et rend les violations trouvées. Le vérificateur tient des totaux cumulés depuis le début de la partie. L'invariant 3 y est vérifié sur ces totaux, comme dans `verifier_invariants` : la soute initiale, plus le minerai des fins de minage, plus le minerai des minages en cours, est égale à la soute actuelle plus le minerai vendu ; le minerai extrait se lit ainsi dans les fins de minage et les minages en cours, pas dans la seule soute. Il contrôle aussi, à chaque tick, que les compteurs cumulés du registre (`issued_by_reason`, `destroyed_by_reason`) ont augmenté du montant des écritures d'émission et de destruction du tick, avec les textes de violation « compteur d'émission et écritures du tick différents » et « compteur de destruction et écritures du tick différents », que `verifier_invariants` produit déjà et qu'attend le canari `vente-sans-taxe-ecrite`. Les deux copies de test appellent ce vérificateur à la place de leur propre logique ; `tests/proprietes/test_proprietes.py` garde ses contrôles propres (capacité des soutes, budget, suite des `seq`).
 - **Accès aux états de chaque tick.** `Game` reçoit une fonction de rappel facultative, `on_tick(before, after, events)`, appelée à chaque tick avec l'état avant, l'état après et les événements du tick. La partie générée s'en sert pour appeler le vérificateur, et écrit les violations (invariant, tick, détail) dans `invariants.jsonl`, dans le dossier de la partie ; le fichier est vide s'il n'y en a pas, et il n'est écrit qu'à la fin de la partie.
 - **Pourquoi :** la tâche `panneau` vérifie ainsi les invariants de la partie de la branche avant la fusion (point 7), et la partie générée de chaque jour vérifie le code de `main` du jour.
 - **Invariant non vérifiable :** si `invariants.jsonl` manque, ou si la partie générée n'est pas complète, les invariants n'ont pas pu être vérifiés ; la page les compte comme violés (rouge). C'est l'interprétation retenue de la règle du niveau 1, §9.
@@ -272,7 +273,7 @@ Les trois invariants du niveau 1, §4 :
 
 Chaque métrique mesurable de l'économie a une *fourchette de métrique* par fenêtre ; la fraîcheur des contrôles de nuit a la sienne, sans fenêtre (point 8). Toutes vivent dans `src/fourx/tools/ranges.py` (et non dans `tunables.toml`), extrémités incluses. Ce sens du mot diffère des fourchettes de génération du monde de l'ADR 0004, qui sont des réglages. Les fourchettes de l'économie sont dérivées de la partie générée (graine 1, ses PNJ, les réglages), selon la méthode de M1 : par raisonnement quand c'est possible, sinon par mesure avec une marge écrite. `ranges.py` n'importe que les réglages et les types. Une fourchette calculée à partir des réglages change avec eux : ce changement passe par `RULES_REVISION`, donc par l'étiquette « version changée » (point 7).
 
-- **Masse monétaire et émission :** les fourchettes de M1 ([niveau 2 de M1](./niveau-2-m1-noyau.md), plan détaillé, point 27 ; fichier `tests/economie/bornes.py`), reprises sans changement. Celle de la masse porte sur sa *croissance* par fenêtre, de 0 à l'émission maximale `emission_max` de M1, et non sur sa valeur, qui croît sans plafond. Celle de l'émission porte sur l'émission d'une fenêtre dont le motif est la vente de minerai (`ORE_SALE`), au-dessus de 0 et jusqu'à `emission_max`. Un test, créé au plan détaillé, point 10, et protégé au plan détaillé, point 12, vérifie qu'elles restent égales à celles de `tests/economie/bornes.py`.
+- **Masse monétaire et émission :** les fourchettes de M1 ([niveau 2 de M1](./niveau-2-m1-noyau.md), plan détaillé, point 27 ; fichier `tests/economie/bornes.py`), reprises sans changement. Celle de la masse porte sur sa *croissance* par fenêtre, de 0 à l'émission maximale `emission_max` de M1, et non sur sa valeur, qui croît sans plafond. Celle de l'émission porte sur l'émission d'une fenêtre dont le motif est la vente de minerai (`ORE_SALE`), au-dessus de 0 et jusqu'à `emission_max`. Un test, créé au plan détaillé, point 10, et protégé au plan détaillé, point 12 bis, vérifie qu'elles restent égales à celles de `tests/economie/bornes.py`.
 - **Destruction :** M1 n'a pas de fourchette mais une règle : la destruction d'une fenêtre est égale à la somme des taxes des ventes de la fenêtre. M2 la reprend comme une métrique, l'*écart entre la destruction et les taxes* d'une fenêtre, de fourchette 0 à 0 : la règle violée est ainsi une métrique hors fourchette, au sens du niveau 1, §9.
 - **Indice de prix :** la somme des prix moyens d'une fenêtre est comprise entre la somme des prix minimaux des stations et celle des prix maximaux. La fourchette va donc de `1000 × Σ prix minimaux ÷ Σ prix maximaux` à `1000 × Σ prix maximaux ÷ Σ prix minimaux`, les sommes portant sur les minerais du panier. Réglages actuels : somme des prix minimaux 8 + 12 = 20, somme des prix maximaux 12 + 18 = 30, donc de 1000 × 20 ÷ 30 = 666 ‰ à 1000 × 30 ÷ 20 = 1 500 ‰. Sans objet tant qu'il est non mesurable.
 - **Vitesse de circulation :** de 0 au plus grand rapport `1000 × t ÷ (q × p − t)`, pris sur les prix `p` des stations et sur les quantités `q` de 1 à la capacité de la soute (`cargo_capacity`), avec `t = ⌈q × p × tax_rate_bp ÷ 10 000⌉`.
@@ -287,34 +288,35 @@ Chaque métrique mesurable de l'économie a une *fourchette de métrique* par fe
 ### 7. Le panneau de métriques en CI
 
 - **Les cinq grandeurs.** Une *grandeur du panneau* est une métrique comparée entre la branche et `main` : masse monétaire, émission totale, destruction totale, inégalité et vitesse de circulation, chacune par fenêtre et sur la partie entière. Deux métriques de la page en sont exclues : l'indice de prix, non mesurable dans la tranche 0, et la part de l'argent inactif, nulle sur la partie générée. Toutes deux restent sur la page (décision du propriétaire, confirmée le 2026-11-27).
-- **Les deux versions du code comparées.** Côté branche, la tête de la pull request (`pull_request.head.sha`) ; côté `main`, le commit de base de la pull request (`pull_request.base.sha`), récupéré dans un dossier à part, avec son propre environnement Python. Le contrôle de garde compare les mêmes deux commits.
-- **Chaque côté calcule ses grandeurs.** La commande `python -m fourx.tools.panel jouer <dossier>`, lancée dans chaque version du code, joue la partie générée (point 12), lit ses segments, calcule les cinq grandeurs avec ce même code, et écrit `grandeurs.json` dans le dossier de la partie : des entiers, par fenêtre et sur la partie entière, `null` pour une valeur non mesurable. Elle écrit aussi `invariants.jsonl` (point 5).
-- **Un script de `main` compare.** La tâche `panneau` de `ci.yml` ne tourne que sur les pull requests, avec une durée maximale de 10 minutes et `PYTHONHASHSEED` fixé à 0 (point 12). Après les deux parties, elle lance le script de comparaison de la copie de `main`, `.github/scripts/panneau.py`, en Python de la bibliothèque standard. Ce script :
+- **Les deux versions du code comparées.** Côté branche, le commit de fusion de la pull request dans `main`, que GitHub prépare et que la tâche récupère par défaut ; côté `main`, son premier parent, récupéré dans un dossier à part (worktree), avec son propre environnement Python. La comparaison porte ainsi exactement sur ce que la pull request ajoute à `main`. Le contrôle de garde lit, lui, les versions de la tête de la branche et de `main` (il ne récupère jamais le code de la branche) : sur une branche en retard sur `main`, il peut signaler une version que `main` a changée entre-temps ; l'étiquette disparaît quand la branche est mise à jour.
+- **Chaque côté calcule ses grandeurs.** La commande `python -m fourx.tools.panel jouer <dossier des parties>`, lancée dans chaque version du code, joue la partie générée (point 12) dans un nouveau dossier de partie, lit ses segments, calcule les cinq grandeurs avec ce même code, écrit `grandeurs.json` dans le dossier de la partie (format au point 13 : des entiers, `null` pour une valeur non mesurable) et affiche le chemin de ce dossier. Elle écrit aussi `invariants.jsonl` (point 5). Elle refuse de tourner si `PYTHONHASHSEED` n'est pas fixé.
+- **Un script de `main` compare.** La tâche `panneau` de `ci.yml` ne tourne que sur les pull requests, avec une durée maximale de 10 minutes et `PYTHONHASHSEED` fixé à 0 (point 12). Elle lance `.github/scripts/panneau_local.py`, qui extrait le premier parent dans un worktree, y installe les dépendances, joue la partie dans chaque version du code, puis lance le script de comparaison de la copie de `main`, `.github/scripts/panneau.py`, en Python de la bibliothèque standard. Ce script :
   1. lit les quatre versions dans les deux versions du code (ci-dessous) ;
   2. lit les deux `grandeurs.json` et le `invariants.jsonl` de la branche ;
-  3. écrit le *panneau* dans le résumé de la tâche : en tête, les versions changées, avec l'ancienne et la nouvelle valeur ; puis un tableau de la partie entière (grandeur, `main`, branche, écart) ; puis les seules fenêtres en écart ; puis les violations d'invariants de la branche s'il y en a ;
-  4. échoue si la partie de la branche viole un invariant, ou si son `invariants.jsonl` ou son `grandeurs.json` manque ou est illisible, quelles que soient les versions ;
-  5. échoue si une grandeur diffère, sur une fenêtre ou sur la partie entière (une valeur présente d'un seul côté est un écart), et qu'aucune version n'a changé ; si une version a changé, il affiche l'écart et réussit.
+  3. écrit le *panneau* en Markdown sur sa sortie, que la tâche ajoute au résumé : en tête, les versions changées, avec l'ancienne et la nouvelle valeur ; puis un tableau de la partie entière (grandeur, `main`, branche, écart) ; puis les seules fenêtres en écart ; puis les violations d'invariants de la branche s'il y en a ;
+  4. échoue (code 1, « violation d'invariant dans la partie de la branche ») si la partie de la branche viole un invariant, quelles que soient les versions ;
+  5. échoue (code 1, « grandeurs différentes sans changement de version ») si une grandeur diffère, sur une fenêtre ou sur la partie entière (une clé présente d'un seul côté est un écart), et qu'aucune version n'a changé ; si une version a changé, il affiche l'écart et réussit (code 0) ;
+  6. échoue (code 2) sur une entrée manquante ou illisible : `grandeurs.json` ou `invariants.jsonl` absent, constante de version introuvable.
 - **Ce que garantit ce partage.** La règle de décision vient toujours de `main`. Une erreur dans le code de métriques de la branche change ses grandeurs : elle apparaît comme un écart, donc comme un échec, sauf si l'auteur augmente une version, ce que le propriétaire voit en tête du résumé et par l'étiquette. Une correction voulue d'une métrique s'annonce de la même façon, par `PANEL_REVISION`. Le format des événements n'intervient pas dans la comparaison : la tâche compare toujours, même quand `EVENT_SCHEMA_VERSION` change. Ce n'est pas une protection contre un code de branche délibérément conçu pour tromper la comparaison (modèle de menace, Overview).
-- **Les versions.** Quatre constantes sont lues dans le texte du code, sans l'exécuter : `RULES_REVISION` (`core/version.py`, qui entre dans `rules_version`), `POLICY_VERSION` (`policies/scripted_miner.py`), `EVENT_SCHEMA_VERSION` (`schema/events.py`) et `PANEL_REVISION` (`tools/generated_game.py`). Un seul lecteur, `.github/scripts/versions.py`, en bibliothèque standard, sert au script de comparaison et au contrôle de garde. Il accepte une ligne de la forme `NOM = <entier>` ou `NOM: int = <entier>` (la forme que lit déjà le contrôle de garde pour `RULES_REVISION`), et échoue si une constante est introuvable.
+- **Les versions.** Quatre constantes sont lues dans le texte du code, sans l'exécuter : `RULES_REVISION` (`core/version.py`, qui entre dans `rules_version`), `POLICY_VERSION` (`policies/scripted_miner.py`), `EVENT_SCHEMA_VERSION` (`schema/events.py`) et `PANEL_REVISION` (`tools/generated_game.py`). Un seul lecteur, `.github/scripts/versions.py`, en bibliothèque standard, sert au script de comparaison et au contrôle de garde. Il accepte une ligne de la forme `NOM = <entier>` ou `NOM: int = <entier>` (la forme que lit déjà le contrôle de garde pour `RULES_REVISION`) et rend `None` si la constante est absente ou écrite deux fois, ou si le fichier est vide ; chaque appelant décide quoi en faire (le script de comparaison échoue, le contrôle de garde l'écrit comme aujourd'hui pour `RULES_REVISION`).
 - **Un changement voulu sans version.** Un changement de l'hôte des PNJ, du serveur (la séquence dans laquelle il soumet les ordres à `step`), de l'assemblage de la partie générée ou du calcul d'une grandeur peut déplacer les grandeurs sans qu'aucune autre version ne couvre ce changement. L'auteur augmente alors `PANEL_REVISION` de un.
 - **Signal du contrôle de garde** (objectif 9). Le contrôle de garde est lancé depuis le code de `main`, sans exécuter la branche, comme à M0. Il lit les quatre constantes par le même lecteur, et n'écrit dans la description que leurs valeurs entières, jamais un texte venu de la branche.
-  - Si l'une a changé, il pose l'étiquette « version changée » et écrit en tête de la description la liste des versions changées, avec un renvoi au résumé de la tâche `panneau`, qui montre l'écart.
+  - Si l'une a changé, il pose l'étiquette « version changée » et écrit en tête de la description, dans un bloc délimité comme celui des chemins protégés, la liste des versions changées, avec un renvoi en texte au résumé de la tâche `panneau`, qui montre l'écart.
   - Si `src/fourx/tools/ranges.py` a changé, il pose l'étiquette « fourchettes changées ».
-- **Canari.** Le canari `metrique-sans-version` de la suite de nuit change le comportement des PNJ sans changer de version : la tâche `panneau` doit échouer.
+- **Canari.** Le canari `metrique-sans-version` de la suite de nuit change le comportement des PNJ sans changer de version : la commande `panneau` des canaris (`panneau_local.py`) doit échouer avec le message « grandeurs différentes sans changement de version ».
 - La tâche écrit dans son résumé, pas dans un commentaire : aucune permission d'écriture n'est nécessaire.
-- **Devenir obligatoire.** À la fin de M1, la liste des contrôles obligatoires compte 12 contrôles, dont `rejeu` (le rejeu de la partie générée) et `tests-outillage` (les tests de l'outillage). Elle est tenue à trois endroits :
+- **Devenir obligatoire.** À la fin de M1, la liste des contrôles obligatoires compte 12 contrôles, dont `rejeu` (le rejeu de la partie générée) et `tests-outillage` (les tests de l'outillage). Elle est tenue aux endroits suivants :
   - `.github/protection-main.json`, le fichier de référence ;
   - la tâche `protection` de `nuit.yml`, qui compare chaque nuit la protection réelle à ce fichier ;
   - la copie `REFERENCE_PROTECTION` du hook Claude Code (`.claude/hooks/garde_commandes.py`), que le hook compare à ce même fichier.
 
-  Passer à 13 contrôles demande de modifier `.github/protection-main.json` et `.claude/hooks/garde_commandes.py` dans la même pull request protégée ; `nuit.yml` ne change pas. Le propriétaire modifie lui-même la copie du hook, car il est seul à éditer `.claude/`. La durée de la tâche est mesurée en CI dans cette même pull request : si elle dépasse 5 minutes, la tâche `panneau` n'est pas ajoutée aux contrôles obligatoires et le choix des parties générées est revu. Sinon, le propriétaire applique la protection ; l'agent de code ne la modifie jamais (CLAUDE.md).
+  Une quatrième copie, `OBLIGATOIRES`, vit dans `tests/outillage/test_workflows.py`. Passer à 13 contrôles demande de modifier `.github/protection-main.json`, `tests/outillage/test_workflows.py` et `.claude/hooks/garde_commandes.py` dans la même pull request protégée ; `nuit.yml` ne change pas. Le propriétaire modifie lui-même la copie du hook, car il est seul à éditer `.claude/`. La durée de la tâche est mesurée en CI dans cette même pull request : si elle dépasse 5 minutes, la tâche `panneau` n'est pas ajoutée aux contrôles obligatoires et le choix des parties générées est revu. Sinon, le propriétaire applique la protection ; l'agent de code ne la modifie jamais (CLAUDE.md).
 
 ### 8. La page d'accueil
 
 - **Production :** une commande de `tools` écrit un dossier statique : `index.html`, et un notebook marimo exporté en HTML par section (trois : `notebooks/economie.py`, `notebooks/parties.py`, `notebooks/avancement.py`). Chaque notebook reçoit ses entrées en paramètres : les dossiers de parties, ou, pour l'avancement, le fichier `github.json` des données GitHub déjà lues pour la page. L'export contient les sorties calculées (Additional Resources). Chaque métrique de la page est un lien vers le notebook qui la calcule, avec la même fonction (Technical Plan, point 4). Les notebooks n'appellent que des fonctions de `tools` ; ils vivent hors du paquet, et un test vérifie qu'ils n'importent rien d'autre du projet.
 - **Métadonnées,** lues hors des événements et donc hors de l'objectif 3 et de la règle de l'objectif 4 sur les notebooks : pour une partie, la date (nom horodaté du dossier), la graine (instantané) et la durée en ticks (dernier tick du journal) ; pour la page, l'heure de construction et la place occupée.
-- **Textes affichés.** Toute chaîne qui n'est pas écrite dans le code de la page est *échappée*, c'est-à-dire transformée pour s'afficher comme du texte sans être interprétée comme du HTML ou un script : la page est écrite avec un gabarit qui échappe tout par défaut. Cela couvre les titres de pull request (écrits par n'importe qui sur un dépôt public), les causes d'échec lues dans `construction.json` et les chemins. Le notebook d'avancement affiche les textes venus de GitHub en texte brut, jamais en Markdown.
+- **Textes affichés.** Toute chaîne qui n'est pas écrite dans le code de la page est *échappée*, c'est-à-dire transformée pour s'afficher comme du texte sans être interprétée comme du HTML ou un script : la page est écrite en Python de la bibliothèque standard, et chaque valeur insérée passe par `html.escape`. Les nombres sont écrits sans séparateur de milliers. Cela couvre les titres de pull request (écrits par n'importe qui sur un dépôt public), les causes d'échec lues dans `construction.json` et les chemins. Le notebook d'avancement affiche les textes venus de GitHub en texte brut, jamais en Markdown.
 - **Section « économie et jeu » (avec statut) :** la dernière partie générée.
   - rouge si `invariants.jsonl` contient une violation, ou si les invariants n'ont pas pu être vérifiés (point 5), ou si la construction a échoué en jouant la partie générée (point 9). La cause est écrite : invariant et tick, « partie générée incomplète » ou « construction en échec » ;
   - orange si une métrique mesurable sort de sa fourchette sur une fenêtre (l'écart entre la destruction et les taxes compris) ;
@@ -324,10 +326,10 @@ Chaque métrique mesurable de l'économie a une *fourchette de métrique* par fe
   - le statut se lit sur l'*exécution* (le passage complet d'un fichier de CI, `ci.yml` ou `nuit.yml`, sur GitHub Actions), pas sur chaque tâche. Pour `ci.yml`, les tâches réservées aux pull requests, sautées par GitHub après un push vers `main`, ne comptent pas ;
   - le *résultat net* d'un fichier de CI est celui de sa dernière exécution terminée sur la branche `main` qui a réussi ou échoué : `success`, `failure`, `timed_out` (durée dépassée) ou `startup_failure` (échec au démarrage). Une exécution plus récente annulée ou sautée ne le masque pas ;
   - rouge si un résultat net est `failure`, `timed_out` ou `startup_failure` : c'est un contrôle après fusion en échec ;
-  - rouge aussi si l'état des contrôles après fusion ne peut pas être lu, avec sa cause (« réseau injoignable » ou « API GitHub en erreur », limite de requêtes comprise). Comme un invariant non vérifiable (point 5), un contrôle illisible compte comme en échec ;
+  - rouge aussi si l'état des contrôles après fusion ne peut pas être lu, avec sa cause (« réseau injoignable », « API GitHub en erreur », limite de requêtes comprise, ou « aucun résultat net dans les 50 dernières exécutions »). Comme un invariant non vérifiable (point 5), un contrôle illisible compte comme en échec ;
   - orange si la *fraîcheur des contrôles de nuit* sort de sa fourchette : l'âge de l'exécution qui donne le résultat net de `nuit.yml`, de 0 à 48 h. Une série d'annulations fait donc passer à l'orange au bout de 48 h ;
   - vert sinon ;
-  - sans statut : le jalon en cours (lu dans `docs/feuille-de-route.md`), les pull requests ouvertes (âge, état des contrôles), et les fusions des sept derniers jours.
+  - sans statut : le jalon en cours (ligne « Jalon en cours : … » de `docs/feuille-de-route.md`, lue dans le clone), les pull requests ouvertes (titre, âge), et les fusions des sept derniers jours.
 - **Relancer :** quand une section n'est pas verte, la page affiche la commande qui relance la construction (`systemctl --user start fourx-accueil.service`).
 - **Âge de la page :** l'heure de construction est écrite en tête de la page. Un script dans la page la compare à l'heure d'ouverture et affiche, au-delà de 48 h, un bandeau orange « Données de plus de 48 h ». Les statuts des domaines ne changent pas. C'est aussi par ce bandeau qu'apparaît une construction qui échoue avant d'écrire la page (point 9).
 - **Place occupée :** écrite en tête de la page, sans statut, pour les parties générées et pour les parties jouées (point 11). Si la dernière partie générée dépasse 52 Mo, la page écrit « budget dépassé » à côté.
@@ -340,8 +342,8 @@ Chaque métrique mesurable de l'économie a une *fourchette de métrique* par fe
   2. lance la cible `accueil` du `Makefile` du clone.
 
   Le code exécuté est celui de `main` : ni le `Makefile` du dépôt de travail, ni une modification locale.
-- **Étapes de `make accueil` :** installer les dépendances avec le groupe `notebooks` (marimo) ; jouer la partie générée dans `~/.local/share/fourx/parties-generees/`, avec `PYTHONHASHSEED` fixé à 0 ; appliquer la règle de conservation (point 11) ; lire GitHub et écrire `github.json` ; écrire la page dans `~/.local/share/fourx/accueil/`. La construction lit les parties jouées de `.worktrees/stable/runs/` sans les modifier.
-- **Échec.** Chaque étape écrit son résultat dans un fichier d'état (`construction.json`). Une fois les dépendances installées, l'écriture de la page s'exécute toujours, même après l'échec d'une étape précédente, et la page affiche l'échec (point 8). Si la mise à jour du clone ou l'installation des dépendances échoue, le code du projet ne peut pas tourner : le service échoue sans réécrire la page. Systemd le relance alors toutes les minutes, dix fois au plus (`Restart=on-failure`) : c'est ce qui couvre le cas courant d'un rattrapage au démarrage, avant que le réseau soit connecté. Si l'échec dure, l'ancienne page reste, avec son heure de construction, et le bandeau des 48 h la signale (point 8).
+- **Étapes de `make accueil` :** installer les dépendances (`uv sync --locked`, qui comprend marimo, point 10), puis lancer `python -m fourx.tools.construction`, qui enchaîne : jouer la partie générée dans `~/.local/share/fourx/parties-generees/`, avec `PYTHONHASHSEED` fixé à 0 ; appliquer la règle de conservation (point 11) ; lire GitHub et écrire `github.json` ; écrire la page dans `~/.local/share/fourx/accueil/`. Le chemin des parties jouées (`.worktrees/stable/runs/` du dépôt de travail) arrive par la variable d'environnement `FOURX_PARTIES`, écrite dans le service ; la construction les lit sans les modifier.
+- **Échec.** `fourx.tools.construction` écrit le résultat de chaque étape dans un fichier d'état (`construction.json`, format au point 13). L'écriture de la page s'exécute toujours, même après l'échec d'une étape précédente, et la page affiche l'échec (point 8) ; la commande sort alors avec le code 0, pour que systemd ne relance pas dix parties générées. Elle ne sort en erreur que si la page n'a pas pu être écrite. Si la mise à jour du clone ou l'installation des dépendances échoue, le code du projet ne peut pas tourner : le service échoue sans réécrire la page. Systemd le relance alors toutes les minutes, dix fois au plus (`Restart=on-failure`) : c'est ce qui couvre le cas courant d'un rattrapage au démarrage, avant que le réseau soit connecté. Si l'échec dure, l'ancienne page reste, avec son heure de construction, et le bandeau des 48 h la signale (point 8).
 - **Accès à GitHub.** La construction n'utilise aucun identifiant : le clone est récupéré anonymement, et l'API GitHub est lue sans authentification, en HTTPS, ce que permet un dépôt public (60 requêtes par heure ; la construction en fait une dizaine par jour). Une erreur du code ne peut donc rien faire sur le dépôt.
 - **Écriture limitée.** Pour qu'une erreur (dans la règle de conservation, par exemple) ne puisse pas effacer d'autres fichiers du dossier personnel, le service met le dossier personnel en lecture seule (`ProtectHome=read-only`) et n'autorise l'écriture que dans `~/.local/share/fourx/`, le cache d'`uv` (`~/.cache/uv`) et ses versions de Python (`~/.local/share/uv/python`). Les parties jouées restent en lecture seule pour lui. Le service a accès en lecture à `uv` (`~/.local/bin/uv`) et à l'interpréteur Python 3.15.2 du projet, installé sur le portable par l'outil `mise`, qui gère les versions de Python. Ce n'est pas un bac à sable contre un code malveillant (modèle de menace, Overview).
 - **Vérification.** `make installer-accueil` lance `systemd-analyze --user verify` sur les unités, qui signale une directive que systemd ne reconnaîtrait pas, puis tente, avec les mêmes limites que le service, d'écrire un fichier témoin hors des dossiers permis ; l'installation échoue si l'écriture n'est pas refusée. Avant la livraison, un premier lancement réel (`systemctl --user start fourx-accueil.service`) doit donner un `construction.json` où toutes les étapes ont réussi ; il est cité au compte rendu de M2.
@@ -349,24 +351,24 @@ Chaque métrique mesurable de l'économie a une *fourchette de métrique* par fe
 
 ### 10. Ce qui change dans les paquets
 
-- `schema` : version 1, et `event_columns` (point 2).
+- `schema` : `event_columns` (point 2) ; la version des événements reste 0.
 - `server` : l'écriture des segments remplace l'écriture JSONL ; le verrou de partie ; la fonction de rappel `on_tick` (point 5).
-- `tools` : lecture et régénération des segments, métriques, vérificateur d'invariants, fourchettes, partie générée et `PANEL_REVISION`, grandeurs du panneau, page, données GitHub, conservation. Il peut importer `clients` et `policies` si l'ADR 0008 est acceptée : le *contrat d'imports* de `tools` (la règle, vérifiée en CI, qui dit quels paquets il peut importer) et le §1 du niveau 1 changent alors. `creer_pnj` passe de `fourx/__main__.py` à `tools`, et le lanceur l'importe de là : `tools` n'importe pas le lanceur, ce qui créerait un cycle d'imports.
+- `tools` : lecture et régénération des segments, métriques, vérificateur d'invariants, fourchettes, statuts, partie générée et `PANEL_REVISION`, grandeurs du panneau, page, données GitHub, conservation, enchaînement de la construction. Il peut importer `clients` et `policies` si l'ADR 0008 est acceptée : le *contrat d'imports* de `tools` (la règle, vérifiée en CI, qui dit quels paquets il peut importer) et le §1 du niveau 1 changent alors. `creer_pnj` passe de `fourx/__main__.py` à `tools`, et le lanceur l'importe de là : `tools` n'importe pas le lanceur, ce qui créerait un cycle d'imports.
 - `core`, `policies`, `clients` : aucun changement. `rules_version` ne change pas.
-- Hors du paquet : les trois notebooks (`notebooks/`) ; le lecteur des versions et le script de comparaison du panneau (`.github/scripts/versions.py`, `.github/scripts/panneau.py`), en bibliothèque standard.
-- Dépendances : DuckDB passe du groupe `notebooks` aux dépendances du jeu ; marimo reste dans le groupe `notebooks`.
+- Hors du paquet : les trois notebooks (`notebooks/`, trouvés par la page à partir du dossier du projet, installé en mode éditable comme le fait `uv`) ; le lecteur des versions, le script de comparaison du panneau et son lanceur (`.github/scripts/versions.py`, `panneau.py`, `panneau_local.py`), en bibliothèque standard.
+- Dépendances : DuckDB passe du groupe `notebooks` aux dépendances du jeu ; marimo reste dans le groupe `notebooks`, qui devient un groupe installé par défaut (`default-groups`), pour que la CI, le contrôle de mutation et la construction l'aient sans option.
 
 ### 11. Le stockage et la conservation
 
-- **Mesures** (2026-11-29, portable) : le dossier d'une partie générée pèse 34 897 801 octets, soit environ 35 Mo, dont 34 340 864 pour le journal des ordres (`orders.sqlite`, une ligne par tick) et 556 039 pour les événements v0. La taille des segments v1 est mesurée au plan détaillé, point 7, et écrite au compte rendu de M2. Une partie jouée d'une heure (environ 1 200 ticks à 3 s par tick) en ferait environ 0,4 Mo (estimation, extrapolée de la mesure).
-- **Budget et lecture du niveau 1.** Le niveau 1 demande un budget de volume d'événements par jour, avec une politique de conservation du journal, des instantanés et des segments. Le budget est de **52 Mo par partie générée, soit 52 Mo par jour** (une partie par jour) : la mesure de 35 Mo, plus 50 % de marge. Il englobe les événements (les segments v1, dont la taille est mesurée au plan détaillé, point 7) avec le journal et l'instantané, parce que la conservation porte sur les trois et que le journal en fait l'essentiel. Les parties jouées ne sont pas comptées : leur volume dépend du temps de jeu du propriétaire, pas de la construction ; leur place est affichée à part.
+- **Mesures** (2026-11-29, portable) : le dossier d'une partie générée pèse 34 897 801 octets, soit environ 35 Mo, dont 34 340 864 pour le journal des ordres (`orders.sqlite`, une ligne par tick) et 556 039 pour les événements en JSONL. La taille des segments est mesurée au plan détaillé, point 7, et écrite au compte rendu de M2. Une partie jouée d'une heure (environ 1 200 ticks à 3 s par tick) en ferait environ 0,4 Mo (estimation, extrapolée de la mesure).
+- **Budget et lecture du niveau 1.** Le niveau 1 demande un budget de volume d'événements par jour, avec une politique de conservation du journal, des instantanés et des segments. Le budget est de **52 Mo par partie générée, soit 52 Mo par jour** (une partie par jour) : la mesure de 35 Mo, plus 50 % de marge. Il englobe les événements (les segments, dont la taille est mesurée au plan détaillé, point 7) avec le journal et l'instantané, parce que la conservation porte sur les trois et que le journal en fait l'essentiel. Les parties jouées ne sont pas comptées : leur volume dépend du temps de jeu du propriétaire, pas de la construction ; leur place est affichée à part.
 - **Conservation** (décision du propriétaire, 2026-11-29) : la construction garde les 7 dernières parties générées, entières (journal, instantané, segments, `invariants.jsonl`), soit environ 245 Mo, et supprime les plus anciennes. Elle ne supprime jamais une partie jouée, et refuse de supprimer tout chemin hors de `~/.local/share/fourx/parties-generees/`. En CI, les dossiers disparaissent avec la machine.
 - **Au-delà du budget :** si une partie générée dépasse 52 Mo, la page écrit « budget dépassé » (point 8), et le propriétaire décide, avec l'agent de code, de revoir le budget ou la règle.
 
 ### 12. La partie générée
 
 - **Ce que c'est :** la partie de référence de M1, rejouée par ses PNJ : la graine 1, le monde qu'elle génère et les réglages de `tunables.toml`, les `npc_count` PNJ de ce monde (créés par `creer_pnj`), chacun piloté par l'hôte des PNJ (`NpcHost`, paquet `clients`) avec la politique `scripted_miner` (paquet `policies`), à travers le serveur sans horloge (les ticks s'enchaînent sans attendre la période de 3 s), pendant 100 000 ticks.
-- **Fonction :** `play(runs_dir, tunables, seed=1, ticks=100_000)` de `tools/generated_game.py`, possible si l'ADR 0008 est acceptée. Elle crée un dossier de partie horodaté dans `runs_dir` (avec ses neuf segments à la fermeture), appelle le vérificateur d'invariants à chaque tick par `on_tick` (point 5) et écrit `invariants.jsonl` à la fin.
+- **Fonction :** `play(runs_dir, tunables, seed=1, ticks=100_000) -> Path` de `tools/generated_game.py`, possible si l'ADR 0008 est acceptée. Elle crée un dossier de partie horodaté dans `runs_dir` (avec ses neuf segments à la fermeture), appelle le vérificateur d'invariants à chaque tick par `on_tick` (point 5), écrit `invariants.jsonl` à la fin, et rend le dossier de la partie.
 - **Déterminisme :** la règle d'égalité exacte de la tâche `panneau` suppose que la partie générée donne les mêmes résultats d'un lancement à l'autre. Les invariants de déterminisme du projet ne couvrent que `core` ; la partie passe aussi par `server`, `clients` et `policies`. Elle est donc toujours jouée avec `PYTHONHASHSEED` fixé à 0. `PYTHONHASHSEED` est la valeur qui fixe l'ordre dans lequel Python parcourt certains ensembles de textes ; fixée, elle rend cet ordre identique d'un lancement à l'autre. Un test joue une partie générée courte (10 000 ticks) sous deux valeurs de `PYTHONHASHSEED` et compare ses grandeurs.
 - **Révision :** `PANEL_REVISION`, dans le même module, augmente quand un changement voulu modifie les grandeurs sans qu'une autre version le couvre (point 7).
 - **Appelants :** la tâche `panneau` (`panel jouer`), la construction quotidienne (`make accueil`) et `tests/rejeu/partie_reference.py`, qui l'appelle au lieu de la refaire : il n'en existe qu'une définition.
@@ -377,27 +379,35 @@ Chaque métrique mesurable de l'économie a une *fourchette de métrique* par fe
 | :-- | :-- | :-- | :-- |
 | colonnes d'un type d'événement | `event_columns` | `schema/events.py` | nom de la table, colonnes ordonnées et leurs types DuckDB, pour chaque type |
 | préfixe des champs homonymes | `payload_` | `schema/events.py` | devant un champ de la charge utile qui porte le nom d'un champ de l'enveloppe |
-| lecture des événements d'une partie | `read_events` | `tools/segments.py` | `read_events(run_dir) -> tuple[Event, ...]`, triés par (`tick`, `seq`) |
+| lecture des événements d'une partie | `read_events` | `tools/segments.py` | `read_events(run_dir) -> tuple[Event, ...]`, triés par (`tick`, `seq`) ; lève `IncompleteRun` sur une partie qui n'est pas complète |
+| état d'une partie | `RunState`, `run_state` | `tools/segments.py` | énumération `COMPLETE`, `IN_PROGRESS`, `NO_SEGMENTS`, `UNREADABLE`, `OTHER_RULES` ; `run_state(run_dir) -> RunState` |
+| partie incomplète | `IncompleteRun` | `tools/segments.py` | exception, attribut `state: RunState` |
+| partie verrouillée | `locked` | `tools/segments.py` | `locked(run_dir) -> bool` : ouvre `run.lock` en lecture seule, sans le créer ; absent = `False` |
+| événements d'une partie ouverte | `Game.events` | `server/game.py` | `events() -> tuple[Event, ...]`, triés par (`tick`, `seq`), tant que la partie est ouverte |
 | partie complète | `complete` | `tools/segments.py` | `complete(run_dir) -> bool` : neuf fichiers présents |
 | connexion d'exploration | `connect` | `tools/segments.py` | `connect(run_dir)` : connexion DuckDB sur les segments d'une partie complète |
 | régénération des segments | `fourx.tools.segments` | `tools/segments.py` | `python -m fourx.tools.segments regenerer <dossier>`, lancée à la main |
-| métriques d'une partie | `fourx.tools.metrics` | `tools/metrics.py` | `python -m fourx.tools.metrics <dossier>` |
+| métriques d'une partie | `compute`, `Metrics`, `WindowMetrics` | `tools/metrics.py` | `compute(events, tunables, same_rules: bool) -> Metrics` ; `Metrics(windows: tuple[WindowMetrics, ...], whole: WindowMetrics)` ; champs de `WindowMetrics` : `first_tick`, `money_supply`, `money_supply_growth`, `issued_by_reason`, `destroyed_by_reason`, `destruction_tax_gap`, `price_index`, `velocity`, `idle_share`, `inequality` (entiers ; `None` si non mesurable) |
+| affichage des métriques | `fourx.tools.metrics` | `tools/metrics.py` | `python -m fourx.tools.metrics <dossier de partie>` |
+| statuts des domaines | `Status`, `economy_status`, `progress_status` | `tools/status.py` | `Status(level, cause)`, `level` parmi `green`, `orange`, `red` ; `economy_status(metrics, violations, build, ranges)` ; `progress_status(github, now, ranges)` |
 | vérificateur d'invariants | `InvariantChecker` | `tools/invariants.py` | `InvariantChecker(initial)` ; `check(before, after, events) -> tuple[Violation, ...]` |
-| violation d'invariant | `Violation` | `tools/invariants.py` | invariant, tick, détail |
+| violation d'invariant | `Violation` | `tools/invariants.py` | champs `invariant: int` (1, 2 ou 3), `tick: int`, `detail: str` |
 | rappel de chaque tick | `on_tick` | `server/game.py` | paramètre facultatif de `Game` : `on_tick(before, after, events)` |
 | seuil d'inactivité (`T_inactif`) | `idle_threshold_ticks` | `tools/ranges.py` | entier, 10 000 (proposé) |
-| fourchettes de métrique | `ranges` | `tools/ranges.py` | module ; extrémités incluses |
-| partie générée | `play` | `tools/generated_game.py` | `play(runs_dir, tunables, seed=1, ticks=100_000)` |
+| fourchettes de métrique | `metric_ranges`, `Ranges` | `tools/ranges.py` | `metric_ranges(initial: State, npc_count: int, tunables: Tunables) -> Ranges` ; extrémités incluses ; fraîcheur en secondes (0 à 172 800) ; n'importe que `fourx.core.state`, `fourx.core.tunables`, `fourx.core.arith` et `fourx.schema` |
+| partie générée | `play` | `tools/generated_game.py` | `play(runs_dir, tunables, seed=1, ticks=100_000) -> Path` |
 | révision du panneau | `PANEL_REVISION` | `tools/generated_game.py` | entier, 1 au départ |
 | création des PNJ | `creer_pnj` | `tools/generated_game.py` | déplacée depuis `fourx/__main__.py`, sans être renommée |
-| grandeurs d'une partie générée | `fourx.tools.panel` | `tools/panel.py` | `python -m fourx.tools.panel jouer <dossier>` |
-| fichier des grandeurs | `grandeurs.json` | dossier de partie | les cinq grandeurs, par fenêtre et sur la partie entière ; entiers, `null` si non mesurable |
-| comparaison du panneau | `panneau.py` | `.github/scripts/` | `panneau.py <dossier main> <dossier branche> <code main> <code branche>`, lancé depuis la copie de `main` ; bibliothèque standard |
-| lecteur des versions | `versions.py` | `.github/scripts/` | lit une constante de version dans le texte d'un fichier ; bibliothèque standard |
-| page d'accueil | `fourx.tools.homepage` | `tools/homepage.py` | `--sortie … --partie-generee … --parties … --github …` |
-| données GitHub | `fourx.tools.github_status` | `tools/github_status.py` | écrit `github.json` |
-| fichier des données GitHub | `github.json` | `~/.local/share/fourx/` | lu par la page et par le notebook d'avancement |
-| conservation | `fourx.tools.retention` | `tools/retention.py` | règle du point 11 |
+| grandeurs d'une partie générée | `fourx.tools.panel` | `tools/panel.py` | `python -m fourx.tools.panel jouer <dossier des parties>` : joue, écrit `grandeurs.json`, affiche le chemin du dossier de la partie ; code 2 si `PYTHONHASHSEED` n'est pas fixé |
+| fichier des grandeurs | `grandeurs.json` | dossier de partie | objet à plat, clés triées : `"<premier tick>/<grandeur>"` et `"partie/<grandeur>"`, grandeurs `money_supply`, `issued`, `destroyed`, `inequality`, `velocity` ; exemple : `{"0/issued": 415800, "partie/velocity": 7}` ; `null` si non mesurable |
+| comparaison du panneau | `panneau.py` | `.github/scripts/` | `panneau.py <partie main> <partie branche> <code main> <code branche>` (dossiers de partie et racines des deux versions du code), lancé depuis la copie de `main` ; codes 0, 1, 2 (Technical Plan, point 7) ; bibliothèque standard |
+| lanceur du panneau | `panneau_local.py` | `.github/scripts/` | `panneau_local.py --base <commit>`, lancé à la racine de la version de la branche : worktree de la base, `uv sync --locked`, deux `panel jouer`, puis `panneau.py` de la base ; rend son code |
+| lecteur des versions | `versions.py` | `.github/scripts/` | `lire_version(texte, nom) -> int ou None` ; `VERSIONS`, les quatre couples (chemin, nom) ; bibliothèque standard |
+| page d'accueil | `fourx.tools.homepage` | `tools/homepage.py` | `python -m fourx.tools.homepage --sortie <dossier> --parties-generees <racine> --parties <racine> --github <fichier> --construction <fichier>` ; la dernière partie générée est le dossier le plus récent de la racine ; `page_values(...) -> dict[str, int ou None]` rend les métriques affichées |
+| enchaînement de la construction | `fourx.tools.construction` | `tools/construction.py` | `python -m fourx.tools.construction --fourx <dossier> --parties <racine>` ; code 0 dès que la page est écrite |
+| données GitHub | `fourx.tools.github_status` | `tools/github_status.py` | `python -m fourx.tools.github_status --depot EZPK/4X --feuille-de-route <fichier> --sortie <github.json>` |
+| fichier des données GitHub | `github.json` | `~/.local/share/fourx/` | `{"read_at": "2026-11-30T06:00:00Z", "error": null, "workflows": {"ci.yml": {"net_conclusion": "success", "net_run_at": "…"}, "nuit.yml": {…}}, "milestone": "M2", "open_pulls": [{"number": 60, "title": "…", "created_at": "…"}], "merged": [{"number": 59, "title": "…", "merged_at": "…"}]}` ; `error` porte la cause quand l'état est illisible |
+| conservation | `fourx.tools.retention` | `tools/retention.py` | `python -m fourx.tools.retention <racine> --garder 7` ; refuse tout chemin hors de la racine |
 | notebooks | `economie.py`, `parties.py`, `avancement.py` | `notebooks/` | un par section de la page |
 | tâche obligatoire | `panneau` | `.github/workflows/ci.yml` | 13e contrôle obligatoire |
 | étiquettes | « version changée », « fourchettes changées » | `.github/scripts/garde.py` | posées par le contrôle de garde |
@@ -405,10 +415,10 @@ Chaque métrique mesurable de l'économie a une *fourchette de métrique* par fe
 | unités systemd | `fourx-accueil.service`, `fourx-accueil.timer` | `outils/systemd/` | installées par copie ; minuteur à 06 h 00 (proposé) |
 | cibles `make` | `accueil`, `installer-accueil` | `Makefile` | construction ; installation des unités |
 | dossiers de la construction | `depot/`, `parties-generees/`, `accueil/` | `~/.local/share/fourx/` | clone dédié, parties générées, page (proposés) |
-| tests protégés | `tests/observabilite/` | dépôt | protégé au plan détaillé, point 12 |
+| tests protégés | `tests/observabilite/` | dépôt | protégé au plan détaillé, point 12 bis |
 | verrou de partie | `run.lock` | dossier de partie | verrou exclusif |
-| violations d'invariants | `invariants.jsonl` | dossier de partie | une ligne par violation, vide sinon |
-| état de la construction | `construction.json` | `~/.local/share/fourx/` | résultat de chaque étape |
+| violations d'invariants | `invariants.jsonl` | dossier de partie | une ligne par violation, `{"invariant": 2, "tick": 1234, "detail": "…"}` ; fichier vide sinon |
+| état de la construction | `construction.json` | `~/.local/share/fourx/` | `{"commit": "…", "steps": [{"name": "partie_generee", "ok": true, "cause": null, "at": "…"}, …]}` ; étapes `partie_generee`, `conservation`, `github`, `page` |
 
 ## Alternatives Considered
 
@@ -612,21 +622,28 @@ Chaque choix du Technical Plan, point 1, qui a des options pesées a été prés
 
 ### Alternative AD : un budget limité aux seuls segments
 
-- **Options écartées :** un budget de volume portant sur les seuls segments d'événements v1.
+- **Options écartées :** un budget de volume portant sur les seuls segments d'événements.
 - **Avantages :** au plus près du texte du niveau 1 (« un budget de volume d'événements »).
 - **Inconvénients :** il laisse hors budget le journal, qui fait l'essentiel de la place (34 Mo sur 35), alors que la politique de conservation demandée par le même passage porte sur lui.
 - **Raison du rejet :** proposition de l'agent de code, acceptée le 2026-11-29 : un budget par dossier de partie générée, qui englobe les segments (Technical Plan, point 11).
 
+### Alternative AE : monter la version des événements
+
+- **Options écartées :** passer `EVENT_SCHEMA_VERSION` à 1 avec le passage au Parquet, et `RULES_REVISION` à 2, avec des empreintes de référence régénérées.
+- **Avantages :** la version dit aussi la forme de stockage.
+- **Inconvénients :** `step` écrit la version dans chaque événement, et les événements entrent dans l'empreinte de l'état : toutes les empreintes changent, M2 change `rules_version`, les références de M1 sont régénérées, et les parties jouées de M1 ne se régénèrent plus (autre `rules_version`) ; la forme se reconnaît déjà aux fichiers.
+- **Raison du rejet :** le propriétaire a choisi de garder la version 0 (2026-11-30), après que l'étape 9 de la revue a relevé l'effet sur les empreintes.
+
 ## Non-Functional Requirements
 
-- **Durée de la tâche `panneau` en CI :** deux parties de 100 000 ticks (branche et `main`) ; estimation : environ 30 s chacune, extrapolée d'une mesure de 10 000 ticks sur le portable, sans le vérificateur d'invariants ni la seconde installation des dépendances. Mesurée en local au plan détaillé, point 9, puis en CI au plan détaillé, point 12, avant que la protection soit appliquée. La tâche doit rester sous 5 minutes ; sa durée maximale est fixée à 10 minutes.
+- **Durée de la tâche `panneau` en CI :** deux parties de 100 000 ticks (branche et `main`) ; estimation : environ 30 s chacune, extrapolée d'une mesure de 10 000 ticks sur le portable, sans le vérificateur d'invariants ni la seconde installation des dépendances. Mesurée en local au plan détaillé, point 9, puis en CI au plan détaillé, point 12 bis, avant que la protection soit appliquée. La tâche doit rester sous 5 minutes ; sa durée maximale est fixée à 10 minutes.
 - **Déterminisme :** les métriques sont des entiers, calculées dans l'ordre des identifiants ; deux calculs sur les mêmes segments donnent les mêmes valeurs. La partie générée est jouée avec `PYTHONHASHSEED` fixé, et un test vérifie qu'elle donne les mêmes grandeurs sous deux valeurs de `PYTHONHASHSEED` (Technical Plan, point 12).
 - **Aucun secret :** la construction n'utilise aucun identifiant ; aucun jeton dans le dépôt, les unités systemd ou la page.
 - **Aucune donnée du monde en ligne :** il n'existe pas avant M5 ; la page ne lit que des parties locales.
 - **Mémoire :** les événements d'une partie restent en mémoire jusqu'à sa fermeture (décision du propriétaire) ; 1 814 événements pour la partie générée de 100 000 ticks.
 - **Durabilité :** un segment visible est complet, même après une coupure de courant (`fsync` du fichier et du dossier, Technical Plan, point 3).
 - **Stockage :** budget et conservation au Technical Plan, point 11.
-- **Mise à jour et retour arrière :** le passage de v0 à v1 est incompatible. Après la mise à jour, les parties jouées de M1 n'apparaissent qu'après régénération à la main de leurs segments, si leur `rules_version` est celle du code. Un retour arrière vers le code de M1 relit les `events.jsonl` des parties antérieures à M2, qui ne sont pas supprimés ; les parties jouées après M2 n'en ont pas, et le code de M1 n'a pas d'outil pour les régénérer en v0.
+- **Mise à jour et retour arrière :** après la mise à jour, les parties jouées de M1 (fichiers `events.jsonl`) apparaissent « sans segments : à régénérer », et se régénèrent à la main : leur `rules_version` est celle du code, puisque M2 ne la change pas. Un retour arrière vers le code de M1 relit les `events.jsonl` des parties antérieures à M2, qui ne sont pas supprimés ; les parties jouées après M2 n'en ont pas, et le code de M1 n'a pas d'outil pour les écrire.
 
 ## Risks & Mitigations
 
@@ -649,7 +666,7 @@ Chaque choix du Technical Plan, point 1, qui a des options pesées a été prés
 | Une erreur du code de la construction agit sur le dépôt GitHub | fusion ou réglage modifié | aucun identifiant : la construction lit le dépôt et l'API GitHub anonymement |
 | API GitHub injoignable, ou limite de 60 requêtes par heure atteinte (adresse partagée) | « avancement du projet » sans données | rouge, avec la cause ; la construction suivante relit l'état |
 | Texte venu de tiers ou d'une erreur dans la page | du HTML ou un script injecté | gabarit qui échappe tout par défaut, dans `index.html` et dans le notebook exporté ; textes de GitHub en texte brut dans le notebook ; test d'un titre de pull request qui contient des balises |
-| Les tests de `tests/observabilite/` modifiés avant leur protection | un test affaibli entre sa création et sa protection (plan détaillé, point 12, palier 5) | ils ne sont créés qu'au plan détaillé, points 9 et 10, et protégés au plan détaillé, point 12 ; le propriétaire relit leur création |
+| Les tests de `tests/observabilite/` modifiés avant leur protection | un test affaibli entre sa création et sa protection (plan détaillé, point 12 bis, palier 5) | ils ne sont créés qu'au plan détaillé, points 9 à 11, et protégés au plan détaillé, point 12 bis ; le propriétaire relit leur création |
 | Une seule graine pour les parties générées | un écart propre à d'autres mondes passe inaperçu | le contrôle `rejeu` et les tests de propriétés (qui tirent au hasard des mondes et des graines) couvrent d'autres graines ; revoir le choix si un tel écart est trouvé |
 | Disque plein | parties ou page perdues | conservation des 7 dernières parties générées ; place occupée affichée ; « budget dépassé » au-delà de 52 Mo par partie |
 | Le portable reste éteint | page périmée | rattrapage au démarrage et bandeau au-delà de 48 h |
@@ -675,14 +692,17 @@ Chaque choix du Technical Plan, point 1, qui a des options pesées a été prés
 
 ## Detailed Implementation Plan
 
-Le plan suit le circuit des pull requests de `CLAUDE.md` : une seule pull request de chaque type ouverte à la fois ; une pull request de fonctionnalité ne s'ouvre qu'après la fusion de la pull request de scénarios correspondante ; une pull request de fonctionnalité ne touche aucun chemin protégé (la liste qui fait foi est `.github/chemins-proteges.txt`). Trois conséquences :
-- le passage du JSONL au Parquet se fait en trois temps, parce que des tests protégés lisent à la fin de M1 `events.jsonl` (`tests/rejeu/partie_reference.py`, `tests/scenarios/steps/steps_partie.py`, `tests/scenarios/steps/steps_rejeu.py`) : d'abord la fonction de lecture sur le JSONL, puis les tests protégés passent à cette fonction, enfin l'écriture passe au Parquet. Deux tests non protégés lisent aussi `events.jsonl` (`tests/server/test_partie.py`, `tests/tools/test_economy.py`) : ils changent au point 7 ;
+Le plan suit le circuit des pull requests de `CLAUDE.md` : une seule pull request de chaque type ouverte à la fois ; une pull request de fonctionnalité ne s'ouvre qu'après la fusion de la pull request de scénarios correspondante ; une pull request de fonctionnalité ne touche aucun chemin protégé (la liste qui fait foi est `.github/chemins-proteges.txt`). Chaque pull request laisse verts les 12 contrôles obligatoires de M1. Quatre conséquences :
+- le passage du JSONL au Parquet se fait en trois temps (points 5, 6 et 7) : à la fin de M1, des étapes et un test protégés lisent les événements par `events.jsonl` (`tests/rejeu/partie_reference.py`, et `Serveur.evenements()` de `tests/scenarios/steps/steps_partie.py`, appelé aussi par `steps_ecrans.py` et `steps_rejeu.py`, pendant la partie). D'abord le code donne les événements par `Game.events()` et `read_events`, encore sur le JSONL ; puis les fichiers protégés passent par ces fonctions ; enfin l'écriture passe au Parquet. Trois tests non protégés lisent aussi `events.jsonl` (`tests/server/test_partie.py`, `tests/server/test_evenements.py`, `tests/tools/test_economy.py`) : ils changent au point 7 ;
 - les tests de `tests/observabilite/` sont créés par des pull requests de fonctionnalité, puis protégés au palier 5, une fois fusionnés ;
-- le script de comparaison du panneau et le lecteur des versions vivent sous `.github/scripts/`, un chemin protégé : ils arrivent au palier 5, et les scénarios du panneau ne sortent de la liste d'attente qu'après.
+- le script de comparaison du panneau, son lanceur et le lecteur des versions vivent sous `.github/scripts/`, un chemin protégé, avec leurs tests sous `tests/outillage/`, protégé aussi : ils arrivent au palier 5, en deux pull requests protégées (les scripts, puis la tâche), et les scénarios du panneau ne sortent de `tests/scenarios/en_attente.txt` qu'après ;
+- le contrôle de mutation compare chaque fichier modifié à sa version de `main` : `schema/events.py` et `server/game.py`, déjà mutés, ne doivent pas perdre de score ; les modules nouveaux de `tools` n'ont pas de version de base et ne sont pas soumis au plancher de 80 %, réservé à `core` et `schema` (`.github/scripts/mutation.py`).
 
-### Palier 1 : documents
+Si le propriétaire refuse l'ADR 0008 au point 2, l'agent de code s'arrête et revient vers lui : les points 9 à 13 en dépendent.
 
-#### 1. Action : ce document, l'ADR 0008 et la revue (pull request protégée)
+### Palier 1 : documents (pull requests protégées)
+
+#### 1. Action : ce document, l'ADR 0008 et la revue
 
 - `docs/designs/niveau-2-m2-observabilite.md` (Create) : ce document, au statut Proposed.
 - `docs/adr/0008-tools-importe-clients-et-policies.md` (Create) : l'ADR, au statut « proposée ».
@@ -690,143 +710,216 @@ Le plan suit le circuit des pull requests de `CLAUDE.md` : une seule pull reques
 - `docs/feuille-de-route.md` (Modify) : M2 passe à « en revue ».
 - `docs/revues/2026-11-26-niveau-2-m2-observabilite/` (Create) : les rapports de la revue EGM complète (étapes 5 à 9).
 
-#### 2. Action : approbation (pull request protégée, sur décision du propriétaire)
+#### 2. Action : approbation (sur décision du propriétaire)
 
 - `docs/designs/niveau-2-m2-observabilite.md` (Modify) : statut Approved ; les questions ouvertes tranchées.
 - `docs/adr/0008-tools-importe-clients-et-policies.md` et `docs/adr/README.md` (Modify) : « acceptée ».
-- `docs/designs/architecture-niveau-1.md` (Modify) : §1, tableau des paquets et schéma : `tools` peut importer `clients` et `policies`.
-- `docs/glossaire.md` (Modify) : paquet `tools` ; les termes et identifiants du Technical Plan, point 13, et : modèle de menace, segment d'événements, renommage atomique, partie complète, verrou de partie, partie générée, partie jouée, version stable, construction quotidienne, clone dédié, contrôle après fusion (précisé), contrôles de nuit, exécution, résultat net, panneau, grandeur du panneau, fourchette de métrique, écart entre la destruction et les taxes, champ homonyme et préfixe `payload_`, indice de prix, vitesse de circulation, part de l'argent inactif, inégalité des portefeuilles, fraîcheur des contrôles de nuit, âge de la page, place occupée, budget de stockage ; `T_inactif` reçoit son nom définitif.
+- `docs/designs/architecture-niveau-1.md` (Modify) : §1, la ligne de `tools` écrite dans l'ADR 0008, et le schéma.
+- `docs/glossaire.md` (Modify) :
+  - paquet `tools` ;
+  - les identifiants du Technical Plan, point 13 ;
+  - les termes : modèle de menace, segment d'événements, renommage atomique, partie complète, verrou de partie, partie générée, partie jouée, version stable, construction quotidienne, clone dédié, contrôle après fusion (lu sur les exécutions), contrôles de nuit, exécution, résultat net, panneau, grandeur du panneau, fourchette de métrique, écart entre la destruction et les taxes, champ homonyme et préfixe `payload_`, enveloppe, charge utile, fenêtre, fin de partie, non mesurable, invariant non vérifiable, indice de prix, vitesse de circulation, part de l'argent inactif, inégalité des portefeuilles, fraîcheur des contrôles de nuit, notebook, âge de la page, place occupée, budget de stockage ;
+  - `T_inactif` reçoit son nom définitif.
 - `docs/feuille-de-route.md` (Modify) : M2 passe à « approuvé ».
 
 ### Palier 2 : outillage (pull request protégée)
 
 #### 3. Action : contrat d'imports et dépendances
 
-- `.importlinter` (Modify) : le contrat `tools` n'interdit plus que `fourx.training`.
-- `pyproject.toml` (Modify) : `duckdb==2.0.0` passe du groupe `notebooks` aux dépendances du jeu ; marimo reste dans `notebooks`.
+- `.importlinter` (Modify) : le contrat d'imports de `tools` n'interdit plus que `fourx.training`.
+- `pyproject.toml` (Modify) : `duckdb==2.0.0` passe du groupe `notebooks` aux dépendances du jeu ; marimo reste dans `notebooks` ; `[tool.uv]` reçoit `default-groups = ["dev", "notebooks"]`, pour que `uv sync --locked` installe marimo en CI (tâches `tests` et `mutation`, et la base extraite par `mutation.py`) et dans la construction (Technical Plan, point 10).
 - `uv.lock` (Modify) : régénéré par `uv lock`, sans autre changement de version (`exclude-newer` inchangé). pyarrow n'y entre pas.
 
 ### Palier 3 : scénarios (pull request de scénarios)
 
 #### 4. Action : scénarios de M2, en attente
 
-- `tests/scenarios/observabilite.feature` (Create) : scénarios en français, en attente :
-  - « Une partie fermée laisse un segment par type d'événement, et aucun fichier temporaire » ;
-  - « Une partie interrompue ne laisse aucun segment lisible, et ses segments se régénèrent depuis son journal » ;
-  - « La régénération refuse un journal d'une autre rules_version, et une partie verrouillée » ;
-  - « Chaque métrique de la page se recalcule à partir des seuls segments de la partie générée » ;
-  - « Le domaine économie et jeu passe au rouge quand la partie générée a relevé une violation d'invariant, quand elle est incomplète, ou quand la construction a échoué » ;
-  - « Le domaine économie et jeu passe à l'orange quand une métrique sort de sa fourchette » ;
-  - « L'indice de prix est non mesurable tant qu'au moins un minerai n'a jamais été vendu, et n'a alors pas de statut » ;
-  - « Le domaine avancement passe au rouge quand une exécution des contrôles de nuit ou de la CI de main a échoué, ou quand l'état des contrôles ne peut pas être lu, et à l'orange quand la dernière nuit qui a réussi ou échoué a plus de 48 h » ;
-  - « Le panneau échoue quand une grandeur change sans changement de version, ou quand la partie de la branche viole un invariant » ;
-  - « Le panneau réussit et montre l'écart quand PANEL_REVISION augmente ».
-- `tests/scenarios/steps/steps_observabilite.py` (Create) : leurs définitions d'étapes. L'état GitHub est simulé par un fichier de réponses de test, jamais par un appel réseau.
-- `tests/scenarios/en_attente.txt` (Modify) : les scénarios ci-dessus.
+- `tests/scenarios/observabilite.feature` (Create) : dix scénarios en français, en attente, numérotés ici pour les retraits qui suivent :
+  - S1 « Une partie fermée laisse un segment par type d'événement, et aucun fichier temporaire » ;
+  - S2 « Une partie plantée ne laisse aucun segment visible, et ses segments se régénèrent depuis son journal » ;
+  - S3 « La régénération refuse un journal d'une autre rules_version, et une partie verrouillée » ;
+  - S4 « Chaque métrique de jeu ou d'économie de la page se recalcule à partir des seuls segments de la partie générée » ;
+  - S5 « Le domaine économie et jeu passe au rouge quand la partie générée viole un invariant, quand elle est incomplète, ou quand la construction a échoué en la jouant » ;
+  - S6 « Le domaine économie et jeu passe à l'orange quand une métrique sort de sa fourchette » ;
+  - S7 « L'indice de prix est non mesurable tant qu'au moins un minerai n'a jamais été vendu » ;
+  - S8 « Le domaine avancement du projet passe au rouge quand un résultat net est un échec ou que l'état des contrôles après fusion est illisible, et à l'orange quand la fraîcheur des contrôles de nuit dépasse 48 h » ;
+  - S9 « La tâche panneau échoue quand une grandeur change sans changement de version, ou quand la partie de la branche viole un invariant » ;
+  - S10 « La tâche panneau réussit et montre l'écart quand PANEL_REVISION augmente ».
+- `tests/scenarios/steps/steps_observabilite.py` (Create) : leurs définitions d'étapes, qui n'appellent que les interfaces du Technical Plan, point 13. L'état GitHub est simulé en écrivant un `github.json` de test, et l'état de la construction en écrivant un `construction.json` de test, jamais par un appel réseau. S9 et S10 lancent `.github/scripts/panneau.py` sur deux dossiers de test.
+- `tests/scenarios/test_scenarios.py` (Modify) : `from tests.scenarios.steps.steps_observabilite import *  # noqa: F403`.
+- `tests/scenarios/en_attente.txt` (Modify) : ajoute S1 à S10, une ligne `observabilite.feature::<titre>` chacun.
 
 ### Palier 4 : fonctionnalités
 
-#### 5. Action : la fonction de lecture, sur le JSONL (pull request de fonctionnalité)
+#### 5. Action : accès aux événements, encore sur le JSONL (pull request de fonctionnalité)
 
+- `src/fourx/server/game.py` (Modify) : garde en mémoire les événements écrits, et `events()` les rend tant que la partie est ouverte ; l'écriture de `events.jsonl` ne change pas.
 - `src/fourx/tools/segments.py` (Create) : `read_events(run_dir)`, qui lit pour l'instant `events.jsonl` et rend les objets `Event` triés par (`tick`, `seq`).
-- `tests/tools/test_segments.py` (Create) : lecture d'un dossier de partie de test.
+- `tests/server/test_partie.py` (Modify) et `tests/tools/test_segments.py` (Create) : `events()` rend les mêmes événements que le fichier, pendant la partie ; lecture d'un dossier de partie de test par `read_events`.
 
-#### 6. Action : les tests protégés lisent par `read_events` (pull request protégée, puis pull request de scénarios)
+#### 6. Action : les fichiers protégés passent par `Game.events()` et `read_events` (pull request protégée, puis pull request de scénarios)
 
-- `tests/rejeu/partie_reference.py` (Modify, protégée) : lit les événements par `fourx.tools.segments.read_events` au lieu de `events.jsonl`.
-- `tests/scenarios/steps/steps_partie.py`, `tests/scenarios/steps/steps_rejeu.py` (Modify, pull request de scénarios, sans scénario nouveau) : même changement.
+- `tests/rejeu/partie_reference.py` (Modify, pull request protégée) : lit les événements par `fourx.tools.segments.read_events` après la fermeture, au lieu de `events.jsonl`.
+- `tests/scenarios/steps/steps_partie.py` (Modify, pull request de scénarios, sans scénario nouveau ; une pull request protégée ne peut pas contenir de définitions d'étapes) : `Serveur.evenements()` rend `self.jeu.events()` ; la docstring ne dit plus que les événements sont lus dans `events.jsonl`, mais par `Game.events()` tant que la partie est ouverte. `steps_ecrans.py` en profite sans changement.
+- `tests/scenarios/steps/steps_rejeu.py` (Modify, même pull request) : la convention de la docstring (ligne 12) dit la même chose.
 
 #### 7. Action : le passage au Parquet (pull request de fonctionnalité)
 
-- `src/fourx/schema/events.py` (Modify) : `EVENT_SCHEMA_VERSION = 1` ; `event_columns`, qui donne, pour chaque type, le nom de sa table et ses colonnes ordonnées avec leurs types DuckDB, déduites des types `msgspec` par les règles de dépliage et du préfixe `payload_` du Technical Plan, point 2.
-- `src/fourx/server/events_writer.py` (Modify) : garde les événements en mémoire par type ; à la fermeture, pour chaque type, charge une table DuckDB en mémoire, l'écrit par `COPY … TO 'events/<type>.parquet.tmp' (FORMAT PARQUET)`, fait un `fsync` du fichier, le renomme, puis fait un `fsync` du dossier ; écrit un fichier vide pour un type sans événement ; n'écrit plus `events.jsonl`.
-- `src/fourx/server/game.py` (Modify) : dès la création du dossier de la partie, y prend le verrou exclusif `run.lock` et le garde jusqu'à la fermeture ; crée le dossier `events/`.
-- `src/fourx/tools/segments.py` (Modify) : `read_events` lit les neuf segments avec DuckDB et refuse une partie incomplète ; `complete(run_dir)` dit si les neuf fichiers sont présents ; `connect(run_dir)` rend une connexion DuckDB sur les seuls segments d'une partie complète ; une erreur de lecture Parquet, ou une colonne `event_schema_version` différente de la version du code, est rendue comme « segments illisibles » ; une fonction dit si une partie est verrouillée (pour afficher « en cours ») ; régénération des segments d'une partie depuis son journal et son instantané (`replay_orders`), qui remplace les fichiers existants, prend le verrou de la partie sans attendre et refuse le dossier s'il est pris, supprime d'abord les `.tmp` de ce seul dossier, et refuse un journal d'une autre `rules_version` : `python -m fourx.tools.segments regenerer <dossier>`.
+- `src/fourx/schema/events.py` (Modify) : `event_columns`, qui donne, pour chaque type, le nom de sa table et ses colonnes ordonnées avec leurs types DuckDB, déduites des types `msgspec` par les règles de dépliage et du préfixe `payload_` du Technical Plan, point 2 ; `EVENT_SCHEMA_VERSION` reste 0 ; les docstrings qui parlent de JSONL disent les segments.
+- `src/fourx/server/events_writer.py` (Modify) : `EventsWriter(events_dir)` garde les événements en mémoire ; à la fermeture, pour chaque type :
+  1. crée une table DuckDB en mémoire avec les colonnes de `event_columns`, et la remplit par `executemany` ;
+  2. l'écrit par `COPY … TO 'events/<type>.parquet.tmp' (FORMAT PARQUET)` ;
+  3. fait un `fsync` du fichier, le renomme, puis fait un `fsync` du dossier.
+
+  Un type sans événement donne un fichier vide. `events.jsonl` n'est plus écrit.
+- `src/fourx/server/game.py` (Modify) : dès la création du dossier de la partie, prend `fcntl.flock(LOCK_EX | LOCK_NB)` sur `run.lock` et le garde jusqu'à la fermeture ; crée le dossier `events/` ; `events()` rend les événements gardés par `EventsWriter`.
+- `src/fourx/tools/segments.py` (Modify) :
+  - `read_events` lit les neuf segments avec DuckDB, et lève `IncompleteRun` sur une partie qui n'est pas complète ;
+  - `run_state(run_dir)` rend l'état de la partie (`RunState`, Technical Plan, point 13) ;
+  - `complete(run_dir)` dit si les neuf fichiers sont présents ;
+  - `locked(run_dir)` ouvre `run.lock` en lecture seule, sans le créer, et essaie `LOCK_SH | LOCK_NB` ;
+  - `connect(run_dir)` rend une connexion DuckDB sur les seuls segments d'une partie complète ;
+  - une erreur de lecture Parquet, ou une colonne `event_schema_version` différente de la version du code, donne `UNREADABLE` ;
+  - `python -m fourx.tools.segments regenerer <dossier>`, dans cet ordre : prend le verrou de la partie (`LOCK_EX | LOCK_NB`) et refuse le dossier s'il est pris ; puis supprime les `.tmp` de ce seul dossier ; puis refuse un journal d'une autre `rules_version` (lue par `OrderLog.en_tete()`) ; puis rejoue le journal à partir de l'instantané par la fonction de rejeu de M1 (`replay_orders`) et écrit les segments par `EventsWriter`.
 - `notebooks/economie_m1.py` (Delete) et `notebooks/economie.py` (Create) : le notebook de l'économie lit les segments par `read_events` et `connect` ; son dossier de partie lui arrive en paramètre (`mo.cli_args()`).
-- `tests/schema/test_schema.py`, `tests/server/test_evenements.py`, `tests/server/test_partie.py`, `tests/tools/test_economy.py` (Modify) et `tests/tools/test_segments.py` (Modify) : aller-retour exact écriture-lecture pour chaque type, identifiants d'ordre absents compris ; fichier vide par type ; aucun `.tmp` lisible ; interruption simulée avant chaque renommage ; segment illisible ; régénération identique aux segments d'origine, y compris par-dessus des segments illisibles ; refus d'une autre `rules_version` ; refus d'un dossier verrouillé ; verrou libéré à la fermeture ; noms de colonnes uniques dans chaque table (`payload_actor_id` et `payload_actor_kind` pour `character_created`) ; une partie d'une autre `event_schema_version` marquée « à régénérer ». Ces tests tournent dans l'environnement de la CI, où pyarrow n'est pas installé.
-- La pull request mesure la taille des segments v1 de la partie générée et la note dans sa description.
-- `tests/scenarios/en_attente.txt` (Modify) : retire les trois premiers scénarios.
+- Tests (Modify : `tests/schema/test_schema.py`, `tests/server/test_evenements.py`, `tests/server/test_partie.py`, `tests/tools/test_economy.py`, `tests/tools/test_segments.py`) :
+  - aller-retour exact écriture-lecture pour chaque type, identifiants d'ordre absents compris ; noms de colonnes uniques dans chaque table (`payload_actor_id` et `payload_actor_kind` pour `character_created`) ;
+  - fichier vide par type ; aucun `.tmp` lisible ; interruption simulée avant chaque renommage ; segment illisible ; colonne `event_schema_version` différente ;
+  - régénération identique aux segments d'origine, y compris par-dessus des segments illisibles et pour une partie qui n'a que `events.jsonl` ; refus d'une autre `rules_version` ; refus d'un dossier verrouillé ; verrou libéré à la fermeture ; `locked` sur un dossier sans `run.lock`.
+
+  Ces tests tournent dans l'environnement de la CI, où pyarrow n'est pas installé.
+- L'agent de code mesure la taille des segments de la partie de référence (`tests/rejeu/partie_reference.jouer`) et la note dans la description de la pull request.
+- `tests/scenarios/en_attente.txt` (Modify) : retire S1, S2 et S3.
 
 #### 8. Action : métriques, invariants et fourchettes (pull request de fonctionnalité)
 
-- `src/fourx/tools/economy.py` (Modify) : `window_stats` est étendue (argent sorti des portefeuilles, soldes de fin de fenêtre, dernière écriture de chaque portefeuille, paiements et quantités par minerai, taxes des ventes), sans changer ses grandeurs existantes, que les fourchettes de M1 utilisent.
-- `src/fourx/tools/metrics.py` (Create) : les six métriques du Technical Plan, point 4, par fenêtre et sur la partie entière, et la croissance de la masse, en fonctions Python sur les objets `Event`, en entiers avec une seule division finale ; « non mesurable » quand le dénominateur est nul, pour l'indice tant qu'au moins un minerai n'a jamais été vendu, et pour l'indice d'une partie d'une autre `rules_version` ; indice et Gini par les formules du point 4 ; commande `python -m fourx.tools.metrics <dossier>`, qui affiche les métriques d'une partie.
-- `src/fourx/tools/invariants.py` (Create) : `Violation` et `InvariantChecker`, les trois invariants du niveau 1, §4, sur les états, avec les totaux cumulés de l'invariant 3 ; rend la liste des violations.
-- `tests/proprietes/test_proprietes.py` (Modify, chemin non protégé) : appelle `InvariantChecker` au lieu de sa copie.
-- `src/fourx/tools/ranges.py` (Create) : `idle_threshold_ticks = 10_000`, et les fourchettes du Technical Plan, points 6 et 8, extrémités incluses : croissance de la masse et émission par les fourchettes de M1, calculées par la même méthode que `tests/economie/bornes.py` depuis le monde de la graine 1 et les réglages ; écart entre la destruction et les taxes, de 0 à 0 ; indice de prix de `1000 × Σ prix minimaux ÷ Σ prix maximaux` à `1000 × Σ prix maximaux ÷ Σ prix minimaux` ; vitesse de circulation de 0 au plus grand `1000 × t ÷ (q × p − t)` sur les prix des stations et les quantités de 1 à `cargo_capacity` ; argent inactif de 0 à 100 ‰ ; inégalité de 0 à 100 ‰ ; fraîcheur des contrôles de nuit de 0 à 48 h. N'importe que les réglages et les types.
+- `src/fourx/tools/metrics.py` (Create) : `compute(events, tunables, same_rules)`, qui rend `Metrics` (Technical Plan, point 13) : les six métriques du Technical Plan, point 4, par fenêtre et sur la partie entière, la croissance de la masse et l'écart entre la destruction et les taxes, en entiers avec une seule division finale ; l'émission, la destruction et la masse viennent de `window_stats`, inchangée ; « non mesurable » (`None`) quand le dénominateur est nul, pour l'indice tant qu'au moins un minerai n'a jamais été vendu, et pour l'indice quand `same_rules` est faux ; indice et Gini par les formules du Technical Plan, point 4. `python -m fourx.tools.metrics <dossier de partie>` affiche les métriques d'une partie.
+- `src/fourx/tools/invariants.py` (Create) : `Violation` et `InvariantChecker` (Technical Plan, points 5 et 13) : les trois invariants, avec les totaux cumulés de l'invariant 3, et le contrôle des compteurs du registre, avec ses deux textes exacts.
+- `tests/proprietes/test_proprietes.py` (Modify, chemin non protégé) : appelle `InvariantChecker` au lieu de sa copie des trois invariants ; garde ses contrôles propres (soutes, budget, `seq`).
+- `src/fourx/tools/ranges.py` (Create) : `idle_threshold_ticks = 10_000`, et `metric_ranges(initial, npc_count, tunables)`, qui rend les fourchettes du Technical Plan, points 6 et 8, extrémités incluses :
+  - croissance de la masse et émission : les fourchettes de M1, par la même méthode que `tests/economie/bornes.py` ;
+  - écart entre la destruction et les taxes : de 0 à 0 ;
+  - indice de prix et vitesse de circulation : les bornes du Technical Plan, point 6, sur les prix des stations de l'état initial, la taxe arrondie par `mul_div_ceil` ;
+  - part de l'argent inactif et inégalité : de 0 à 100 ‰ ;
+  - fraîcheur des contrôles de nuit : de 0 à 172 800 s (48 h).
+
+  N'importe que `fourx.core.state`, `fourx.core.tunables`, `fourx.core.arith` et `fourx.schema`.
+- `src/fourx/tools/status.py` (Create) : `Status` et `economy_status(metrics, violations, build, ranges)` (Technical Plan, point 8) ; `progress_status` vient au point 10.
 - `notebooks/economie.py` (Modify) : affiche les six métriques par fenêtre, la croissance de la masse, les fourchettes et les violations d'invariants, en appelant les mêmes fonctions.
-- `tests/tools/test_metrics.py`, `tests/tools/test_invariants.py`, `tests/tools/test_ranges.py` (Create) : chaque métrique sur des événements construits à la main, dont les cas limites (aucune vente, un minerai jamais vendu, un seul portefeuille, masse nulle, vente d'une seule unité à 12, nombres de fenêtres différents) ; l'indice sur le contre-exemple du Technical Plan, point 4 (1 400 ‰) ; le maximum du Gini pour 5 portefeuilles (800 ‰) ; la règle « tout compte autre que l'émission et la destruction est un portefeuille personnel » ; chaque violation d'invariant détectée ; la borne de la vitesse égale à 200 ‰ avec les réglages actuels ; les imports de `ranges.py` limités aux réglages et aux types ; mêmes valeurs sous deux `PYTHONHASHSEED`.
-- `tests/scenarios/en_attente.txt` (Modify) : retire les scénarios des statuts du domaine économie et de l'indice.
+- `tests/tools/test_metrics.py`, `tests/tools/test_invariants.py`, `tests/tools/test_ranges.py`, `tests/tools/test_status.py` (Create) :
+  - chaque métrique sur des événements construits à la main, dont les cas limites (aucune vente, un minerai jamais vendu, un seul portefeuille, masse nulle, vente d'une seule unité à 12, nombres de fenêtres différents) ; l'indice sur le contre-exemple du Technical Plan, point 4 (1 400 ‰) ; le maximum du Gini pour 5 portefeuilles (800 ‰) ; la règle « tout compte autre que l'émission et la destruction est un portefeuille personnel » ;
+  - chaque violation d'invariant détectée, dont un compteur de destruction augmenté sans écriture (texte exact) ; les états des tests sont construits avec `tests/aide_monde.py` ;
+  - les bornes de l'indice (666 et 1 500 ‰) et de la vitesse (200 ‰) avec les réglages actuels sur le monde de la graine 1 ; les imports de `ranges.py` limités à la liste ci-dessus ;
+  - `economy_status` cas par cas ;
+  - mêmes valeurs sous deux valeurs de `PYTHONHASHSEED` (deux sous-processus).
+- `tests/scenarios/en_attente.txt` (Modify) : retire S7.
 
 #### 9. Action : la partie générée et ses grandeurs (pull request de fonctionnalité)
 
 - `src/fourx/server/game.py` (Modify) : paramètre facultatif `on_tick(before, after, events)`, appelé à chaque tick.
-- `src/fourx/tools/generated_game.py` (Create) : `PANEL_REVISION = 1` ; `creer_pnj`, déplacée depuis `fourx/__main__.py` ; `play(runs_dir, tunables, seed=1, ticks=100_000)`, la partie générée du Technical Plan, point 12, qui appelle `InvariantChecker` à chaque tick par `on_tick` et écrit `invariants.jsonl` à la fin ; possible si l'ADR 0008 est acceptée.
-- `src/fourx/__main__.py` (Modify) : importe `creer_pnj` depuis `fourx.tools.generated_game`.
-- `src/fourx/tools/panel.py` (Create) : `python -m fourx.tools.panel jouer <dossier>` joue la partie générée avec le code de l'arbre courant, lit ses segments par `read_events`, calcule les cinq grandeurs par fenêtre et sur la partie entière avec les fonctions de `metrics.py`, et écrit `grandeurs.json` (entiers, `null` si non mesurable).
-- `tests/tools/test_panel.py` (Create) : le contenu de `grandeurs.json` sur une partie générée courte et sur des événements construits à la main.
-- `tests/observabilite/test_determinisme_partie_generee.py` (Create) : une partie générée de 10 000 ticks, jouée sous deux valeurs de `PYTHONHASHSEED`, donne les mêmes grandeurs.
-- La pull request mesure en local la durée de `panel jouer`, refait les mesures de référence par `python -m fourx.tools.metrics`, et note les deux dans sa description.
+- `src/fourx/tools/generated_game.py` (Create) : `PANEL_REVISION = 1` ; `creer_pnj`, déplacée depuis `fourx/__main__.py` ; `play(runs_dir, tunables, seed=1, ticks=100_000) -> Path`, la partie générée du Technical Plan, point 12, qui appelle `InvariantChecker` à chaque tick par `on_tick`, écrit `invariants.jsonl` à la fin et rend le dossier de la partie.
+- `src/fourx/__main__.py` (Modify) : `from fourx.tools.generated_game import creer_pnj as creer_pnj` (réexportation explicite, exigée par `mypy` en mode strict : `tests/rejeu/partie_reference.py`, protégé, l'importe encore de là jusqu'au point 12).
+- `tests/test_point_d_entree.py`, `tests/server/test_partie.py`, `tests/tools/test_economy.py` (Modify) : importent `creer_pnj` depuis `fourx.tools.generated_game`.
+- `src/fourx/tools/panel.py` (Create) : `python -m fourx.tools.panel jouer <dossier des parties>` (Technical Plan, points 7 et 13) : refuse de tourner (code 2) si `PYTHONHASHSEED` n'est pas fixé ; joue la partie générée par `play` ; lit ses segments par `read_events` ; calcule les cinq grandeurs par `compute` ; écrit `grandeurs.json` ; affiche le chemin du dossier de la partie.
+- `tests/tools/test_panel.py` (Create) : le contenu exact de `grandeurs.json` sur des événements construits à la main ; le refus sans `PYTHONHASHSEED`.
+- `tests/observabilite/test_determinisme_partie_generee.py` (Create, marque `lent`) : deux sous-processus `panel jouer` d'une partie de 10 000 ticks, avec `PYTHONHASHSEED=0` et `PYTHONHASHSEED=1`, écrivent le même `grandeurs.json`.
+- L'agent de code mesure en local la durée de `panel jouer`, refait les mesures du Technical Plan, point 4, par `python -m fourx.tools.metrics`, et note les deux dans la description de la pull request.
 
 #### 10. Action : la page d'accueil (pull request de fonctionnalité)
 
-- `src/fourx/tools/homepage.py` (Create) : `python -m fourx.tools.homepage --sortie <dossier> --partie-generee <dossier> --parties <dossier>... --github <fichier>` : statuts et phrases des trois sections (Technical Plan, point 8), métadonnées des parties et de la page, commande de régénération à côté de chaque partie à régénérer, place occupée et « budget dépassé », lecture de `construction.json`, commande de relance affichée quand une section n'est pas verte, `index.html` écrit par un gabarit qui échappe tout par défaut, avec l'heure de construction et le script du bandeau, export des trois notebooks par `marimo export html … -- <paramètres>`.
-- `src/fourx/tools/github_status.py` (Create) : lit l'API GitHub sans identifiant, en HTTPS avec la bibliothèque standard : les exécutions de `nuit.yml` et de `ci.yml` sur la branche `main`, les pull requests ouvertes et les fusions des sept derniers jours ; détermine le résultat net de chaque fichier de CI et la fraîcheur des contrôles de nuit (Technical Plan, point 8) ; écrit ces données dans `github.json`, relu par la page et par le notebook ; état « illisible », avec sa cause (« réseau injoignable », « API GitHub en erreur »), si un appel échoue. La pull request vérifie, par un appel réel noté dans sa description, que chaque appel répond sans identifiant.
-- `notebooks/avancement.py`, `notebooks/parties.py` (Create) : un notebook par section, avec `notebooks/economie.py`, qui appellent les mêmes fonctions que la page ; le notebook d'avancement affiche les textes venus de GitHub en texte brut.
-- `tests/tools/test_homepage.py`, `tests/tools/test_github_status.py` (Create) : statuts cas par cas, avec un test par résultat d'exécution possible (`success`, `failure`, `timed_out`, `startup_failure`, `cancelled`, `skipped`, `action_required`, `neutral`, `stale`), une exécution en cours, une exécution sur une autre branche, une exécution annulée après un échec (le rouge reste), des annulations pendant plus de 48 h (orange), un état illisible pour chacune des deux causes, une construction en échec ; heure de construction et seuil de 48 h présents dans la page ; un titre de pull request qui contient des balises, et une cause d'échec qui en contient, sont échappés, dans la page et dans le notebook exporté ; réponses GitHub enregistrées, aucun appel réseau.
-- `tests/observabilite/test_recalcul.py` (Create) : les deux tests de l'objectif 3 (dossier `events/` seul, et événements construits à la main).
-- `tests/observabilite/test_notebooks.py` (Create) : exporte les trois notebooks sur un dossier de test et vérifie que chaque métrique de la page figure dans le notebook lié ; vérifie que les notebooks n'importent du projet que des modules de `tools`.
-- `tests/observabilite/test_bornes_m1.py` (Create) : les fourchettes de `ranges.py` pour la croissance de la masse et l'émission, sur la graine 1, égalent celles de `tests/economie/bornes.py`.
-- `tests/scenarios/en_attente.txt` (Modify) : retire les scénarios de la page.
+- `src/fourx/tools/status.py` (Modify) : `progress_status(github, now, ranges)` (Technical Plan, point 8).
+- `src/fourx/tools/homepage.py` (Create) : `python -m fourx.tools.homepage` (options au Technical Plan, point 13) :
+  - choisit la dernière partie générée (dossier le plus récent de la racine) et liste les parties jouées avec leur état (`run_state`, `locked`) et la commande de régénération des parties à régénérer ;
+  - calcule les statuts et les phrases des trois sections, les métadonnées des parties et de la page, la place occupée et « budget dépassé » ; lit `construction.json` et `github.json` ;
+  - écrit `index.html` en bibliothèque standard, chaque valeur insérée passant par `html.escape`, nombres sans séparateur, avec l'heure de construction, le script du bandeau et la commande de relance quand une section n'est pas verte ;
+  - exporte les trois notebooks par `marimo export html … -- <paramètres>`, en trouvant `notebooks/` à partir du dossier du projet ;
+  - `page_values(...)` rend les métriques affichées, pour le test de recalcul.
+- `src/fourx/tools/github_status.py` (Create) : lit l'API GitHub sans identifiant, en HTTPS avec `urllib` (sur le modèle de `.github/scripts/protection.py`), en quatre appels :
+  - pour `nuit.yml` puis `ci.yml` : les 50 dernières exécutions terminées sur la branche `main` (`/actions/workflows/<fichier>/runs?branch=main&status=completed&per_page=50`) ; le résultat net est la première dont la conclusion est `success`, `failure`, `timed_out` ou `startup_failure`, son heure celle de `updated_at` ; aucune trouvée donne l'état illisible, cause « aucun résultat net dans les 50 dernières exécutions » ;
+  - les pull requests ouvertes (`/pulls?state=open&per_page=50`) : numéro, titre, date de création ;
+  - les fusions des sept derniers jours (`/pulls?state=closed&sort=updated&direction=desc&per_page=50`, filtrées sur `merged_at`) ;
+  - le jalon en cours, lu localement dans la ligne « Jalon en cours : … » de la feuille de route du clone ;
+  - écrit `github.json` (Technical Plan, point 13), avec la cause dans `error` si un appel échoue (« réseau injoignable », « API GitHub en erreur »).
+
+  L'agent de code vérifie, par un appel réel noté dans la description de la pull request, que les quatre appels répondent sans identifiant.
+- `notebooks/avancement.py`, `notebooks/parties.py` (Create) : les deux autres notebooks de section ; tous trois appellent les mêmes fonctions que la page ; le notebook d'avancement affiche les textes venus de GitHub en texte brut.
+- `tests/tools/test_homepage.py`, `tests/tools/test_github_status.py` (Create) :
+  - statuts cas par cas : un test par conclusion d'exécution (`success`, `failure`, `timed_out`, `startup_failure`, et `cancelled`, `skipped`, `action_required`, `neutral`, `stale`, ignorées pour le résultat net) ; une exécution annulée après un échec (le rouge reste) ; des annulations pendant plus de 48 h (orange) ; aucune exécution au résultat net ; un état illisible pour chaque cause ; une construction en échec ;
+  - heure de construction et seuil de 48 h présents dans la page ;
+  - un titre de pull request qui contient des balises, et une cause d'échec qui en contient, sont échappés, dans la page et dans le notebook exporté ;
+  - réponses GitHub enregistrées, aucun appel réseau.
+- `tests/observabilite/test_recalcul.py` (Create) : les deux tests de l'objectif 3, sur une partie générée de 10 000 ticks (dossier `events/` seul, comparé au dossier complet par `page_values`) et sur des événements construits à la main.
+- `tests/observabilite/test_notebooks.py` (Create) : exporte les trois notebooks sur un dossier de test et vérifie que chaque valeur de `page_values` figure dans le notebook lié ; vérifie que les notebooks n'importent du projet que des modules de `tools`.
+- `tests/observabilite/test_bornes_m1.py` (Create) : les fourchettes de `metric_ranges` pour la croissance de la masse et l'émission, sur la graine 1, sont égales à celles de `tests/economie/bornes.py`.
+- `tests/scenarios/en_attente.txt` (Modify) : retire S4, S5, S6 et S8.
 
 #### 11. Action : la construction quotidienne (pull request de fonctionnalité)
 
-- `Makefile` (Modify) :
-  - cible `accueil`, lancée dans le clone dédié : `uv sync --locked --group notebooks` ; partie générée dans `~/.local/share/fourx/parties-generees/`, avec `PYTHONHASHSEED=0` ; conservation des 7 dernières parties générées ; lecture de GitHub et écriture de `github.json` ; écriture de la page dans `~/.local/share/fourx/accueil/`, à partir de la dernière partie générée et des parties de `.worktrees/stable/runs/`, lues seulement. Chaque étape écrit son résultat dans `construction.json`, et, une fois les dépendances installées, l'écriture de la page s'exécute toujours ;
-  - cible `installer-accueil`, lancée par le propriétaire depuis la version stable (`.worktrees/stable`) : relève les chemins du dépôt de travail, de `uv`, de ses versions de Python, de son cache et de l'interpréteur Python 3.15.2 du projet (`uv python find`), les écrit dans une copie des deux unités, place cette copie dans `~/.config/systemd/user/`, lance `systemd-analyze --user verify` sur elle, tente avec `systemd-run --user --wait` et les mêmes limites que le service d'écrire un fichier témoin hors des dossiers permis, échoue si l'écriture n'est pas refusée, puis recharge systemd.
-- `src/fourx/tools/retention.py` (Create) et `tests/tools/test_retention.py` (Create) : la règle de conservation (7 dernières parties générées, aucune partie jouée, refus de tout chemin hors de `parties-generees/`), testée sur des dossiers de test.
-- `outils/systemd/fourx-accueil.service` (Create) : service à un seul passage, dossier de travail `~/.local/share/fourx/` ; mise à jour du clone (création, ou récupération anonyme de `main` en HTTPS, sans invite, `GIT_TERMINAL_PROMPT=0`, sans identifiant enregistré, puis `checkout --force --detach` et `clean -fdx -e .venv`), puis `make -C ~/.local/share/fourx/depot accueil` ; `Restart=on-failure`, `RestartSec=60`, `StartLimitIntervalSec=15min`, `StartLimitBurst=10` ; écriture limitée : `ProtectHome=read-only` et `ReadWritePaths=` (`~/.local/share/fourx`, cache et versions de Python d'`uv`).
+- `src/fourx/tools/construction.py` (Create) : `python -m fourx.tools.construction --fourx <dossier> --parties <racine>` enchaîne les étapes du Technical Plan, point 9 (`panel jouer` en sous-processus avec `PYTHONHASHSEED=0`, conservation, `github_status`, `homepage`), écrit le résultat de chacune dans `construction.json`, écrit toujours la page, et sort avec le code 0 dès que la page est écrite.
+- `src/fourx/tools/retention.py` (Create) et `tests/tools/test_retention.py` (Create) : `python -m fourx.tools.retention <racine> --garder 7` (7 dernières parties générées, aucune partie jouée, refus de tout chemin hors de la racine), testée sur des dossiers de test.
+- `tests/tools/test_construction.py` (Create) : une étape en échec n'empêche ni les suivantes ni la page ; code de sortie ; contenu de `construction.json`.
+- `Makefile` (Modify) : cibles `accueil` et `installer-accueil`, ajoutées à `.PHONY` et à l'aide :
+  - `accueil`, lancée dans le clone dédié : `uv sync --locked`, puis `uv run python -m fourx.tools.construction --fourx $(HOME)/.local/share/fourx --parties "$$FOURX_PARTIES"` ;
+  - `installer-accueil`, lancée par le propriétaire depuis la version stable (`.worktrees/stable`), dans cet ordre :
+    1. crée `~/.local/share/fourx/`, `~/.cache/uv` et `~/.local/share/uv/python` s'ils manquent ;
+    2. relève les chemins du dépôt de travail (`RACINE` du `Makefile`), de `uv` et de l'interpréteur Python 3.15.2 du projet (`uv python find`) ;
+    3. remplace, dans une copie des deux unités, les jetons `@FOURX_PARTIES@` (le `.worktrees/stable/runs/` du dépôt de travail), `@UV@` et `@PYTHON@` ;
+    4. place cette copie dans `~/.config/systemd/user/` et lance `systemd-analyze --user verify` sur elle ;
+    5. lance, par `systemd-run --user --wait` avec les mêmes limites d'écriture que le service, une écriture d'un fichier témoin dans `~/` ; échoue si l'écriture n'est pas refusée ;
+    6. recharge systemd (`systemctl --user daemon-reload`).
+- `outils/systemd/fourx-accueil.service` (Create) : service à un seul passage (`Type=oneshot`), dossier de travail `%h/.local/share/fourx` ; `Environment=FOURX_PARTIES=@FOURX_PARTIES@` et le chemin de `uv` ; `ExecStart=` lance `outils/accueil.sh` du clone (créé s'il manque par un premier `ExecStartPre=` qui clone le dépôt en HTTPS, sans invite) ; `Restart=on-failure`, `RestartSec=60` ; dans `[Unit]`, `StartLimitIntervalSec=15min` et `StartLimitBurst=10` ; écriture limitée : `ProtectHome=read-only` et `ReadWritePaths=%h/.local/share/fourx %h/.cache/uv %h/.local/share/uv/python`.
+- `outils/accueil.sh` (Create) : la mise à jour du clone (récupération anonyme de `main` en HTTPS, `GIT_TERMINAL_PROMPT=0`, sans identifiant enregistré, puis `checkout --force --detach FETCH_HEAD` et `clean -fdx -e .venv`), puis `make accueil` ; sort en erreur si l'une des deux échoue.
 - `outils/systemd/fourx-accueil.timer` (Create) : chaque jour à 06 h 00, avec `Persistent=true` (rattrapage).
-- `tests/outillage/test_unites_accueil.py` (Create) : le contenu des unités (étapes, relance, écriture limitée, absence de tout chemin en écriture vers le dépôt de travail, minuteur).
-- `README.md` (Modify) : `make installer-accueil` (à relancer quand les unités changent), activation du minuteur (`systemctl --user enable --now fourx-accueil.timer`), premier lancement et vérification, ouverture de la page, régénération à la main d'une partie jouée.
+- `tests/observabilite/test_unites_accueil.py` (Create) : le contenu des unités et de `outils/accueil.sh` (étapes, relance, écriture limitée, aucun chemin en écriture vers le dépôt de travail, jetons, minuteur).
+- `README.md` (Modify) : `make installer-accueil` (à relancer quand une pull request change les unités), activation du minuteur (`systemctl --user enable --now fourx-accueil.timer`), premier lancement et vérification, ouverture de la page, régénération à la main d'une partie jouée.
 
-### Palier 5 : le contrôle obligatoire, les signaux et les protections (pull request protégée, puis pull requests de scénarios et de fonctionnalité)
+### Palier 5 : le contrôle obligatoire, les signaux et les protections
 
-#### 12. Action : la tâche `panneau`, la comparaison, le signal du contrôle de garde, le canari, et les fichiers protégés
+#### 12. Action : les scripts du panneau et le signal du contrôle de garde (pull request protégée)
 
-- `.github/scripts/versions.py` (Create) : le lecteur des quatre constantes de version, en bibliothèque standard ; formes `NOM = <entier>` et `NOM: int = <entier>` ; échec si une constante est introuvable.
-- `.github/scripts/panneau.py` (Create) : la comparaison du Technical Plan, point 7, en bibliothèque standard : `panneau.py <dossier main> <dossier branche> <code main> <code branche>` lit les versions par `versions.py`, les deux `grandeurs.json` et le `invariants.jsonl` de la branche, écrit le panneau en Markdown (versions changées en tête) et sort en erreur selon la règle du point 7.
-- `tests/outillage/test_versions.py` et `tests/outillage/test_panneau.py` (Create) : le lecteur sur les deux formes et sur une constante introuvable ; la règle de sortie, cas par cas, sur des grandeurs, des versions et des violations construites à la main : un écart sur une seule fenêtre, une valeur présente d'un seul côté, une violation d'invariant de la branche, un `invariants.jsonl` ou un `grandeurs.json` manquant, une version changée.
-- `.github/workflows/ci.yml` (Modify) : tâche `panneau`, seulement sur `pull_request`, avec `timeout-minutes: 10` et `PYTHONHASHSEED: 0` : récupère `pull_request.head.sha` pour la branche et `pull_request.base.sha` dans un dossier à part, avec son propre environnement Python, pour `main` ; lance `panel jouer` dans chaque version du code, puis `.github/scripts/panneau.py` de la copie de `main`, et écrit le résumé.
-- `.github/scripts/garde.py` (Modify) : compare `pull_request.head.sha` à `pull_request.base.sha`, comme la tâche `panneau` ; lit les quatre constantes par `versions.py` (qui remplace `MOTIF_REVISION`) ; si l'une a changé, pose l'étiquette « version changée » et écrit en tête de la description la liste des versions changées (des entiers seulement), avec un renvoi au résumé de la tâche `panneau` ; si `src/fourx/tools/ranges.py` a changé, pose l'étiquette « fourchettes changées ».
-- `tests/outillage/test_garde.py` (Modify) : les deux signaux, cas par cas.
+- `.github/scripts/versions.py` (Create) : `lire_version(texte, nom)` et `VERSIONS` (Technical Plan, points 7 et 13).
+- `.github/scripts/panneau.py` (Create) : la comparaison du Technical Plan, point 7, avec ses codes de sortie et ses deux messages exacts.
+- `.github/scripts/panneau_local.py` (Create) : `panneau_local.py --base <commit>`, lancé à la racine de la version de la branche : extrait la base dans un worktree temporaire et y lance `uv sync --locked` (même procédé que `mutation.py`) ; lance `panel jouer` dans chaque version, avec `PYTHONHASHSEED=0` ; lance `panneau.py` de la base sur les deux dossiers de partie ; rend son code ; retire le worktree.
+- `.github/scripts/garde.py` (Modify) : lit les quatre constantes par `versions.py` (qui remplace `MOTIF_REVISION`, l'expression qui lisait jusqu'ici `RULES_REVISION`), avec deux nouvelles options, `--versions-base <dossier>` et `--versions-tete <dossier>`, qui remplacent `--version-base` et `--version-tete` ; si l'une a changé, pose l'étiquette « version changée » et écrit, après le bloc des chemins protégés, un bloc délimité par `<!-- garde-versions:debut -->` et `<!-- garde-versions:fin -->`, retiré et réécrit à chaque passage : la liste des versions changées (des entiers seulement) et le texte « L'écart est dans le résumé de la tâche panneau. » ; si `src/fourx/tools/ranges.py` a changé, pose l'étiquette « fourchettes changées ».
+- `.github/workflows/garde.yml` (Modify) : l'étape « Lire la révision des règles » devient « Lire les versions » : copie les quatre fichiers de la base extraite dans `$RUNNER_TEMP/versions-base/<chemin>`, et récupère ceux de la tête par `gh api …contents/<chemin>?ref=$HEAD_SHA` dans `$RUNNER_TEMP/versions-tete/<chemin>`, un fichier vide sur une réponse 404, comme aujourd'hui ; passe les deux dossiers à `garde.py`. Le workflow ne récupère toujours que la base (`github.base_ref`), comme l'exige `tests/outillage/test_workflows.py`.
+- `tests/outillage/test_versions.py`, `tests/outillage/test_panneau.py`, `tests/outillage/test_panneau_local.py` (Create) et `tests/outillage/test_garde.py` (Modify), avec la fixture `charger_script` :
+  - le lecteur sur les deux formes, une constante absente, en double, un fichier vide ;
+  - la règle de sortie de `panneau.py`, cas par cas : un écart sur une seule fenêtre, une clé présente d'un seul côté, une violation d'invariant de la branche, un `invariants.jsonl` ou un `grandeurs.json` manquant, une version changée, une constante introuvable ;
+  - `panneau_local.py` sur un dépôt de test ;
+  - les deux signaux du contrôle de garde et leur bloc dans la description.
+
+#### 12 bis. Action : la tâche `panneau`, le canari et les protections (pull request protégée, puis pull requests de scénarios et de fonctionnalité)
+
+- `.github/workflows/ci.yml` (Modify) : tâche `panneau`, sans clé de nom, seulement sur `pull_request`, avec `timeout-minutes: 10` et `PYTHONHASHSEED: 0` : `actions/checkout` du commit de fusion, avec `fetch-depth: 0` ; `uv sync --locked` ; `set -o pipefail` puis `uv run --no-project python .github/scripts/panneau_local.py --base HEAD^1 | tee -a "$GITHUB_STEP_SUMMARY"`. `panneau.py` existe sur `main` depuis le point 12.
 - `.github/protection-main.json` (Modify) : ajoute `panneau` aux contrôles obligatoires (13).
-- `.claude/hooks/garde_commandes.py` (Modify, par le propriétaire, dans la même pull request) : ajoute `panneau` à `REFERENCE_PROTECTION`, sans quoi le hook et `tests-outillage` refusent la nouvelle `protection-main.json`. L'agent de code n'édite pas `.claude/` : le propriétaire lève la règle `deny`, fait la modification, remet la règle (CLAUDE.md).
-- `.github/scripts/canaris.py` (Modify) : ajoute à `COMMANDES` la commande `panneau`, qui joue la partie générée dans la base (`{base}`) et dans le clone modifié, puis lance la comparaison de la base.
-- `.github/canaris/metrique-sans-version.json` (Create) : un bug volontaire qui change la politique des PNJ sans changer leur `policy_version` ; contrôle attendu : `panneau`.
-- `.github/chemins-proteges.txt` (Modify) : ajoute `tests/observabilite/**`, désormais fusionnés.
-- `tests/rejeu/partie_reference.py` (Modify) : `jouer` appelle `fourx.tools.generated_game.play`, pour qu'il n'existe qu'une définition de la partie générée.
-- La pull request mesure en CI la durée de la tâche `panneau` et la note dans sa description. Au-delà de 5 minutes, la tâche n'est pas ajoutée aux contrôles obligatoires et le choix des parties générées est revu (Technical Plan, point 7).
-- `tests/scenarios/steps/steps_noyau.py` (Modify, pull request de scénarios séparée, sans scénario nouveau) : `verifier_invariants` appelle `InvariantChecker`.
-- `tests/scenarios/en_attente.txt` (Modify, pull request de fonctionnalité qui suit) : retire les deux scénarios du panneau, dont les étapes appellent `.github/scripts/panneau.py`.
+- `tests/outillage/test_workflows.py` (Modify) : `panneau` dans `OBLIGATOIRES` ; un test de la tâche (`if`, `timeout-minutes`, `PYTHONHASHSEED`).
+- `.claude/hooks/garde_commandes.py` (Modify, par le propriétaire, dans la même pull request) : ajoute `panneau` à `REFERENCE_PROTECTION`, et « version changée » et « fourchettes changées » à `ETIQUETTES_DU_GARDE`, avec leurs tests dans `tests/outillage/test_garde_commandes.py`. L'agent de code n'édite pas `.claude/` : le propriétaire lève la règle `deny`, fait la modification, remet la règle (CLAUDE.md).
+- `.github/scripts/canaris.py` (Modify) : `COMMANDES["panneau"] = "uv sync --locked && uv run --no-project python .github/scripts/panneau_local.py --base {base}"`.
+- `.github/canaris/metrique-sans-version.json` (Create) : contrôle `panneau` ; attendu « grandeurs différentes sans changement de version » ; une modification de `src/fourx/policies/scripted_miner.py`, fonction `_gisement_vise`, ancre de type expression sur l'appel `min` qui contient `dist[d.system_id]`, remplacé par `max(candidats, key=lambda d: (dist[d.system_id], d.id))` : les PNJ visent le gisement le plus lointain, sans changer `POLICY_VERSION`.
+- `tests/outillage/test_canaris.py` (Modify) : la liste des contrôles des canaris du dépôt comprend `panneau`.
+- `.github/chemins-proteges.txt` (Modify) : ajoute `tests/observabilite/**` ; tous ses tests sont fusionnés à ce stade.
+- `tests/rejeu/partie_reference.py` (Modify) : `jouer` rend `play(runs_dir, tunables, seed=GRAINE, ticks=ticks)` et importe `creer_pnj` depuis `fourx.tools.generated_game` : il n'existe qu'une définition de la partie générée.
+- L'agent de code mesure en CI la durée de la tâche `panneau` (de la récupération du code à la fin de `panneau_local.py`) et la note dans la description de la pull request. Au-delà de 5 minutes, la tâche n'est pas ajoutée aux contrôles obligatoires et le choix des parties générées est revu (Technical Plan, point 7).
+- `tests/scenarios/steps/steps_noyau.py` (Modify, pull request de scénarios séparée, sans scénario nouveau) : `verifier_invariants` appelle `InvariantChecker` et lève une `AssertionError` qui porte le texte de chaque violation (le canari `vente-sans-taxe-ecrite` attend toujours le sien).
+- `tests/scenarios/en_attente.txt` (Modify, pull request de fonctionnalité qui suit) : retire S9 et S10.
 - Protection de `main` : le propriétaire l'applique avec les 13 contrôles ; l'agent de code ne modifie jamais la protection.
 
 ### Palier 6 : compte rendu
 
 #### 13. Action : essais, preuves et compte rendu de M2
 
-- Essai E6 : une pull request d'essai qui applique le canari `metrique-sans-version` ; la tâche `panneau` doit échouer et la fusion, tentée par le propriétaire en administrateur dans la session, être refusée.
-- Essai E7 : une pull request d'essai qui augmente `POLICY_VERSION` ; le contrôle de garde doit poser l'étiquette « version changée », et la tâche `panneau` écrire la version changée en tête de son résumé.
-- Premier lancement réel de la construction sur le portable (`systemctl --user start fourx-accueil.service`) : un `construction.json` où toutes les étapes ont réussi.
-- `docs/revues/<date>-compte-rendu-m2/compte-rendu-m2.md` (Create, pull request protégée) : objectifs et preuves (liens CI), essais E6 et E7, installation (vérification des unités et fichier témoin refusé) et premier lancement de la construction, durée mesurée de la tâche `panneau` en CI, taille des segments v1, mesures de référence refaites, place occupée après une semaine de construction, verdict du propriétaire sur la page réelle (CUJ 5) et sur le bandeau (objectif 6).
+- Essai E6 : une pull request d'essai qui applique le canari `metrique-sans-version` ; la tâche `panneau` doit échouer ; le propriétaire tente la fusion en administrateur, et GitHub doit la refuser.
+- Essai E7 : une pull request d'essai qui augmente `POLICY_VERSION` (et met à jour `tests/policies/test_scripted_miner.py`, qui la fixe) ; le contrôle de garde doit poser l'étiquette « version changée », et la tâche `panneau` écrire la version changée en tête de son résumé.
+- Installation (`make installer-accueil` : vérification des unités et fichier témoin refusé) et premier lancement réel de la construction sur le portable (`systemctl --user start fourx-accueil.service`) : un `construction.json` où toutes les étapes ont réussi.
+- `docs/revues/<date>-compte-rendu-m2/compte-rendu-m2.md` (Create, pull request protégée) : objectifs et preuves (liens CI), essais E6 et E7, installation et premier lancement de la construction, durée mesurée de la tâche `panneau` en CI, taille des segments, mesures du Technical Plan, point 4, refaites, place occupée après une semaine de construction, verdict du propriétaire sur la page réelle (CUJ 5) et sur le bandeau (objectif 6).
 - `docs/feuille-de-route.md` (Modify, sur décision du propriétaire) : M2 « livré », « Jalon en cours » : M3.
 
 ### Verification Plan
 
-- **Contrôles de CI :** les 12 contrôles de M1 restent verts à chaque pull request ; `panneau` devient le 13e au palier 5, après la mesure de sa durée en CI.
-- **Tests nouveaux :** points 5 et 7 à 12 ; les tests de recalcul, des notebooks, des fourchettes de M1 et du déterminisme de la partie générée vivent sous `tests/observabilite/`, protégé au point 12 ; ceux de la comparaison du panneau et du lecteur des versions sous `tests/outillage/`.
-- **Scénarios :** les dix scénarios du point 4 passent tous, et `en_attente.txt` n'en contient plus aucun de M2.
-- **Canari :** la tâche de nuit `canari` attrape `metrique-sans-version` dès le palier 5.
+- **Contrôles de CI :** les 12 contrôles de M1 restent verts à chaque pull request ; `panneau` devient le 13e au point 12 bis, après la mesure de sa durée en CI.
+- **Tests nouveaux :** points 5 et 7 à 12 bis ; les tests de recalcul, des notebooks, des fourchettes de M1, du déterminisme de la partie générée et des unités vivent sous `tests/observabilite/`, protégé au point 12 bis ; ceux de la comparaison du panneau, de son lanceur et du lecteur des versions sous `tests/outillage/`.
+- **Scénarios :** S1 à S10 passent tous, et `tests/scenarios/en_attente.txt` n'en contient plus aucun.
+- **Canaris :** la tâche de nuit `canari` attrape `metrique-sans-version` dès le point 12 bis, et toujours `vente-sans-taxe-ecrite`.
 - **Essais E6 et E7 :** la tâche `panneau` rouge et le refus de fusion de GitHub ; l'étiquette « version changée » posée et la version changée en tête du résumé ; tous deux cités dans le compte rendu (objectifs 7 et 9).
 - **Construction :** installation vérifiée et premier lancement réel réussi, cités au compte rendu (objectif 10).
 - **Manuel :** le propriétaire ouvre la page réelle (CUJ 5) et une page construite avec une heure ancienne (bandeau), et rend son verdict.
