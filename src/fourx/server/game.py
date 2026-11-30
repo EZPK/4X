@@ -28,6 +28,7 @@ from fourx.core.tunables import Tunables
 from fourx.core.version import rules_version
 from fourx.core.world import generate
 from fourx.schema.actors import ActorKind
+from fourx.schema.events import Event
 from fourx.schema.orders import CreateCharacter, Order, OrderCategory, SubmittedOrder
 from fourx.schema.protocol import (
     NOMINAL_TICK_PERIOD_S,
@@ -95,6 +96,8 @@ class Game:
             self.run_dir / "orders.sqlite", version, world_seed, commit, modifie
         )
         self.evenements = EventsWriter(self.run_dir / "events.jsonl")
+        # Événements de la partie, gardés en mémoire pour `events()` (niveau 2 de M2, point 3).
+        self._evenements: list[Event] = []
         self.reception = Reception()
         self.connexions: dict[int, Connexion] = {}
         self.clients: list[tuple[int, SyncClient]] = []
@@ -169,6 +172,7 @@ class Game:
         self.state, evenements = step(self.state, ordres, self.world_seed, self.tunables)
         self.journal.append(ordres, fingerprints(self.state))
         self.evenements.write(evenements)
+        self._evenements.extend(evenements)
         for actor_id in sorted(self.connexions):
             self.connexions[actor_id].mises_a_jour.put_nowait(self._mise_a_jour(actor_id))
         for actor_id, client in self.clients:
@@ -210,6 +214,12 @@ class Game:
                 continue
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._reveil.wait(), reste)
+
+    def events(self) -> tuple[Event, ...]:
+        """Les événements de la partie, dans l'ordre (`tick`, `seq`) où `step` les produit,
+        pendant la partie et après sa fermeture (docs/designs/niveau-2-m2-observabilite.md,
+        Technical Plan, points 3 et 13)."""
+        return tuple(self._evenements)
 
     def close(self) -> None:
         self.journal.close()

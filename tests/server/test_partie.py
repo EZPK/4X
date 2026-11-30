@@ -142,6 +142,33 @@ def test_journal_evenements_et_empreintes_a_chaque_tick(jeu: Game) -> None:
     assert [(e.tick, e.seq) for e in evenements] == sorted({(e.tick, e.seq) for e in evenements})
 
 
+def lire_events_jsonl(jeu: Game) -> tuple[Event, ...]:
+    decodeur = msgspec.json.Decoder(Event)
+    lignes = (jeu.run_dir / "events.jsonl").read_bytes().splitlines()
+    return tuple(decodeur.decode(ligne) for ligne in lignes)
+
+
+def test_events_rend_les_evenements_du_fichier_pendant_et_apres_la_partie(tmp_path: Path) -> None:
+    """docs/designs/niveau-2-m2-observabilite.md, plan détaillé, point 5."""
+    partie = Game(tmp_path, world_seed=3, tunables=load_tunables())
+    assert partie.events() == ()
+    pnj = partie.create_character(ActorKind.NPC)
+    partie.attach(pnj, NpcHost(pnj, decide))
+    partie.advance(30)
+    pendant = partie.events()
+    assert isinstance(pendant, tuple)
+    assert pendant == lire_events_jsonl(partie)
+    assert isinstance(pendant[0].payload, CharacterCreated)
+    assert [(e.tick, e.seq) for e in pendant] == sorted({(e.tick, e.seq) for e in pendant})
+    partie.create_character(ActorKind.HUMAN)
+    partie.advance(1)
+    partie.close()
+    apres = partie.events()
+    assert len(apres) > len(pendant)
+    assert apres[: len(pendant)] == pendant
+    assert apres == lire_events_jsonl(partie)
+
+
 def test_cree_les_dossiers_parents(tmp_path: Path) -> None:
     partie = Game(tmp_path / "a" / "b", world_seed=3, tunables=load_tunables())
     partie.close()
