@@ -2,8 +2,8 @@
 
 - **Numéro :** 0008
 - **Titre :** `tools` importe `clients` et `policies`
-- **Statut :** proposée
-- **Date :** 2026-11-26 ; mise à jour le 2026-11-27 (option (d), décision maintenue)
+- **Statut :** acceptée
+- **Date :** 2026-11-26 ; mise à jour le 2026-11-27 (option (d), décision maintenue) ; acceptée le 2026-11-30, avec l'approbation du niveau 2 de M2
 - **Décideur :** le propriétaire
 - **Contexte :**
   - *Le cadre.* Le niveau 1 (§1) permet à `tools` d'importer `core`, `schema` et `server` (« lecture du journal et des instantanés, transport »). Le *contrat d'imports* de `tools` (`.importlinter`), la règle vérifiée en CI qui dit quels paquets il peut importer, lui interdit `policies`, `clients` et `training`.
@@ -25,4 +25,4 @@
   - `creer_pnj` passe de `fourx/__main__.py` à `tools`, et le lanceur l'importe de là : `tools` n'importe pas le lanceur, ce qui créerait un cycle d'imports ;
   - aucun autre paquet ne gagne de droit d'import : `clients` et `policies` n'importent toujours ni `core`, ni `server`, ni `tools`.
 - **Condition de révision :** si `tools` doit un jour importer `training`, ou si un autre paquet demande le même élargissement, on réexamine la séparation de `tools` en deux paquets : un paquet d'outils qui ne fait que lire (rejeu, divergence, métriques), et un paquet qui assemble les autres pour jouer une partie.
-- **Section du niveau 1 modifiée :** §1, à l'acceptation.
+- **Section du niveau 1 modifiée :** §1 (tableau des paquets et schéma), dans la pull request qui accepte cette ADR.

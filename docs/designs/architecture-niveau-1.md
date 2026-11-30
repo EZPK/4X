@@ -168,7 +168,7 @@ La *tranche 0* est la première version jouable : un petit monde hors ligne avec
 | `server` | boucle des ticks, transports, persistance | `core`, `schema` |
 | `clients` | client Textual, hôte des joueurs IA, hôte des PNJ | `schema`, `policies` |
 | `training` | environnement d'entraînement | `core`, `schema`, `policies` |
-| `tools` | serveur de rejeu, outil de divergence | `core`, `schema`, `server` (lecture du journal et des instantanés, transport) |
+| `tools` | serveur de rejeu, outil de divergence, observabilité (partie générée, panneau, métriques, page d'accueil, conservation) | `core`, `schema`, `server` (lecture du journal et des instantanés, transport, partie générée), `clients`, `policies` (partie générée) ([ADR 0008](../adr/0008-tools-importe-clients-et-policies.md)) |
 
 L'*hôte des joueurs IA* est un processus client qui fait jouer plusieurs comptes de joueurs IA. Chaque compte garde son propre budget et sa propre observation. Le *mode rejeu* du client Textual est servi par le serveur de rejeu (`tools`), qui fait tourner `step` et envoie des observations au client. Le client n'appelle jamais `step`. Ces règles d'import sont vérifiées en CI par `import-linter`.
 
@@ -205,6 +205,8 @@ L'*hôte des joueurs IA* est un processus client qui fait jouer plusieurs compte
   +------------------------------------------------------------------+
 
   tools : serveur de rejeu (core + schema) -> client Textual (mode rejeu)
+  tools : observabilité (server + clients + policies) -> partie générée,
+          panneau, métriques, page d'accueil
 ```
 
 La machine qui fera tourner le serveur persistant à partir de M5 est une [question ouverte](#open-questions).
@@ -368,7 +370,7 @@ Le temps du jeu est suspendu pendant l'arrêt. En cas de retour arrière, on res
 
 | Domaine | Source | Disponible à partir de |
 | :-- | :-- | :-- |
-| Économie et jeu | événements (DuckDB + notebooks marimo) | M1 (événements v0, fichiers JSONL jetables), M2 (v1, Parquet) |
+| Économie et jeu | événements (DuckDB + notebooks marimo) | M1 (événements v0, fichiers JSONL jetables), M2 (v0, segments Parquet ; [ADR 0009](../adr/0009-evenements-parquet-en-version-0.md)) |
 | Avancement du projet | API GitHub | M2 |
 | Joueurs IA | MLflow | M4 |
 | Santé technique | flux de télémétrie séparé, non déterministe, hors du noyau et hors des empreintes | M5 |
@@ -496,7 +498,7 @@ Les preuves sont produites par la CI ou par les scripts de [§9bis](#9bis-où-to
 | :-- | :-- | :-- |
 | M0 | Garde-fous et squelette du dépôt | Une pull request qui touche un chemin protégé est étiquetée et signalée. Une pull request rouge ne peut pas être fusionnée, même par une tentative en administrateur. `gh pr merge` est refusé par les permissions de Claude Code. Un faux secret est refusé par le hook pre-commit et en CI. La CI tourne sur un projet vide. |
 | M1 | Noyau déterministe et tranche 0, protocole en mémoire, client Textual minimal, événements v0 | Le CUJ 1 et le CUJ 4 passent. Sur 100 000 ticks, la masse monétaire, l'émission et la destruction par motif restent dans des fourchettes fixées au niveau 2 de M1 (les prix sont fixes à ce jalon). Le rejeu est identique sur les deux machines. Le propriétaire valide la boucle de jeu (validation subjective assumée). |
-| M2 | Événements v1, Parquet, page d'accueil | Le CUJ 5 passe, et chaque chiffre de jeu ou d'économie se recalcule à partir des événements. |
+| M2 | Événements en segments Parquet ([ADR 0009](../adr/0009-evenements-parquet-en-version-0.md)), page d'accueil | Le CUJ 5 passe, et chaque chiffre de jeu ou d'économie se recalcule à partir des événements. |
 | M3 | Transport WebSocket | Le scénario « dix premières minutes d'un joueur » se joue par WebSocket. |
 | M4 | Environnement d'entraînement, mineur entraîné, MLflow | Le CUJ 2 passe. Le critère de M4 de [§8](#8-lentraînement) est atteint (gain d'au moins 10 % sur la référence scriptée). La mémoire maximale et le débit d'inférence de la carte graphique sont mesurés. |
 | M5 | Serveur persistant, migrations, déploiement des joueurs IA | Après un plantage simulé, aucun ordre confirmé n'est perdu. Le CUJ 6 passe. |
