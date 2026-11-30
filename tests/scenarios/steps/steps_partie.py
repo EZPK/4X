@@ -8,8 +8,9 @@ Chemin protégé. Les étapes sont écrites avant le code : elles n'importent le
 qu'à l'intérieur des fonctions, par `importlib`. Elles passent par le serveur en mémoire
 (`Game`, mode sans horloge) et le protocole : les ordres partent par un point de connexion
 (`Game.connect(...).submit`) et entrent au tick suivant ; les mises à jour du tick sont reçues
-par un client synchrone attaché (`Game.attach`), qui ne renvoie aucun ordre. Le journal des
-événements est lu dans le fichier `events.jsonl` du dossier de la partie.
+par un client synchrone attaché (`Game.attach`), qui ne renvoie aucun ordre. Les événements de
+la partie sont lus par `Game.events()` (docs/designs/niveau-2-m2-observabilite.md, plan détaillé,
+point 6).
 
 Elles ne supposent pas la carte : elles lisent la géométrie dans l'observation (distances en sauts
 par un parcours en largeur sur les voisins, par identifiant croissant ; à distance égale, le plus
@@ -24,8 +25,8 @@ Conventions que ces étapes figent :
   même acteur ;
 - en mode sans horloge, `advance` prend aussi, au début de chaque tick, les ordres soumis par les
   connexions depuis le tick précédent, comme l'horloge ;
-- chaque ligne de `events.jsonl` est l'encodage JSON msgspec d'un `Event`, et le fichier est à
-  jour quand `advance` rend la main ;
+- `Game.events()` rend les `Event` de la partie, dans l'ordre (`tick`, `seq`), à jour quand
+  `advance` rend la main, et encore après la fermeture de la partie ;
 - `NpcHost(actor_id, policy)` reçoit la fonction de décision de la politique
   (`scripted_miner.decide`) ;
 - réglages de test : ceux de `tunables.toml` (`load_tunables`), sauf `jump_ticks` = 5 et
@@ -202,12 +203,7 @@ class Serveur:
         raise AssertionError(f"condition non atteinte en {LIMITE_DE_TICKS} ticks")
 
     def evenements(self) -> list[Any]:
-        events = importer("fourx.schema.events")
-        fichiers = sorted(self.dossier.glob("*/events.jsonl"))
-        assert len(fichiers) == 1, fichiers
-        decodeur = msgspec.json.Decoder(events.Event)
-        lignes = fichiers[0].read_text(encoding="utf-8").splitlines()
-        return [decodeur.decode(ligne) for ligne in lignes if ligne.strip()]
+        return list(self.jeu.events())
 
 
 @pytest.fixture

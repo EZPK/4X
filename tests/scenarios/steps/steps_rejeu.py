@@ -8,9 +8,11 @@ qu'à l'intérieur des fonctions, par `importlib`. Elles réutilisent la partie 
 des étapes du volet B (fixture `serveur`, `tests/scenarios/steps/steps_partie.py`).
 
 Conventions que ces étapes figent :
-- le dossier d'une partie contient `snapshot.msgpack` (instantané initial, `core.snapshot`),
-  `orders.sqlite` (journal des ordres, `server.order_log.OrderLog`) et `events.jsonl` ; le journal
-  des ordres a une entrée par tick joué, du tick 1 au dernier ;
+- le dossier d'une partie contient `snapshot.msgpack` (instantané initial, `core.snapshot`) et
+  `orders.sqlite` (journal des ordres, `server.order_log.OrderLog`) ; le journal des ordres a une
+  entrée par tick joué, du tick 1 au dernier ; les événements de la partie sont lus par
+  `Game.events()`, pendant la partie comme après sa fermeture
+  (docs/designs/niveau-2-m2-observabilite.md, plan détaillé, point 6) ;
 - `replay_orders(initial, orders_by_tick, world_seed, tunables)` renvoie les empreintes de chaque
   tick rejoué, dans l'ordre des ticks, et les événements de tous ces ticks, dans l'ordre où `step`
   les produit ; `orders_by_tick[i]` est le tuple des ordres soumis du tick i + 1 ;
