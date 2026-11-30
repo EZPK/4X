@@ -245,3 +245,6 @@ __marimo__/
 # M1 : dossiers de parties et copie de travail de mutmut (docs/designs/niveau-2-m1-noyau.md, point 6)
 /runs/
 /mutants/
+
+# M2 : dossier de la construction quotidienne (docs/designs/niveau-2-m2-observabilite.md, Technical Plan, point 9)
+/observabilite/
