@@ -10,13 +10,10 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from fourx.core.fingerprints import fingerprints
-from fourx.core.ledger import money_supply
 from fourx.core.observe import classes, observe, portee, systeme_de_reference
 from fourx.core.state import Actor, Deposit, Ship, State, Station, System
 from fourx.core.step import step
 from fourx.core.tunables import Tunables
-from fourx.schema.actors import Activity
-from fourx.schema.events import MiningEnded, Sale
 from fourx.schema.ledger import AccountKind
 from fourx.schema.observation import (
     ActorView,
@@ -30,6 +27,7 @@ from fourx.schema.orders import Mine, Move, Sell, SubmittedOrder
 from fourx.schema.results import RefusalCode
 from fourx.schema.types import MAX_INT64, MIN_INT64
 from fourx.schema.visibility import Visibility
+from fourx.tools.invariants import InvariantChecker
 from tests.aide_carte import verifier_carte
 from tests.aide_monde import REGLAGES, monde, ordre, vaisseau
 
@@ -79,30 +77,16 @@ def jouer(
 @settings(max_examples=60)
 @given(partie)
 def test_invariants_apres_chaque_tick(p: tuple[int, int, int, list[list[Any]]]) -> None:
-    extrait_fin = vendu = 0
-    initial = None
+    """Les trois invariants par le vérificateur de `tools` (docs/designs/
+    niveau-2-m2-observabilite.md, Technical Plan, point 5), plus les contrôles propres à ce test :
+    capacité des soutes, budget, suite des `seq`."""
+    verificateur = None
     for avant, apres, evenements in jouer(*p):
-        if initial is None:
-            initial = sum(sum(v.cargo) for v in avant.ships)
-        comptes = apres.ledger.accounts
-        assert sum(c.balance for c in comptes) == 0
-        emis = sum(apres.ledger.issued_by_reason) - sum(avant.ledger.issued_by_reason)
-        detruit = sum(apres.ledger.destroyed_by_reason) - sum(avant.ledger.destroyed_by_reason)
-        assert emis == sum(e.amount for e in apres.ledger.tick_entries if e.debit_account_id == 1)
-        assert detruit == sum(
-            e.amount for e in apres.ledger.tick_entries if e.credit_account_id == 2
-        )
-        assert money_supply(apres.ledger) == money_supply(avant.ledger) + emis - detruit
-        assert all(q >= 0 for v in apres.ships for q in v.cargo)
+        if verificateur is None:
+            verificateur = InvariantChecker(avant)
+        assert verificateur.check(avant, apres, evenements) == ()
         assert all(sum(v.cargo) <= v.capacity for v in apres.ships)
-        assert all(d.stock >= 0 for d in apres.deposits)
         assert all(0 <= a.action_budget <= 10 for a in apres.actors)
-        extrait_fin += sum(
-            e.payload.quantity for e in evenements if isinstance(e.payload, MiningEnded)
-        )
-        vendu += sum(e.payload.quantity for e in evenements if isinstance(e.payload, Sale))
-        en_cours = sum(v.mined_since_start for v in apres.ships if v.activity is Activity.MINING)
-        assert initial + extrait_fin + en_cours == sum(sum(v.cargo) for v in apres.ships) + vendu
         assert [e.seq for e in evenements] == list(range(len(evenements)))
 
 

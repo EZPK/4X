@@ -1,10 +1,11 @@
 """L'économie d'une partie, par fenêtre (docs/designs/niveau-2-m2-observabilite.md, Technical
-Plan, points 4 et 8 ; plan détaillé, point 7).
+Plan, points 4 à 8 ; plan détaillé, points 7 et 8).
 
-Lit les segments d'une partie par `read_events`, appelle `window_stats` (fenêtres de 10 000 ticks)
-et affiche par fenêtre la masse monétaire, sa croissance, l'émission et la destruction par motif.
-Il explore aussi les segments avec DuckDB (`connect`), sans calculer lui-même ces grandeurs. Il
-n'appelle que des fonctions de `fourx.tools`. Son dossier de partie lui arrive en paramètre :
+Affiche les métriques d'une partie par fenêtre et sur la partie entière (`compute`, par
+`run_metrics`), les fourchettes de la partie générée et les violations d'invariants écrites dans
+`invariants.jsonl`. Il explore aussi les segments avec DuckDB (`connect`), sans calculer lui-même
+ces grandeurs. Il n'appelle que des fonctions de `fourx.tools`. Son dossier de partie lui arrive
+en paramètre :
 
     uv run marimo edit notebooks/economie.py -- --partie runs/<dossier de partie>
 """
@@ -37,33 +38,87 @@ def _(Path, mo):
 
 @app.cell
 def _(mo, partie):
-    from fourx.tools.economy import MOTIFS, window_stats
-    from fourx.tools.segments import IncompleteRun, read_events
+    from fourx.tools.economy import MOTIFS
+    from fourx.tools.metrics import run_metrics
+    from fourx.tools.ranges import FENETRE
+    from fourx.tools.segments import IncompleteRun
 
     try:
-        evenements = read_events(partie)
+        metriques = run_metrics(partie)
     except IncompleteRun as _erreur:
         mo.stop(True, mo.md(f"Partie non lisible (`{_erreur.state.value}`) : `{partie}`"))
-    fenetres = window_stats(evenements)
-    return MOTIFS, fenetres
+    return FENETRE, MOTIFS, metriques
 
 
 @app.cell
-def _(MOTIFS, fenetres, mo):
-    _lignes = [
-        {
-            "premier tick": _f.first_tick,
-            **{f"émission {_m.value}": _f.issued_by_reason[_i] for _i, _m in enumerate(MOTIFS)},
+def _(FENETRE, MOTIFS, metriques, mo):
+    def _ligne(_nom, _m):
+        return {
+            "fenêtre": _nom,
+            "masse monétaire": _m.money_supply,
+            "croissance de la masse": _m.money_supply_growth,
+            **{f"émission {_r.value}": _m.issued_by_reason[_i] for _i, _r in enumerate(MOTIFS)},
             **{
-                f"destruction {_m.value}": _f.destroyed_by_reason[_i]
-                for _i, _m in enumerate(MOTIFS)
+                f"destruction {_r.value}": _m.destroyed_by_reason[_i]
+                for _i, _r in enumerate(MOTIFS)
             },
-            "croissance de la masse monétaire": _f.money_supply_growth,
-            "masse monétaire en fin de fenêtre": _f.money_supply_end,
+            "écart destruction-taxes": _m.destruction_tax_gap,
+            "indice de prix (‰)": _m.price_index,
+            "vitesse de circulation (‰)": _m.velocity,
+            "argent inactif (‰)": _m.idle_share,
+            "inégalité (‰)": _m.inequality,
         }
-        for _f in fenetres
+
+    _lignes = [
+        _ligne(f"{_f.first_tick}-{_f.first_tick + FENETRE - 1}", _f) for _f in metriques.windows
     ]
-    mo.vstack([mo.md("## Économie par fenêtre (`window_stats`)"), mo.ui.table(_lignes)])
+    _lignes.append(_ligne("partie entière", metriques.whole))
+    mo.vstack(
+        [
+            mo.md("## Métriques (`compute`) ; vide = non mesurable"),
+            mo.ui.table(_lignes),
+        ]
+    )
+    return
+
+
+@app.cell
+def _(mo):
+    from fourx.tools.status import generated_game_ranges
+
+    _fourchettes = generated_game_ranges()
+    _lignes = [
+        {"métrique": _nom, "minimum": _bornes[0], "maximum": _bornes[1]}
+        for _nom, _bornes in (
+            (_champ, getattr(_fourchettes, _champ)) for _champ in _fourchettes.__struct_fields__
+        )
+    ]
+    mo.vstack(
+        [
+            mo.md("## Fourchettes de la partie générée (`metric_ranges`)"),
+            mo.ui.table(_lignes),
+        ]
+    )
+    return
+
+
+@app.cell
+def _(mo, partie):
+    from fourx.tools.invariants import read_violations
+
+    _violations = read_violations(partie)
+    if _violations is None:
+        _contenu = mo.md("`invariants.jsonl` absent : invariants non vérifiables.")
+    elif not _violations:
+        _contenu = mo.md("Aucune violation.")
+    else:
+        _contenu = mo.ui.table(
+            [
+                {"invariant": _v.invariant, "tick": _v.tick, "détail": _v.detail}
+                for _v in _violations
+            ]
+        )
+    mo.vstack([mo.md("## Violations d'invariants (`invariants.jsonl`)"), _contenu])
     return
 
 
