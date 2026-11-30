@@ -6,7 +6,7 @@ Jalon en cours : M2
 | :-- | :-- | :-- | :-- |
 | M0 | [§11 du niveau 1](designs/architecture-niveau-1.md#11-le-découpage-en-documents-de-niveau-2), ligne M0 | `docs/designs/niveau-2-m0-garde-fous.md` | livré |
 | M1 | [§11 du niveau 1](designs/architecture-niveau-1.md#11-le-découpage-en-documents-de-niveau-2), ligne M1 | `docs/designs/niveau-2-m1-noyau.md` | livré |
-| M2 | [§11 du niveau 1](designs/architecture-niveau-1.md#11-le-découpage-en-documents-de-niveau-2), ligne M2 | `docs/designs/niveau-2-m2-observabilite.md` | à écrire |
+| M2 | [§11 du niveau 1](designs/architecture-niveau-1.md#11-le-découpage-en-documents-de-niveau-2), ligne M2 | `docs/designs/niveau-2-m2-observabilite.md` | en revue |
 | M3 | [§11 du niveau 1](designs/architecture-niveau-1.md#11-le-découpage-en-documents-de-niveau-2), ligne M3 | `docs/designs/niveau-2-m3-websocket.md` | à écrire |
 | M4 | [§11 du niveau 1](designs/architecture-niveau-1.md#11-le-découpage-en-documents-de-niveau-2), ligne M4 | `docs/designs/niveau-2-m4-entrainement.md` | à écrire |
 | M5 | [§11 du niveau 1](designs/architecture-niveau-1.md#11-le-découpage-en-documents-de-niveau-2), ligne M5 | `docs/designs/niveau-2-m5-serveur-persistant.md` | à écrire |

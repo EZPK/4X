@@ -1,0 +1,28 @@
+# ADR 0008 — `tools` importe `clients` et `policies`
+
+- **Numéro :** 0008
+- **Titre :** `tools` importe `clients` et `policies`
+- **Statut :** proposée
+- **Date :** 2026-11-26 ; mise à jour le 2026-11-27 (option (d), décision maintenue)
+- **Décideur :** le propriétaire
+- **Contexte :**
+  - *Le cadre.* Le niveau 1 (§1) permet à `tools` d'importer `core`, `schema` et `server` (« lecture du journal et des instantanés, transport »). Le *contrat d'imports* de `tools` (`.importlinter`), la règle vérifiée en CI qui dit quels paquets il peut importer, lui interdit `policies`, `clients` et `training`.
+  - *Le besoin.* Chaque jour sur le portable, et à chaque pull request en CI, le code livré par M2 joue une partie générée : la graine 1, ses PNJ, 100 000 ticks ([niveau 2 de M2](../designs/niveau-2-m2-observabilite.md), Technical Plan, point 12). Une telle partie assemble `server`, l'hôte des PNJ (`clients`) et `scripted_miner` (`policies`). À la fin de M1, la partie de référence vit pour cette raison sous `tests/` (`tests/rejeu/partie_reference.py`), où elle n'est lancée que par les tests.
+- **Options :**
+  - **(a) Script hors du paquet :** un script dans un dossier `scripts/`. Aucune règle touchée, mais du code exécuté chaque jour échappe aux contrats d'imports, et fait doublon avec `tests/rejeu/partie_reference.py`.
+  - **(b) Module racine :** un module à côté de `fourx/__main__.py`, que les contrats d'imports ne couvrent pas. Une seule fonction pour les tests, la CI et la page, mais le dossier racine du paquet, qui ne contient à la fin de M1 que le lanceur, reçoit un second module sans que le niveau 1 le prévoie.
+  - **(c) `tools` importe tout ce qu'il assemble :** `tools` peut importer `clients` et `policies`, au prix d'un paquet `tools` qui n'est plus séparé des clients et des politiques.
+  - **(d) Mode du lanceur :** `python -m fourx --partie-generee`, sans écran. `src/fourx/__main__.py` assemble déjà serveur, PNJ et politiques, et `tools` ne ferait que lire des dossiers de parties déjà jouées. Aucune règle touchée, mais le lanceur, prévu pour jouer, gagne un second usage.
+- **Décision :**
+  - *Choix :* l'option (c), choisie par le propriétaire le 2026-11-26. L'option (d), relevée par la revue EGM du niveau 2 de M2 (étape 5, la prise de recul), lui a été présentée le 2026-11-27 ; il a maintenu (c).
+  - *Raison :* tout le code de l'observabilité (partie générée, panneau, métriques, page) dans un seul paquet, couvert par un contrat d'imports ; les notebooks, hors du paquet, n'appellent que des fonctions de ce paquet, ce qu'un test vérifie.
+  - *Droits d'import :* `tools` peut importer `core`, `schema`, `server`, `clients` et `policies`, et utiliser `server` pour jouer une partie, au-delà de la lecture du journal et des instantanés. Il ne peut toujours pas importer `training`.
+- **Conséquences :**
+  - le contrat `tools` de `.importlinter` n'interdit plus que `fourx.training` ;
+  - le niveau 1, §1, est modifié dans la pull request qui accepte cette ADR. La ligne de `tools` du tableau des paquets devient : « `tools` | serveur de rejeu, outil de divergence, observabilité (partie générée, panneau, métriques, page d'accueil, conservation) | `core`, `schema`, `server` (lecture du journal et des instantanés, transport, partie générée), `clients`, `policies` (partie générée) ». Le schéma du §1 suit ;
+  - le glossaire (paquet `tools`) suit ;
+  - `tests/rejeu/partie_reference.py` appelle la fonction de `tools` qui joue la partie générée : il n'en existe qu'une définition ;
+  - `creer_pnj` passe de `fourx/__main__.py` à `tools`, et le lanceur l'importe de là : `tools` n'importe pas le lanceur, ce qui créerait un cycle d'imports ;
+  - aucun autre paquet ne gagne de droit d'import : `clients` et `policies` n'importent toujours ni `core`, ni `server`, ni `tools`.
+- **Condition de révision :** si `tools` doit un jour importer `training`, ou si un autre paquet demande le même élargissement, on réexamine la séparation de `tools` en deux paquets : un paquet d'outils qui ne fait que lire (rejeu, divergence, métriques), et un paquet qui assemble les autres pour jouer une partie.
+- **Section du niveau 1 modifiée :** §1, à l'acceptation.
