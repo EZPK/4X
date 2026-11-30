@@ -104,3 +104,9 @@ def read_violations(run_dir: Path) -> tuple[Violation, ...] | None:
         return None
     decodeur = msgspec.json.Decoder(Violation)
     return tuple(decodeur.decode(ligne) for ligne in chemin.read_bytes().splitlines() if ligne)
+
+
+def write_violations(run_dir: Path, violations: Iterable[Violation]) -> None:
+    """Écrit `invariants.jsonl` : une ligne par violation, fichier vide s'il n'y en a pas."""
+    encodeur = msgspec.json.Encoder()
+    (run_dir / FICHIER).write_bytes(b"".join(encodeur.encode(v) + b"\n" for v in violations))

@@ -15,6 +15,7 @@ Une seule boucle asyncio : l'horloge (`run`) joue un tick à chaque période. Le
 import asyncio
 import contextlib
 import fcntl
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -44,6 +45,9 @@ from fourx.server.reception import Reception
 
 RACINE_DEPOT = Path(__file__).resolve().parents[3]
 RUN_LOCK = "run.lock"
+# Rappel de chaque tick : (état avant, état après, événements du tick)
+# (docs/designs/niveau-2-m2-observabilite.md, Technical Plan, point 5).
+RappelDuTick = Callable[[State, State, tuple[Event, ...]], None]
 EVENTS_DIR = "events"
 SPEED_LOG_SCHEMA_VERSION = 1
 
@@ -75,8 +79,10 @@ class Game:
         world_seed: int,
         tunables: Tunables,
         period_s: float = NOMINAL_TICK_PERIOD_S,
+        on_tick: RappelDuTick | None = None,
     ) -> None:
         self.world_seed = world_seed
+        self.on_tick = on_tick
         self.tunables = tunables
         self.period_s: float | None = period_s
         self._reveil = asyncio.Event()
@@ -176,9 +182,12 @@ class Game:
 
     def _un_tick(self) -> None:
         ordres = self._ordres_du_tick(self.state.tick + 1)
+        avant = self.state
         self.state, evenements = step(self.state, ordres, self.world_seed, self.tunables)
         self.journal.append(ordres, fingerprints(self.state))
         self.evenements.write(evenements)
+        if self.on_tick is not None:
+            self.on_tick(avant, self.state, evenements)
         for actor_id in sorted(self.connexions):
             self.connexions[actor_id].mises_a_jour.put_nowait(self._mise_a_jour(actor_id))
         for actor_id, client in self.clients:

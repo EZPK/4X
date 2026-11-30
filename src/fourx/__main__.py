@@ -16,13 +16,12 @@ from pathlib import Path
 
 from fourx.clients.npc_host import NpcHost
 from fourx.clients.textual_app import FourxApp
-from fourx.core.tunables import Tunables
-from fourx.core.world import npc_count
 from fourx.policies.scripted_miner import decide
 from fourx.schema.actors import ActorKind
 from fourx.schema.protocol import NOMINAL_TICK_PERIOD_S, Connection
 from fourx.server.game import Game
 from fourx.server.tunables_loader import load_tunables
+from fourx.tools.generated_game import creer_pnj as creer_pnj
 
 
 async def relayer(connexion: Connection, hote: NpcHost) -> None:
@@ -31,11 +30,6 @@ async def relayer(connexion: Connection, hote: NpcHost) -> None:
         reponse = hote.on_update(await connexion.next_update())
         if reponse is not None:
             connexion.submit(reponse)
-
-
-def creer_pnj(game: Game, graine: int, tunables: Tunables) -> tuple[int, ...]:
-    """Crée les `npc_count(graine, réglages)` PNJ de la partie ; rend leurs identifiants."""
-    return tuple(game.create_character(ActorKind.NPC) for _ in range(npc_count(graine, tunables)))
 
 
 def fonction_de_vitesse(game: Game, periode: float) -> Callable[[int | None], None]:

@@ -7,11 +7,12 @@ import re
 from collections.abc import Coroutine, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import msgspec.json
 import pytest
 
-from fourx.__main__ import creer_pnj, relayer
+from fourx.__main__ import relayer
 from fourx.clients.npc_host import NpcHost
 from fourx.core import snapshot
 from fourx.core.fingerprints import fingerprints
@@ -24,6 +25,7 @@ from fourx.schema.protocol import NOMINAL_TICK_PERIOD_S, PROTOCOL_VERSION, Submi
 from fourx.server.game import RACINE_DEPOT, Game
 from fourx.server.order_log import OrderLog
 from fourx.server.tunables_loader import load_tunables
+from fourx.tools.generated_game import creer_pnj
 from fourx.tools.segments import locked, read_events
 
 
@@ -469,3 +471,33 @@ def test_la_partie_joue_step_avec_sa_graine(tmp_path: Path) -> None:
         etat, _ = step(etat, du_tick, 1, reglages)
         rejouees.append(fingerprints(etat))
     assert tuple(rejouees) == empreintes
+
+
+def test_on_tick_appele_une_fois_par_tick_avec_avant_apres_et_evenements(tmp_path: Path) -> None:
+    """docs/designs/niveau-2-m2-observabilite.md, Technical Plan, point 5 ; plan détaillé,
+    point 9."""
+    appels: list[tuple[Any, Any, Any]] = []
+    partie = Game(
+        tmp_path,
+        world_seed=3,
+        tunables=load_tunables(),
+        on_tick=lambda avant, apres, evenements: appels.append((avant, apres, evenements)),
+    )
+    initial = partie.state
+    partie.create_character(ActorKind.HUMAN)
+    partie.advance(3)
+    partie.close()
+    assert [apres.tick for _, apres, _ in appels] == [1, 2, 3]
+    assert appels[0][0] is initial
+    assert all(appels[i][1] is appels[i + 1][0] for i in range(2))
+    assert appels[-1][1] is partie.state
+    assert tuple(e for _, _, evenements in appels for e in evenements) == partie.events()
+    assert isinstance(appels[0][2][0].payload, CharacterCreated)
+
+
+def test_sans_rappel_aucun_appel(tmp_path: Path) -> None:
+    partie = Game(tmp_path, world_seed=3, tunables=load_tunables())
+    assert partie.on_tick is None
+    partie.advance(2)
+    partie.close()
+    assert partie.state.tick == 2
