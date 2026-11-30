@@ -1,0 +1,116 @@
+"""Les fourchettes des métriques (docs/designs/niveau-2-m2-observabilite.md, Technical Plan,
+points 4, 6 et 8 ; plan détaillé, point 8).
+
+Une fourchette est un couple (minimum, maximum), extrémités incluses, sur une fenêtre. Elle se
+calcule à partir de l'état initial de la partie générée, de son nombre de PNJ et des réglages,
+sans lire la partie. Ce module n'importe que `fourx.core.state`, `fourx.core.tunables`,
+`fourx.core.arith` et `fourx.schema` : un changement des réglages change les fourchettes, et passe
+donc par `RULES_REVISION`.
+
+Notations de la croissance de la masse et de l'émission (méthode de `tests/economie/bornes.py`,
+niveau 2 de M1, plan détaillé, point 27) : W = 10 000 ; N, le nombre de PNJ ; J = `jump_ticks` ;
+M = `cargo_capacity` ÷ `mining_rate`, arrondi vers le bas ; Q = `cargo_capacity` ; p_max, le plus
+grand prix de rachat ; d_min, la plus petite distance en sauts entre une station et un gisement ;
+C_min = 2 × d_min × J + M ; b' = ⌈W ÷ C_min⌉ + 1 ; `emission_max` = N × b' × Q × p_max.
+"""
+
+from collections import deque
+
+import msgspec
+
+from fourx.core.arith import div_trunc, mul_div_ceil, mul_div_trunc
+from fourx.core.state import State
+from fourx.core.tunables import Tunables
+
+idle_threshold_ticks = 10_000
+FENETRE = 10_000
+POUR_MILLE = 1000
+DIX_MILLE = 10_000
+FRAICHEUR_MAX_S = 172_800  # 48 h
+
+
+class Ranges(msgspec.Struct, frozen=True):
+    """Une fourchette par métrique qui en a une, nommée comme le champ de `WindowMetrics` ;
+    celle de `issued_by_reason` porte sur l'émission de la vente de minerai (`ORE_SALE`)."""
+
+    money_supply_growth: tuple[int, int]
+    issued_by_reason: tuple[int, int]
+    destruction_tax_gap: tuple[int, int]
+    price_index: tuple[int, int]
+    velocity: tuple[int, int]
+    idle_share: tuple[int, int]
+    inequality: tuple[int, int]
+    freshness: tuple[int, int]
+
+
+def distances(etat: State, depart: int) -> dict[int, int]:
+    """Distances en sauts depuis `depart`, par un parcours en largeur sur les voisins."""
+    voisins = {s.id: s.neighbors for s in etat.systems}
+    vues = {depart: 0}
+    file = deque([depart])
+    while file:
+        courant = file.popleft()
+        for suivant in voisins[courant]:
+            if suivant not in vues:
+                vues[suivant] = vues[courant] + 1
+                file.append(suivant)
+    return vues
+
+
+def emission_max(initial: State, npc_count: int, tunables: Tunables) -> int:
+    """La borne haute de l'émission d'une fenêtre (notations en tête du module)."""
+    p_max = max(p for station in initial.stations for p in station.ore_prices)
+    gisements = {g.system_id for g in initial.deposits}
+    d_min = min(
+        d
+        for station in initial.stations
+        for systeme, d in distances(initial, station.system_id).items()
+        if systeme in gisements
+    )
+    minage = div_trunc(tunables.cargo_capacity, tunables.mining_rate)
+    c_min = 2 * d_min * tunables.jump_ticks + minage
+    if c_min <= 0:
+        raise ValueError("un cycle dure au moins un tick")
+    cycles = mul_div_ceil(FENETRE, 1, c_min) + 1
+    return npc_count * cycles * tunables.cargo_capacity * p_max
+
+
+def bornes_de_l_indice(initial: State) -> tuple[int, int]:
+    """De 1000 × Σ prix minimaux ÷ Σ prix maximaux à 1000 × Σ prix maximaux ÷ Σ prix minimaux,
+    sur les minerais du panier et les stations de l'état initial (Technical Plan, point 6)."""
+    par_minerai = list(zip(*(station.ore_prices for station in initial.stations), strict=True))
+    minimaux = sum(min(prix) for prix in par_minerai)
+    maximaux = sum(max(prix) for prix in par_minerai)
+    return (
+        mul_div_trunc(POUR_MILLE, minimaux, maximaux),
+        mul_div_trunc(POUR_MILLE, maximaux, minimaux),
+    )
+
+
+def vitesse_max(initial: State, tunables: Tunables) -> int:
+    """Le plus grand rapport 1000 × t ÷ (q × p − t), sur les prix p des stations de l'état
+    initial et les quantités q de 1 à la capacité de la soute, avec t = ⌈q × p × taxe ÷ 10 000⌉
+    (Technical Plan, point 6)."""
+    meilleure = 0
+    for prix in sorted({p for station in initial.stations for p in station.ore_prices}):
+        for quantite in range(1, tunables.cargo_capacity + 1):
+            paiement = quantite * prix
+            taxe = mul_div_ceil(paiement, tunables.tax_rate_bp, DIX_MILLE)
+            if paiement > taxe:
+                meilleure = max(meilleure, mul_div_trunc(POUR_MILLE, taxe, paiement - taxe))
+    return meilleure
+
+
+def metric_ranges(initial: State, npc_count: int, tunables: Tunables) -> Ranges:
+    """Les fourchettes du Technical Plan, points 6 et 8, extrémités incluses."""
+    plafond = emission_max(initial, npc_count, tunables)
+    return Ranges(
+        money_supply_growth=(0, plafond),
+        issued_by_reason=(1, plafond),
+        destruction_tax_gap=(0, 0),
+        price_index=bornes_de_l_indice(initial),
+        velocity=(0, vitesse_max(initial, tunables)),
+        idle_share=(0, 100),
+        inequality=(0, 100),
+        freshness=(0, FRAICHEUR_MAX_S),
+    )

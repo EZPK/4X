@@ -1,0 +1,152 @@
+"""Tests du vérificateur des invariants (docs/designs/niveau-2-m2-observabilite.md, Technical
+Plan, point 5 ; plan détaillé, point 8). Les états sont construits avec `tests/aide_monde.py`."""
+
+from pathlib import Path
+
+import msgspec.structs
+
+from fourx.core.state import State
+from fourx.core.step import step
+from fourx.schema.events import Event, MiningEnded, Sale
+from fourx.schema.orders import Mine, Move, Sell
+from fourx.tools.invariants import (
+    COMPTEUR_D_EMISSION,
+    COMPTEUR_DE_DESTRUCTION,
+    InvariantChecker,
+    Violation,
+    read_violations,
+)
+from tests.aide_monde import GRAINE, REGLAGES, monde, ordre, vaisseau
+
+
+def partie() -> list[tuple[State, State, tuple[Event, ...]]]:
+    """Le vaisseau 1 vend sa soute à la station ; le vaisseau 2 va miner ore_a. Chaque élément :
+    (avant, après, événements du tick)."""
+    etat = monde((vaisseau(1, 1, system=1, cargo=(30, 0)), vaisseau(2, 2, system=1)))
+    ordres = {
+        0: lambda e: (ordre(e, 1, 1, Sell(ship_id=1, ore_id=1, quantity=30)),),
+        1: lambda e: (ordre(e, 2, 1, Move(ship_id=2, target_system_id=2)),),
+        8: lambda e: (ordre(e, 2, 2, Mine(ship_id=2, ore_id=1)),),
+    }
+    ticks = []
+    for numero in range(60):
+        soumis = ordres[numero](etat) if numero in ordres else ()
+        apres, evenements = step(etat, soumis, GRAINE, REGLAGES)
+        ticks.append((etat, apres, evenements))
+        etat = apres
+    return ticks
+
+
+def test_aucune_violation_sur_une_partie_correcte() -> None:
+    ticks = partie()
+    verificateur = InvariantChecker(ticks[0][0])
+    for avant, apres, evenements in ticks:
+        assert verificateur.check(avant, apres, evenements) == (), apres.tick
+    assert any(isinstance(e.payload, Sale) for _, _, ev in ticks for e in ev)
+    assert any(isinstance(e.payload, MiningEnded) for _, _, ev in ticks for e in ev)
+    assert any(v.mined_since_start > 0 for _, apres, _ in ticks for v in apres.ships)
+
+
+def premier_tick() -> tuple[InvariantChecker, State, State, tuple[Event, ...]]:
+    avant, apres, evenements = partie()[0]
+    return InvariantChecker(avant), avant, apres, evenements
+
+
+def avec_registre(etat: State, **champs: object) -> State:
+    return msgspec.structs.replace(etat, ledger=msgspec.structs.replace(etat.ledger, **champs))
+
+
+def test_partie_double() -> None:
+    verificateur, avant, apres, evenements = premier_tick()
+    portefeuille = apres.ledger.accounts[2]
+    comptes = list(apres.ledger.accounts)
+    comptes[2] = msgspec.structs.replace(portefeuille, balance=portefeuille.balance + 5)
+    faux = avec_registre(apres, accounts=tuple(comptes))
+    violations = verificateur.check(avant, faux, evenements)
+    assert violations[0] == Violation(1, 1, "somme des comptes 5 au lieu de 0")
+    assert (
+        Violation(
+            2, 1, f"masse monétaire {portefeuille.balance + 5} au lieu de {portefeuille.balance}"
+        )
+        in violations
+    )
+
+
+def test_compteur_de_destruction_augmente_sans_ecriture() -> None:
+    verificateur, avant, apres, evenements = premier_tick()
+    detruit = (apres.ledger.destroyed_by_reason[0] + 1, *apres.ledger.destroyed_by_reason[1:])
+    faux = avec_registre(apres, destroyed_by_reason=detruit)
+    assert verificateur.check(avant, faux, evenements) == (
+        Violation(2, 1, "compteur de destruction et écritures du tick différents"),
+    )
+    assert COMPTEUR_DE_DESTRUCTION == "compteur de destruction et écritures du tick différents"
+
+
+def test_compteur_d_emission_augmente_sans_ecriture() -> None:
+    verificateur, avant, apres, evenements = premier_tick()
+    emis = (apres.ledger.issued_by_reason[0] + 1, *apres.ledger.issued_by_reason[1:])
+    faux = avec_registre(apres, issued_by_reason=emis)
+    assert verificateur.check(avant, faux, evenements) == (Violation(2, 1, COMPTEUR_D_EMISSION),)
+    assert COMPTEUR_D_EMISSION == "compteur d'émission et écritures du tick différents"
+
+
+def test_masse_monetaire_sans_ecriture() -> None:
+    """Un portefeuille et le compte d'émission changent ensemble : la somme reste nulle, mais
+    la masse ne suit plus les écritures du tick."""
+    verificateur, avant, apres, evenements = premier_tick()
+    comptes = list(apres.ledger.accounts)
+    comptes[0] = msgspec.structs.replace(comptes[0], balance=comptes[0].balance - 7)
+    comptes[2] = msgspec.structs.replace(comptes[2], balance=comptes[2].balance + 7)
+    faux = avec_registre(apres, accounts=tuple(comptes))
+    masse = sum(c.balance for c in comptes[2:])
+    assert verificateur.check(avant, faux, evenements) == (
+        Violation(2, 1, f"masse monétaire {masse} au lieu de {masse - 7}"),
+    )
+
+
+def test_soute_et_stock_negatifs() -> None:
+    verificateur, avant, apres, evenements = premier_tick()
+    vaisseaux = list(apres.ships)
+    vaisseaux[1] = msgspec.structs.replace(vaisseaux[1], cargo=(-1, 1))
+    gisements = list(apres.deposits)
+    gisements[1] = msgspec.structs.replace(gisements[1], stock=-3)
+    faux = msgspec.structs.replace(apres, ships=tuple(vaisseaux), deposits=tuple(gisements))
+    assert verificateur.check(avant, faux, evenements) == (
+        Violation(3, 1, "soute négative du vaisseau 2"),
+        Violation(3, 1, "stock négatif du gisement 2"),
+    )
+
+
+def test_biens_non_conserves() -> None:
+    verificateur, avant, apres, evenements = premier_tick()
+    vaisseaux = list(apres.ships)
+    vaisseaux[1] = msgspec.structs.replace(vaisseaux[1], cargo=(4, 0))
+    faux = msgspec.structs.replace(apres, ships=tuple(vaisseaux))
+    assert verificateur.check(avant, faux, evenements) == (
+        Violation(
+            3, 1, "biens non conservés : 30 en soute initiale et extraits, 34 en soute et vendus"
+        ),
+    )
+
+
+def test_les_totaux_de_l_invariant_3_sont_cumules() -> None:
+    """Sans les ventes des ticks précédents, la conservation ne tiendrait pas au tick suivant."""
+    ticks = partie()
+    verificateur = InvariantChecker(ticks[0][0])
+    avant, apres, evenements = ticks[0]
+    assert verificateur.check(avant, apres, evenements) == ()
+    avant, apres, _ = ticks[1]
+    assert verificateur.check(avant, apres, ()) == ()
+    neuf = InvariantChecker(ticks[0][0])
+    assert neuf.check(avant, apres, ())[0].invariant == 3
+
+
+def test_read_violations(tmp_path: Path) -> None:
+    assert read_violations(tmp_path) is None
+    (tmp_path / "invariants.jsonl").write_bytes(b"")
+    assert read_violations(tmp_path) == ()
+    (tmp_path / "invariants.jsonl").write_bytes(
+        b'{"invariant": 2, "tick": 1234, "detail": "x"}\n\n'
+        b'{"invariant": 3, "tick": 9, "detail": "y"}\n'
+    )
+    assert read_violations(tmp_path) == (Violation(2, 1234, "x"), Violation(3, 9, "y"))

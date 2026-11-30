@@ -1,0 +1,182 @@
+"""Tests du statut du domaine « économie et jeu » (docs/designs/niveau-2-m2-observabilite.md,
+Technical Plan, points 5 et 8 ; plan détaillé, point 8)."""
+
+import msgspec
+import msgspec.json
+import msgspec.structs
+import pytest
+
+from fourx.core.world import generate, npc_count
+from fourx.server.tunables_loader import load_tunables
+from fourx.tools.invariants import Violation
+from fourx.tools.metrics import Metrics, WindowMetrics
+from fourx.tools.ranges import Ranges, metric_ranges
+from fourx.tools.status import (
+    BuildState,
+    BuildStep,
+    Status,
+    economy_status,
+    generated_game_ranges,
+)
+
+FOURCHETTES = Ranges(
+    money_supply_growth=(0, 1000),
+    issued_by_reason=(1, 1000),
+    destruction_tax_gap=(0, 0),
+    price_index=(800, 1200),
+    velocity=(0, 200),
+    idle_share=(0, 100),
+    inequality=(0, 100),
+    freshness=(0, 172_800),
+)
+
+
+def fenetre(first_tick: int = 1, **champs: object) -> WindowMetrics:
+    base = WindowMetrics(
+        first_tick=first_tick,
+        money_supply=500,
+        money_supply_growth=500,
+        issued_by_reason=(550, 0),
+        destroyed_by_reason=(0, 50),
+        destruction_tax_gap=0,
+        price_index=None,
+        velocity=100,
+        idle_share=0,
+        inequality=20,
+    )
+    return msgspec.structs.replace(base, **champs)
+
+
+def metriques(*fenetres: WindowMetrics) -> Metrics:
+    return Metrics(windows=fenetres or (fenetre(),), whole=fenetre())
+
+
+def construction(echec: str | None = None, cause: str | None = None) -> BuildState:
+    return BuildState(
+        commit="0" * 40,
+        steps=tuple(
+            BuildStep(name=n, ok=n != echec, cause=cause if n == echec else None, at="t")
+            for n in ("partie_generee", "conservation", "github", "page")
+        ),
+    )
+
+
+def test_vert() -> None:
+    assert economy_status(metriques(), (), construction(), FOURCHETTES) == Status(
+        level="green", cause="aucun invariant violé, toutes les métriques dans leurs fourchettes"
+    )
+
+
+def test_rouge_construction_en_echec_avant_tout_le_reste() -> None:
+    attendu = Status(level="red", cause="construction en échec : panel jouer a échoué")
+    statut = economy_status(
+        None, None, construction("partie_generee", "panel jouer a échoué"), FOURCHETTES
+    )
+    assert statut == attendu
+    sans_cause = economy_status(metriques(), (), construction("partie_generee"), FOURCHETTES)
+    assert sans_cause == Status(level="red", cause="construction en échec")
+
+
+def test_une_autre_etape_en_echec_ne_compte_pas() -> None:
+    for etape in ("conservation", "github", "page"):
+        assert (
+            economy_status(metriques(), (), construction(etape, "x"), FOURCHETTES).level == "green"
+        )
+
+
+def test_rouge_partie_generee_incomplete() -> None:
+    assert economy_status(None, (), construction(), FOURCHETTES) == Status(
+        level="red", cause="partie générée incomplète"
+    )
+
+
+def test_rouge_invariants_non_verifiables() -> None:
+    assert economy_status(metriques(), None, construction(), FOURCHETTES) == Status(
+        level="red", cause="invariants non vérifiables : invariants.jsonl absent"
+    )
+
+
+def test_rouge_invariant_viole() -> None:
+    une = (Violation(2, 7, "compteur de destruction et écritures du tick différents"),)
+    assert economy_status(metriques(), une, construction(), FOURCHETTES) == Status(
+        level="red",
+        cause="invariant 2 violé au tick 7 : "
+        "compteur de destruction et écritures du tick différents",
+    )
+    deux = (Violation(3, 9, "a"), Violation(1, 12, "b"))
+    assert economy_status(metriques(), deux, construction(), FOURCHETTES).cause == (
+        "invariant 3 violé au tick 9 : a (2 violations)"
+    )
+
+
+@pytest.mark.parametrize(
+    ("champs", "libelle", "valeur", "bornes"),
+    [
+        ({"money_supply_growth": -1}, "croissance de la masse monétaire", -1, "[0, 1000]"),
+        ({"money_supply_growth": 1001}, "croissance de la masse monétaire", 1001, "[0, 1000]"),
+        ({"issued_by_reason": (0, 9)}, "émission de la vente de minerai", 0, "[1, 1000]"),
+        ({"issued_by_reason": (1001, 0)}, "émission de la vente de minerai", 1001, "[1, 1000]"),
+        ({"destruction_tax_gap": 3}, "écart entre la destruction et les taxes", 3, "[0, 0]"),
+        ({"destruction_tax_gap": -3}, "écart entre la destruction et les taxes", -3, "[0, 0]"),
+        ({"price_index": 799}, "indice de prix", 799, "[800, 1200]"),
+        ({"price_index": 1201}, "indice de prix", 1201, "[800, 1200]"),
+        ({"velocity": 201}, "vitesse de circulation", 201, "[0, 200]"),
+        ({"idle_share": 101}, "part de l'argent inactif", 101, "[0, 100]"),
+        ({"inequality": 101}, "inégalité des portefeuilles", 101, "[0, 100]"),
+    ],
+)
+def test_orange_metrique_hors_de_sa_fourchette(
+    champs: dict[str, object], libelle: str, valeur: int, bornes: str
+) -> None:
+    statut = economy_status(
+        metriques(fenetre(), fenetre(10_001, **champs)), (), construction(), FOURCHETTES
+    )
+    assert statut == Status(
+        level="orange",
+        cause=f"{libelle} hors de sa fourchette sur la fenêtre 10001-20000 : "
+        f"{valeur} hors de {bornes}",
+    )
+
+
+def test_extremites_incluses_et_non_mesurables_ignorees() -> None:
+    bords = fenetre(
+        money_supply_growth=1000,
+        issued_by_reason=(1, 0),
+        price_index=1200,
+        velocity=200,
+        idle_share=100,
+        inequality=100,
+    )
+    assert economy_status(metriques(bords), (), construction(), FOURCHETTES).level == "green"
+    vides = fenetre(price_index=None, velocity=None, idle_share=None, inequality=None)
+    assert economy_status(metriques(vides), (), construction(), FOURCHETTES).level == "green"
+
+
+def test_premiere_fenetre_et_premiere_metrique_hors_fourchette() -> None:
+    statut = economy_status(
+        metriques(fenetre(velocity=300, inequality=300), fenetre(10_001, money_supply_growth=-5)),
+        (),
+        construction(),
+        FOURCHETTES,
+    )
+    assert statut.cause.startswith("vitesse de circulation hors de sa fourchette sur la fenêtre 1-")
+
+
+def test_build_state_decode_construction_json() -> None:
+    contenu = (
+        b'{"commit": "abc", "steps": [{"name": "partie_generee", "ok": false, '
+        b'"cause": "x", "at": "2026-12-01T03:00:00Z"}]}'
+    )
+    assert msgspec.json.decode(contenu, type=BuildState) == BuildState(
+        commit="abc",
+        steps=(BuildStep(name="partie_generee", ok=False, cause="x", at="2026-12-01T03:00:00Z"),),
+    )
+
+
+def test_fourchettes_de_la_partie_generee() -> None:
+    reglages = load_tunables()
+    attendu = metric_ranges(generate(1, reglages), npc_count(1, reglages), reglages)
+    assert generated_game_ranges() == attendu
+    assert generated_game_ranges(reglages) == attendu
+    autres = msgspec.structs.replace(reglages, tax_rate_bp=2000)
+    assert generated_game_ranges(autres).velocity != attendu.velocity
