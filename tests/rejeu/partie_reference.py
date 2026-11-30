@@ -36,12 +36,12 @@ from fourx.core.tunables import Tunables
 from fourx.core.version import RULES_REVISION
 from fourx.core.world import generate, npc_count
 from fourx.policies.scripted_miner import decide
-from fourx.schema.events import Event
 from fourx.schema.orders import SubmittedOrder
 from fourx.server.game import Game
 from fourx.server.order_log import OrderLog, import_jsonl
 from fourx.tools.divergence import first_divergence, texte
 from fourx.tools.economy import WindowStats
+from fourx.tools.segments import read_events
 from tests.economie.bornes import Bornes, bornes, ecarts
 
 GRAINE = 1
@@ -70,11 +70,6 @@ def releves(empreintes: Sequence[Fingerprints]) -> tuple[Fingerprints, ...]:
 
 def lire_reference(dossier: Path) -> Reference:
     return msgspec.json.decode((dossier / "reference.json").read_bytes(), type=Reference)
-
-
-def lire_evenements(chemin: Path) -> tuple[Event, ...]:
-    decodeur = msgspec.json.Decoder(Event)
-    return tuple(decodeur.decode(ligne) for ligne in chemin.read_bytes().splitlines() if ligne)
 
 
 def jouer(runs_dir: Path, tunables: Tunables, ticks: int = TICKS) -> Path:
@@ -213,7 +208,7 @@ def regenerer(runs_dir: Path, tunables: Tunables, afficher: Callable[[str], None
     initial = generate(GRAINE, tunables)
     limites = bornes(initial, npc_count(GRAINE, tunables), tunables)
     fenetres, erreurs = ecarts(
-        lire_evenements(run_dir / "events.jsonl"),
+        read_events(run_dir),
         limites,
         tunables.tax_rate_bp,
         TICKS // limites.fenetre,
