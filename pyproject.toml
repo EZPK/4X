@@ -3,6 +3,7 @@ name = "fourx"
 version = "0.0.0"
 requires-python = ">=3.15,<3.16"
 dependencies = [
+    "duckdb==2.0.0",
     "msgspec==0.22.0",
     "textual==8.2.8",
 ]
@@ -24,9 +25,9 @@ dev = [
 ]
 notebooks = [
     "marimo==0.25.2",
-    "duckdb==2.0.0",
 ]
 
 [tool.uv]
 exclude-newer = "2026-10-28"
+default-groups = ["dev", "notebooks"]
 required-version = ">=0.11.16"

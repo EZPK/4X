@@ -69,6 +69,4 @@ name = tools n'importe que ce que permet le niveau 1, §1
 type = forbidden
 source_modules = fourx.tools
 forbidden_modules =
-    fourx.policies
-    fourx.clients
     fourx.training

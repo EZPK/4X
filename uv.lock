@@ -214,6 +214,7 @@ name = "fourx"
 version = "0.0.0"
 source = { editable = "." }
 dependencies = [
+    { name = "duckdb" },
     { name = "msgspec" },
     { name = "textual" },
 ]
@@ -230,12 +231,12 @@ dev = [
     { name = "ruff" },
 ]
 notebooks = [
-    { name = "duckdb" },
     { name = "marimo" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "duckdb", specifier = "==2.0.0" },
     { name = "msgspec", specifier = "==0.22.0" },
     { name = "textual", specifier = "==8.2.8" },
 ]
@@ -251,10 +252,7 @@ dev = [
     { name = "pytest-bdd", specifier = ">=9.0.0" },
     { name = "ruff", specifier = ">=0.17.1" },
 ]
-notebooks = [
-    { name = "duckdb", specifier = "==2.0.0" },
-    { name = "marimo", specifier = "==0.25.2" },
-]
+notebooks = [{ name = "marimo", specifier = "==0.25.2" }]
 
 [[package]]
 name = "gherkin-official"
