@@ -2,6 +2,7 @@
 (docs/designs/niveau-2-m1-noyau.md, Technical Plan, point 6 ; plan détaillé, points 21 et 23)."""
 
 import asyncio
+import fcntl
 import re
 from collections.abc import Coroutine, Iterator
 from datetime import UTC, datetime
@@ -17,12 +18,13 @@ from fourx.core.fingerprints import fingerprints
 from fourx.core.step import step
 from fourx.policies.scripted_miner import POLICY_ID, decide
 from fourx.schema.actors import ActorKind
-from fourx.schema.events import CharacterCreated, Event
+from fourx.schema.events import CharacterCreated, event_columns
 from fourx.schema.orders import CreateCharacter, Mine, Move, Order, OrderCategory
 from fourx.schema.protocol import NOMINAL_TICK_PERIOD_S, PROTOCOL_VERSION, SubmitOrders, TickUpdate
 from fourx.server.game import RACINE_DEPOT, Game
 from fourx.server.order_log import OrderLog
 from fourx.server.tunables_loader import load_tunables
+from fourx.tools.segments import locked, read_events
 
 
 @pytest.fixture
@@ -50,7 +52,25 @@ def test_dossier_de_la_partie(jeu: Game, tmp_path: Path) -> None:
     assert (jeu.world_seed, jeu.period_s) == (3, NOMINAL_TICK_PERIOD_S)
     assert re.fullmatch(r"\d{8}-\d{6}-\d{6}", jeu.run_dir.name)
     fichiers = {f.name for f in jeu.run_dir.iterdir()}
-    assert {"snapshot.msgpack", "orders.sqlite", "events.jsonl"} <= fichiers
+    assert {"snapshot.msgpack", "orders.sqlite", "run.lock", "events"} <= fichiers
+    assert "events.jsonl" not in fichiers
+    assert list((jeu.run_dir / "events").iterdir()) == []
+
+
+def test_verrou_de_partie_tenu_jusqu_a_la_fermeture(tmp_path: Path) -> None:
+    """docs/designs/niveau-2-m2-observabilite.md, Technical Plan, point 3."""
+    partie = Game(tmp_path, world_seed=3, tunables=load_tunables())
+    with (partie.run_dir / "run.lock").open() as autre:
+        with pytest.raises(BlockingIOError):
+            fcntl.flock(autre, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        assert locked(partie.run_dir)
+        partie.close()
+        fcntl.flock(autre, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        fcntl.flock(autre, fcntl.LOCK_UN)
+    assert not locked(partie.run_dir)
+    assert sorted(p.name for p in (partie.run_dir / "events").iterdir()) == sorted(
+        f"{t.name}.parquet" for t in event_columns()
+    )
 
 
 def test_creation_des_personnages_au_tick_suivant(jeu: Game) -> None:
@@ -134,22 +154,15 @@ def test_journal_evenements_et_empreintes_a_chaque_tick(jeu: Game) -> None:
     empreintes = log.fingerprints_by_tick()
     assert [e.tick for e in empreintes] == list(range(1, 31))
     assert empreintes[-1] == fingerprints(jeu.state)
-    decodeur = msgspec.json.Decoder(Event)
-    lignes = (jeu.run_dir / "events.jsonl").read_bytes().splitlines()
-    evenements = [decodeur.decode(ligne) for ligne in lignes]
+    evenements = jeu.events()
     assert isinstance(evenements[0].payload, CharacterCreated)
     assert [e.tick for e in evenements] == sorted(e.tick for e in evenements)
     assert [(e.tick, e.seq) for e in evenements] == sorted({(e.tick, e.seq) for e in evenements})
 
 
-def lire_events_jsonl(jeu: Game) -> tuple[Event, ...]:
-    decodeur = msgspec.json.Decoder(Event)
-    lignes = (jeu.run_dir / "events.jsonl").read_bytes().splitlines()
-    return tuple(decodeur.decode(ligne) for ligne in lignes)
-
-
-def test_events_rend_les_evenements_du_fichier_pendant_et_apres_la_partie(tmp_path: Path) -> None:
-    """docs/designs/niveau-2-m2-observabilite.md, plan détaillé, point 5."""
+def test_events_rend_les_evenements_pendant_et_apres_la_partie(tmp_path: Path) -> None:
+    """docs/designs/niveau-2-m2-observabilite.md, plan détaillé, points 5 et 7 : les mêmes
+    événements que les segments écrits à la fermeture."""
     partie = Game(tmp_path, world_seed=3, tunables=load_tunables())
     assert partie.events() == ()
     pnj = partie.create_character(ActorKind.NPC)
@@ -157,7 +170,7 @@ def test_events_rend_les_evenements_du_fichier_pendant_et_apres_la_partie(tmp_pa
     partie.advance(30)
     pendant = partie.events()
     assert isinstance(pendant, tuple)
-    assert pendant == lire_events_jsonl(partie)
+    assert not list((partie.run_dir / "events").iterdir())
     assert isinstance(pendant[0].payload, CharacterCreated)
     assert [(e.tick, e.seq) for e in pendant] == sorted({(e.tick, e.seq) for e in pendant})
     partie.create_character(ActorKind.HUMAN)
@@ -166,7 +179,7 @@ def test_events_rend_les_evenements_du_fichier_pendant_et_apres_la_partie(tmp_pa
     apres = partie.events()
     assert len(apres) > len(pendant)
     assert apres[: len(pendant)] == pendant
-    assert apres == lire_events_jsonl(partie)
+    assert apres == read_events(partie.run_dir)
 
 
 def test_cree_les_dossiers_parents(tmp_path: Path) -> None:

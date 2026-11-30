@@ -17,6 +17,7 @@ from fourx.schema.visibility import Visibility
 from fourx.server.game import Game
 from fourx.server.tunables_loader import load_tunables
 from fourx.tools.economy import WindowStats, window_stats
+from fourx.tools.segments import read_events
 
 EMISSION, DESTRUCTION, PORTEFEUILLE_A, PORTEFEUILLE_B = 1, 2, 3, 4
 
@@ -113,9 +114,7 @@ def test_concorde_avec_le_registre_d_une_partie_jouee(tmp_path: Path) -> None:
         jeu.attach(ident, NpcHost(ident, decide))
     jeu.advance(1_500)
     jeu.close()
-    decodeur = msgspec.json.Decoder(Event)
-    lignes = (jeu.run_dir / "events.jsonl").read_bytes().splitlines()
-    evenements = [decodeur.decode(ligne) for ligne in lignes if ligne.strip()]
+    evenements = read_events(jeu.run_dir)
     assert any(isinstance(e.payload, Sale) for e in evenements)
     fenetres = window_stats(evenements, window=500)
     registre = jeu.state.ledger

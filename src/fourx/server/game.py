@@ -14,6 +14,7 @@ Une seule boucle asyncio : l'horloge (`run`) joue un tick à chaque période. Le
 
 import asyncio
 import contextlib
+import fcntl
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -42,6 +43,8 @@ from fourx.server.order_log import OrderLog, lire_commit
 from fourx.server.reception import Reception
 
 RACINE_DEPOT = Path(__file__).resolve().parents[3]
+RUN_LOCK = "run.lock"
+EVENTS_DIR = "events"
 SPEED_LOG_SCHEMA_VERSION = 1
 
 
@@ -80,6 +83,12 @@ class Game:
         horodatage = datetime.now(UTC).strftime("%Y%m%d-%H%M%S-%f")
         self.run_dir = runs_dir / horodatage
         self.run_dir.mkdir(parents=True)  # refuse un dossier existant (exist_ok vaut False)
+        # Verrou de partie, tenu jusqu'à la fermeture : une partie verrouillée est en cours
+        # (docs/designs/niveau-2-m2-observabilite.md, Technical Plan, point 3). Le système le
+        # libère de lui-même si le processus s'arrête.
+        self._verrou = (self.run_dir / RUN_LOCK).open("w")
+        fcntl.flock(self._verrou, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        (self.run_dir / EVENTS_DIR).mkdir()
         self.state: State = generate(world_seed, tunables)
         version = rules_version(tunables)
         commit, modifie = lire_commit(RACINE_DEPOT)
@@ -95,9 +104,7 @@ class Game:
         self.journal = OrderLog.create(
             self.run_dir / "orders.sqlite", version, world_seed, commit, modifie
         )
-        self.evenements = EventsWriter(self.run_dir / "events.jsonl")
-        # Événements de la partie, gardés en mémoire pour `events()` (niveau 2 de M2, point 3).
-        self._evenements: list[Event] = []
+        self.evenements = EventsWriter(self.run_dir / EVENTS_DIR)
         self.reception = Reception()
         self.connexions: dict[int, Connexion] = {}
         self.clients: list[tuple[int, SyncClient]] = []
@@ -172,7 +179,6 @@ class Game:
         self.state, evenements = step(self.state, ordres, self.world_seed, self.tunables)
         self.journal.append(ordres, fingerprints(self.state))
         self.evenements.write(evenements)
-        self._evenements.extend(evenements)
         for actor_id in sorted(self.connexions):
             self.connexions[actor_id].mises_a_jour.put_nowait(self._mise_a_jour(actor_id))
         for actor_id, client in self.clients:
@@ -219,8 +225,10 @@ class Game:
         """Les événements de la partie, dans l'ordre (`tick`, `seq`) où `step` les produit,
         pendant la partie et après sa fermeture (docs/designs/niveau-2-m2-observabilite.md,
         Technical Plan, points 3 et 13)."""
-        return tuple(self._evenements)
+        return self.evenements.events()
 
     def close(self) -> None:
+        """Ferme le journal, écrit les segments, puis libère le verrou de partie."""
         self.journal.close()
         self.evenements.close()
+        self._verrou.close()  # libère le verrou

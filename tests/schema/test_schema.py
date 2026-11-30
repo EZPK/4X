@@ -1,6 +1,7 @@
 """Tests du paquet schema (docs/designs/niveau-2-m1-noyau.md, Technical Plan, points 5 et 13)."""
 
 import msgspec
+import msgspec.inspect
 import msgspec.json
 import pytest
 
@@ -20,6 +21,7 @@ from fourx.schema.orders import (
     validate_orders,
 )
 from fourx.schema.results import RefusalCode
+from tests.aide_evenements import evenements_varies
 
 
 def soumis(
@@ -228,3 +230,172 @@ def test_protocole() -> None:
     assert observation.Observation.__struct_fields__[-1] == "public_tunables"
     maj = protocol.TickUpdate(protocol_version=2, observation=obs)
     assert msgspec.json.decode(msgspec.json.encode(maj), type=protocol.TickUpdate) == maj
+
+
+# --- Segments Parquet (docs/designs/niveau-2-m2-observabilite.md, Technical Plan, point 2)
+
+ENVELOPPE = [
+    ("tick", "BIGINT"),
+    ("seq", "BIGINT"),
+    ("event_schema_version", "BIGINT"),
+    ("rules_version", "VARCHAR"),
+    ("actor_id", "BIGINT"),
+    ("actor_kind", "VARCHAR"),
+    ("policy_id", "VARCHAR"),
+    ("policy_version", "BIGINT"),
+    ("causation_id_actor_id", "BIGINT"),
+    ("causation_id_tick", "BIGINT"),
+    ("causation_id_number", "BIGINT"),
+    ("visibility", "VARCHAR"),
+]
+CHARGES = {
+    "character_created": [
+        ("payload_actor_id", "BIGINT"),
+        ("payload_actor_kind", "VARCHAR"),
+        ("ship_id", "BIGINT"),
+    ],
+    "order_refused": [
+        ("order_id_actor_id", "BIGINT"),
+        ("order_id_tick", "BIGINT"),
+        ("order_id_number", "BIGINT"),
+        ("refusal", "VARCHAR"),
+    ],
+    "departed": [("ship_id", "BIGINT"), ("system_id", "BIGINT")],
+    "arrived": [("ship_id", "BIGINT"), ("system_id", "BIGINT")],
+    "mining_started": [("ship_id", "BIGINT"), ("ore_id", "BIGINT"), ("rate", "BIGINT")],
+    "mining_ended": [("ship_id", "BIGINT"), ("quantity", "BIGINT")],
+    "sale": [
+        ("ship_id", "BIGINT"),
+        ("ore_id", "BIGINT"),
+        ("quantity", "BIGINT"),
+        ("price", "BIGINT"),
+        ("payment", "BIGINT"),
+        ("tax", "BIGINT"),
+    ],
+    "deposit_regenerated": [("deposit_id", "BIGINT"), ("stock", "BIGINT")],
+    "ledger_entry_recorded": [
+        ("entry_debit_account_id", "BIGINT"),
+        ("entry_credit_account_id", "BIGINT"),
+        ("entry_amount", "BIGINT"),
+        ("entry_reason", "VARCHAR"),
+        ("entry_cause_actor_id", "BIGINT"),
+        ("entry_cause_tick", "BIGINT"),
+        ("entry_cause_number", "BIGINT"),
+    ],
+}
+
+
+def test_event_columns_une_table_par_type_dans_l_ordre_de_payload() -> None:
+    tables = events.construire_tables()
+    assert [t.name for t in tables] == list(CHARGES)
+    assert [t.payload for t in tables] == list(events.Payload.__args__)
+    assert events.event_columns() == tables
+    assert events.event_columns() is events.event_columns()
+
+
+def test_event_columns_colonnes_et_types() -> None:
+    for table in events.construire_tables():
+        attendu = ENVELOPPE + CHARGES[table.name]
+        assert [(c.name, c.duckdb_type) for c in table.columns] == attendu, table.name
+
+
+def test_event_columns_noms_uniques_dans_chaque_table() -> None:
+    for table in events.construire_tables():
+        noms = [c.name for c in table.columns]
+        assert len(noms) == len(set(noms)), table.name
+
+
+def test_event_columns_chemins_et_champs_facultatifs() -> None:
+    par_nom = {t.name: t for t in events.construire_tables()}
+    cree = {c.name: c.path for c in par_nom["character_created"].columns}
+    assert cree["payload_actor_id"] == ("payload", "actor_id")
+    assert cree["actor_id"] == ("actor_id",)
+    assert cree["causation_id_number"] == ("causation_id", "number")
+    registre = {c.name: c.path for c in par_nom["ledger_entry_recorded"].columns}
+    assert registre["entry_cause_tick"] == ("payload", "entry", "cause", "tick")
+    assert par_nom["ledger_entry_recorded"].optional == (
+        ("causation_id",),
+        ("payload", "entry", "cause"),
+    )
+    assert par_nom["order_refused"].optional == (("causation_id",),)
+
+
+def test_event_row_et_event_from_row_aller_retour_exact() -> None:
+    vus = set()
+    for evenement in evenements_varies():
+        table = events.event_table(evenement)
+        ligne = events.event_row(evenement)
+        assert len(ligne) == len(table.columns)
+        assert all(v is None or type(v) in (int, str) for v in ligne)
+        assert events.event_from_row(table, ligne) == evenement
+        vus.add(table.name)
+    assert vus == set(CHARGES)
+
+
+def test_event_row_valeurs_a_plat_et_champs_absents_vides() -> None:
+    avec, sans = evenements_varies()[16:18]
+    assert isinstance(avec.payload, events.LedgerEntryRecorded)
+    table = events.event_table(avec)
+    noms = [c.name for c in table.columns]
+    ligne = dict(zip(noms, events.event_row(avec), strict=True))
+    assert ligne["actor_kind"] == "npc"
+    assert ligne["visibility"] == "private"
+    assert ligne["entry_reason"] == "ore_sale"
+    assert (ligne["entry_cause_actor_id"], ligne["entry_cause_tick"]) == (7, 6)
+    assert ligne["causation_id_number"] == 3
+    vide = dict(zip(noms, events.event_row(sans), strict=True))
+    assert [vide[n] for n in ("actor_id", "actor_kind", "policy_id", "policy_version")] == [
+        None
+    ] * 4
+    assert [vide[n] for n in noms if n.startswith("causation_id_")] == [None] * 3
+    derniere = evenements_varies()[19]
+    assert isinstance(derniere.payload, events.LedgerEntryRecorded)
+    sans_cause = dict(zip(noms, events.event_row(derniere), strict=True))
+    assert [sans_cause[n] for n in noms if n.startswith("entry_cause_")] == [None] * 3
+    relu = events.event_from_row(table, events.event_row(derniere)).payload
+    assert isinstance(relu, events.LedgerEntryRecorded)
+    assert relu.entry.cause is None
+
+
+def test_event_from_row_refuse_une_ligne_de_mauvaise_longueur() -> None:
+    table = events.event_columns()[2]
+    ligne = events.event_row(evenements_varies()[4])
+    with pytest.raises(ValueError, match="departed : 18 valeurs pour 14 colonnes"):
+        events.event_from_row(table, (*ligne, *ligne[:4]))
+
+
+def test_event_from_row_valide_les_valeurs() -> None:
+    evenement = evenements_varies()[0]
+    table = events.event_table(evenement)
+    ligne = list(events.event_row(evenement))
+    ligne[0] = "pas un entier"
+    with pytest.raises(msgspec.ValidationError):
+        events.event_from_row(table, ligne)
+
+
+def test_event_table_refuse_une_charge_sans_table() -> None:
+    class Inconnue(msgspec.Struct, frozen=True, tag="inconnue"):
+        x: int
+
+    faux = msgspec.structs.replace(evenements_varies()[0], payload=Inconnue(x=1))
+    with pytest.raises(TypeError, match="charge utile sans table : Inconnue"):
+        events.event_table(faux)
+
+
+def test_deplier_refuse_les_types_sans_colonne() -> None:
+    colonnes: list[events.EventColumn] = []
+    with pytest.raises(TypeError, match="champ x : seule l'union avec None"):
+        events._deplier(msgspec.inspect.type_info(int | str), ("x",), "x", colonnes, [])
+    with pytest.raises(TypeError, match="champ x : seule l'union avec None"):
+        events._deplier(msgspec.inspect.type_info(int | str | None), ("x",), "x", colonnes, [])
+    with pytest.raises(TypeError, match="champ y : type sans colonne DuckDB"):
+        events._deplier(msgspec.inspect.type_info(float), ("y",), "y", colonnes, [])
+    assert colonnes == []
+
+
+def test_deplier_un_scalaire_facultatif_n_est_pas_un_groupe() -> None:
+    colonnes: list[events.EventColumn] = []
+    facultatifs: list[tuple[str, ...]] = []
+    events._deplier(msgspec.inspect.type_info(int | None), ("z",), "z", colonnes, facultatifs)
+    assert colonnes == [events.EventColumn(name="z", duckdb_type="BIGINT", path=("z",))]
+    assert facultatifs == []
