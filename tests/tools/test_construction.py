@@ -24,7 +24,7 @@ from fourx.tools.construction import (
 from fourx.tools.generated_game import play
 from fourx.tools.github_status import RESEAU, Illisible
 from fourx.tools.status import BuildState, read_build, read_github
-from tests.tools.test_github_status import Github, reponses
+from tests.tools.test_github_status import Github, feuille, reponses
 
 COMMIT = "a" * 40
 ETAPES = ["partie_generee", "conservation", "github", "page"]
@@ -74,6 +74,7 @@ def lancer(
         tmp_path / "runs",
         jouer=jouer,
         lecteur=lecteur or Github(reponses()),
+        feuille_de_route=feuille(tmp_path),
         ecrire_la_page=page,
         commit=lambda: COMMIT,
     )
@@ -101,7 +102,7 @@ def test_toutes_les_etapes_reussies(tmp_path: Path, capsys: pytest.CaptureFixtur
     assert [e.name for e in page.etat_lu.steps] == ETAPES[:3]
     github = read_github(fourx / "github.json")
     assert github.error is None
-    assert github.milestone is not None
+    assert github.milestone == "M2"
     assert len(github.open_pulls) == 1
     assert capsys.readouterr().out.splitlines() == [f"{n} : réussie" for n in ETAPES]
 
@@ -271,6 +272,7 @@ def test_construction_avec_la_vraie_page(tmp_path: Path) -> None:
         tmp_path / "runs",
         jouer=jouer,
         lecteur=Github(reponses()),
+        feuille_de_route=feuille(tmp_path),
         commit=lambda: COMMIT,
     )
     accueil = tmp_path / "observabilite" / "accueil"
@@ -278,3 +280,9 @@ def test_construction_avec_la_vraie_page(tmp_path: Path) -> None:
     for nom in ("index.html", "economie.html", "parties.html", "avancement.html"):
         assert (accueil / nom).is_file()
     assert 'data-domaine="economie"' in (accueil / "index.html").read_text(encoding="utf-8")
+
+
+def test_feuille_de_route_du_clone() -> None:
+    """Le jalon est lu dans la feuille de route du code exécuté, celle du clone."""
+    racine = construction.RACINE_DU_PROJET
+    assert construction.FEUILLE_DE_ROUTE == racine / "docs" / "feuille-de-route.md"

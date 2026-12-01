@@ -92,12 +92,14 @@ def appliquer_la_conservation(generees: Path) -> str | None:
     return None
 
 
-def lire_github(fichier: Path, lecteur: github_status.Lecteur) -> str | None:
+def lire_github(
+    fichier: Path, feuille_de_route: Path, lecteur: github_status.Lecteur
+) -> str | None:
     """Écrit `github.json` ; rend sa cause d'erreur, s'il en porte une. Si la lecture lève une
     exception, `github.json` est écrit quand même, avec cette exception pour cause, pour que la
     page affiche l'avancement du projet en rouge plutôt que de ne pas s'écrire."""
     try:
-        donnees = github_status.etat(DEPOT, FEUILLE_DE_ROUTE, datetime.now(UTC), lecteur)
+        donnees = github_status.etat(DEPOT, feuille_de_route, datetime.now(UTC), lecteur)
     except Exception as erreur:
         donnees = GithubState(
             read_at=maintenant(),
@@ -132,6 +134,7 @@ def construire(
     parties: Path,
     jouer: Callable[[Path], str | None] = jouer_la_partie_generee,
     lecteur: github_status.Lecteur = github_status.lire,
+    feuille_de_route: Path = FEUILLE_DE_ROUTE,
     ecrire_la_page: Callable[..., None] = homepage.construire,
     commit: Callable[[], str] = commit_du_code,
 ) -> int:
@@ -145,7 +148,7 @@ def construire(
     etapes = [
         executer(ETAPE_PARTIE_GENEREE, lambda: jouer(generees)),
         executer(ETAPE_CONSERVATION, lambda: appliquer_la_conservation(generees)),
-        executer(ETAPE_GITHUB, lambda: lire_github(fichier_github, lecteur)),
+        executer(ETAPE_GITHUB, lambda: lire_github(fichier_github, feuille_de_route, lecteur)),
     ]
     ecrire_etat(fichier_etat, version, etapes)
 
