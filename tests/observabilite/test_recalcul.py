@@ -1,6 +1,6 @@
 """Objectif 3 : chaque métrique de jeu ou d'économie de la page se recalcule à partir des seuls
 événements (docs/designs/niveau-2-m2-observabilite.md, Goals, objectif 3 ; plan détaillé,
-point 10). Ce dossier sera protégé au plan détaillé, point 12 bis."""
+point 10). Ce dossier est protégé (plan détaillé, point 12 bis)."""
 
 import shutil
 from pathlib import Path

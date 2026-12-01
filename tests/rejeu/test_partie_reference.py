@@ -200,3 +200,18 @@ def test_un_echec_pendant_l_ecriture_laisse_l_ancienne_revision(
         partie_reference.regenerer(tmp_path / "runs", load_tunables(), affiches.append)
     assert sorted(p.name for p in references.iterdir()) == ["rules-0"]
     assert (ancienne / "reference.json").read_bytes() == contenu
+
+
+@pytest.mark.lent
+def test_jouer_redonne_le_debut_de_la_reference(tmp_path: Path) -> None:
+    """La partie de référence est la partie générée (niveau 2 de M2, plan détaillé, point 12 bis) :
+    ses 1 000 premiers ticks soumettent les mêmes ordres que la référence enregistrée."""
+    run_dir = jouer(tmp_path, load_tunables(), ticks=1_000)
+    journal = OrderLog(run_dir / "orders.sqlite")
+    try:
+        joues = journal.orders_by_tick()
+    finally:
+        journal.close()
+    _, reference = import_jsonl(partie_reference.dossier_de_revision() / "orders.jsonl")
+    assert len(joues) == 1_000
+    assert joues == reference[:1_000]

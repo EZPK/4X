@@ -1,6 +1,6 @@
 """Les notebooks affichent les mêmes valeurs que la page, et n'importent du projet que des modules
 de `fourx.tools` (docs/designs/niveau-2-m2-observabilite.md, Technical Plan, point 8 ; Goals,
-objectif 4 ; plan détaillé, point 10). Ce dossier sera protégé au plan détaillé, point 12 bis."""
+objectif 4 ; plan détaillé, point 10). Ce dossier est protégé (plan détaillé, point 12 bis)."""
 
 import ast
 import shutil

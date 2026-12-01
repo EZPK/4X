@@ -126,6 +126,9 @@ def test_panneau_sur_les_pull_requests_seulement_en_dix_minutes() -> None:
     assert "      PYTHONHASHSEED: 0\n" in tache
     assert "          fetch-depth: 0\n" in tache
     assert "set -o pipefail" in tache
+    assert "ref:" not in tache
+    assert "          persist-credentials: false\n" in tache
+    assert "      - run: uv sync --locked\n" in tache
     assert (
         "uv run --no-project python .github/scripts/panneau_local.py --base HEAD^1"
         ' | tee -a "$GITHUB_STEP_SUMMARY"'
