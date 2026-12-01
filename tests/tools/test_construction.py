@@ -4,7 +4,7 @@ point 11) : une étape en échec n'empêche ni les suivantes ni la page ; code d
 de `construction.json`. Réponses GitHub enregistrées : aucun appel réseau."""
 
 import subprocess
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +38,7 @@ class Page:
         self.panne = panne
         self.appels: list[tuple[Any, ...]] = []
         self.etat_lu: BuildState | None = None
+        self.heure: datetime | None = None
 
     def __call__(
         self,
@@ -49,6 +50,7 @@ class Page:
         now: datetime,
     ) -> None:
         self.appels.append((sortie, generees, parties, github, etat))
+        self.heure = now
         self.etat_lu = read_build(etat)
         if self.panne is not None:
             raise self.panne
@@ -88,7 +90,7 @@ def test_toutes_les_etapes_reussies(tmp_path: Path, capsys: pytest.CaptureFixtur
     assert etat.commit == COMMIT
     assert [e.name for e in etat.steps] == ETAPES
     assert all(e.ok and e.cause is None for e in etat.steps)
-    assert all(e.at.endswith("Z") for e in etat.steps)
+    assert all(datetime.strptime(e.at, "%Y-%m-%dT%H:%M:%SZ") for e in etat.steps)
     assert page.appels == [
         (
             fourx / "accueil",
@@ -100,6 +102,8 @@ def test_toutes_les_etapes_reussies(tmp_path: Path, capsys: pytest.CaptureFixtur
     ]
     assert page.etat_lu is not None
     assert [e.name for e in page.etat_lu.steps] == ETAPES[:3]
+    assert page.heure is not None
+    assert page.heure.utcoffset() == timedelta(0)
     github = read_github(fourx / "github.json")
     assert github.error is None
     assert github.milestone == "M2"
@@ -215,6 +219,7 @@ def test_jouer_la_partie_generee_avec_pythonhashseed_0(
     assert commande[1:] == ["-m", "fourx.tools.panel", "jouer", str(generees)]
     assert options["env"]["PYTHONHASHSEED"] == "0"
     assert options["timeout"] == DUREE_MAXIMALE_S
+    assert (options["capture_output"], options["text"], options["check"]) == (True, True, False)
 
 
 def test_jouer_la_partie_generee_en_echec(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -223,6 +228,16 @@ def test_jouer_la_partie_generee_en_echec(tmp_path: Path, monkeypatch: pytest.Mo
 
     monkeypatch.setattr(subprocess, "run", run)
     assert jouer_la_partie_generee(tmp_path) == "code 3 : ligne 1\nerreur finale"
+
+
+def test_jouer_la_partie_generee_en_echec_sans_sortie(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def run(commande: list[str], **options: Any) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(commande, 1, "", "\n")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert jouer_la_partie_generee(tmp_path) == "code 1"
 
 
 def test_jouer_la_partie_generee_trop_longue(

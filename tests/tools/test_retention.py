@@ -106,3 +106,17 @@ def test_commande_refus(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
     assert principal([str(racine)]) == 2
     assert "parties-generees" in capsys.readouterr().err
     assert len(list(racine.iterdir())) == 10
+
+
+def test_garder_une_seule_partie(tmp_path: Path) -> None:
+    racine = tmp_path / "parties-generees"
+    parties(racine, NOMS[:3])
+    assert conserver(racine, 1) == [racine / NOMS[0], racine / NOMS[1]]
+    assert [p.name for p in racine.iterdir()] == [NOMS[2]]
+
+
+def test_commande_garde_sept_par_defaut(tmp_path: Path) -> None:
+    racine = tmp_path / "parties-generees"
+    parties(racine, NOMS[:9])
+    assert principal([str(racine)]) == 0
+    assert sorted(p.name for p in racine.iterdir()) == NOMS[2:9]
