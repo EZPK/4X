@@ -1,0 +1,12 @@
+# Minuteur de la construction quotidienne (docs/designs/niveau-2-m2-observabilite.md, Technical
+# Plan, point 9) : chaque jour à 03 h 00, heure locale, avec rattrapage au démarrage si le
+# portable était éteint à l'heure prévue.
+[Unit]
+Description=4X : minuteur de la construction quotidienne de la page d'accueil
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

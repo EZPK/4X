@@ -88,6 +88,25 @@ make tests
 - `uv run pytest -m lent` : les fourchettes économiques et la disposition de la carte ;
 - `uv run pytest -m proprietes` : les tests de propriétés.
 
+### La page d'accueil de l'observabilité
+
+Une page statique montre, chaque jour, la santé de l'économie, les parties jouées et l'avancement du projet (`docs/designs/niveau-2-m2-observabilite.md`, Technical Plan, points 8 et 9). Elle est construite chaque nuit à 03 h 00 par un service systemd de l'utilisateur, dans le dossier `observabilite/` du dépôt, exclu du dépôt par `.gitignore`. Le service tient son propre clone de `main`, récupéré anonymement, et ne peut écrire que dans ce dossier et dans le cache d'uv.
+
+Installation, depuis la version stable :
+
+```sh
+make stable
+cd .worktrees/stable
+make installer-accueil
+systemctl --user enable --now fourx-accueil.timer
+```
+
+- `make installer-accueil` copie les deux unités (`outils/systemd/`) dans `~/.config/systemd/user/`, avec les chemins de la machine, les vérifie, puis vérifie que le service ne peut écrire ni dans le dossier personnel ni à la racine du dépôt. **Relancer cette commande quand une pull request change les unités** : la pull request le dit dans son résumé.
+- Premier lancement, sans attendre la nuit : `systemctl --user start fourx-accueil.service` (quelques minutes : la partie générée fait 100 000 ticks). Suivre son déroulement : `journalctl --user -u fourx-accueil.service -f`.
+- Vérification : dans `observabilite/construction.json`, chaque étape (`partie_generee`, `conservation`, `github`, `page`) doit porter `"ok": true`.
+- Ouvrir la page : `xdg-open observabilite/accueil/index.html`.
+- Une partie jouée marquée « à régénérer » se régénère à la main, avec la commande affichée à côté d'elle sur la page : `uv run python -m fourx.tools.segments regenerer <dossier de la partie>`.
+
 ### Organisation du code
 
 Le code vit dans le paquet `fourx`, découpé en paquets aux imports contrôlés en CI :
