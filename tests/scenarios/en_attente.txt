@@ -1,5 +1,1 @@
 # Une entrée par ligne : <fichier>.feature::<titre du scénario>. Voir docs/designs/niveau-2-m0-garde-fous.md, Technical Plan, point 10.
-observabilite.feature::Chaque métrique de jeu ou d'économie de la page se recalcule à partir des seuls segments de la partie générée
-observabilite.feature::Le domaine économie et jeu passe au rouge quand la partie générée viole un invariant, quand elle est incomplète, ou quand la construction a échoué en la jouant
-observabilite.feature::Le domaine économie et jeu passe à l'orange quand une métrique sort de sa fourchette
-observabilite.feature::Le domaine avancement du projet passe au rouge quand un résultat net est un échec ou que l'état des contrôles après fusion est illisible, et à l'orange quand la fraîcheur des contrôles de nuit dépasse 48 h
