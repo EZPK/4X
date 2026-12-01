@@ -104,7 +104,7 @@ def test_champs_de_l_ordre() -> None:
     assert seul.number == 700
     assert seul.category is OrderCategory.PLAYER
     assert (seul.policy_id, seul.policy_version) == (POLICY_ID, POLICY_VERSION)
-    assert (POLICY_ID, POLICY_VERSION) == ("scripted_miner", 2)
+    assert (POLICY_ID, POLICY_VERSION) == ("scripted_miner", 3)
 
 
 def test_numeros_par_rang_de_vaisseau() -> None:

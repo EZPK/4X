@@ -27,7 +27,7 @@ from fourx.schema.observation import DepositView, Observation, OwnShipView
 from fourx.schema.orders import Command, Mine, Move, Order, OrderCategory, Sell
 
 POLICY_ID = "scripted_miner"
-POLICY_VERSION = 2
+POLICY_VERSION = 3
 
 
 def mettre_a_jour(observation: Observation, seen_empty: frozenset[int]) -> frozenset[int]:
