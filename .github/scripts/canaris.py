@@ -53,6 +53,11 @@ COMMANDES = {
         " && uv run pytest -m lent"
     ),
     "mutation": "uv run python .github/scripts/mutation.py --base {base} --tete {tete}",
+    # Niveau 2 de M2, plan détaillé, point 12 bis.
+    "panneau": (
+        "uv sync --locked && uv run --no-project python .github/scripts/panneau_local.py"
+        " --base {base}"
+    ),
 }
 IDENTITE = ["-c", "user.name=canari", "-c", "user.email=canari@invalid"]
 

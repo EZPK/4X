@@ -17,7 +17,12 @@ from pathlib import Path
 
 RACINE = Path(__file__).resolve().parents[2]
 ETIQUETTE = "fichiers protégés modifiés"
-ETIQUETTES_DU_GARDE = (ETIQUETTE, "références régénérées")
+ETIQUETTES_DU_GARDE = (
+    ETIQUETTE,
+    "références régénérées",
+    "version changée",
+    "fourchettes changées",
+)
 
 AMORCAGE_SECURITE = "gh api -X PATCH repos/EZPK/4X --input .github/securite-depot.json"
 AMORCAGE_PUSH = "git push -u origin main"
@@ -48,6 +53,7 @@ REFERENCE_PROTECTION: dict[str, object] = {
             "proprietes",
             "imports",
             "mutation",
+            "panneau",
         ],
     },
     "enforce_admins": True,

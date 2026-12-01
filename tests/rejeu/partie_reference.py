@@ -26,8 +26,6 @@ from unittest import mock
 
 import msgspec
 
-from fourx.__main__ import creer_pnj
-from fourx.clients.npc_host import NpcHost
 from fourx.core import keyed_random
 from fourx.core import step as module_step
 from fourx.core.fingerprints import Fingerprints
@@ -35,12 +33,11 @@ from fourx.core.state import State
 from fourx.core.tunables import Tunables
 from fourx.core.version import RULES_REVISION
 from fourx.core.world import generate, npc_count
-from fourx.policies.scripted_miner import decide
 from fourx.schema.orders import SubmittedOrder
-from fourx.server.game import Game
 from fourx.server.order_log import OrderLog, import_jsonl
 from fourx.tools.divergence import first_divergence, texte
 from fourx.tools.economy import WindowStats
+from fourx.tools.generated_game import play
 from fourx.tools.segments import read_events
 from tests.economie.bornes import Bornes, bornes, ecarts
 
@@ -73,13 +70,9 @@ def lire_reference(dossier: Path) -> Reference:
 
 
 def jouer(runs_dir: Path, tunables: Tunables, ticks: int = TICKS) -> Path:
-    """Joue la partie de référence ; rend son dossier de partie."""
-    jeu = Game(runs_dir, GRAINE, tunables)
-    for ident in creer_pnj(jeu, GRAINE, tunables):
-        jeu.attach(ident, NpcHost(ident, decide))
-    jeu.advance(ticks)
-    jeu.close()
-    return jeu.run_dir
+    """Joue la partie de référence, qui est la partie générée (niveau 2 de M2, Technical Plan,
+    point 12 : il n'en existe qu'une définition) ; rend son dossier de partie."""
+    return play(runs_dir, tunables, seed=GRAINE, ticks=ticks)
 
 
 @dataclass

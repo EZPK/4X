@@ -618,6 +618,8 @@ def test_pr_create_sans_body_file_refuse(lancer: Callable[..., int], commande: s
         "gh issue edit 1 --remove-label 'fichiers protégés modifiés'",
         "gh pr edit 1 --remove-label 'références régénérées'",
         "gh pr edit 1 --remove-label=autre,'références régénérées'",
+        "gh pr edit 1 --remove-label 'version changée'",
+        "gh pr edit 1 --remove-label 'fourchettes changées'",
     ],
 )
 def test_retrait_etiquette_du_garde_refuse(lancer: Callable[..., int], commande: str) -> None:

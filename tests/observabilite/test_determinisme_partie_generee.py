@@ -1,6 +1,6 @@
 """La partie générée est reproductible sous deux valeurs de `PYTHONHASHSEED`
 (docs/designs/niveau-2-m2-observabilite.md, Technical Plan, point 12 ; plan détaillé, point 9).
-Ce dossier sera protégé au plan détaillé, point 12 bis."""
+Ce dossier est protégé (plan détaillé, point 12 bis)."""
 
 import os
 import subprocess

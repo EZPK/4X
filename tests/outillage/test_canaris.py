@@ -163,11 +163,27 @@ def test_les_canaris_du_depot_se_lisent(canaris: ModuleType) -> None:
     assert sorted(c.controle for c in lus) == [
         "imports",
         "mutation",
+        "panneau",
         "proprietes",
         "rejeu",
         "tests",
         "tests",
     ]
+
+
+def test_les_ancres_des_canaris_du_depot_s_appliquent(canaris: ModuleType, racine: Path) -> None:
+    """Un remaniement du code visé casse ce test tout de suite, pas la suite de nuit."""
+    for canari in canaris.lire_tous():
+        for modification in canari.modifications:
+            source = (racine / modification.fichier).read_text(encoding="utf-8")
+            assert canaris.appliquer(source, modification) != source, canari.nom
+
+
+def test_commande_du_panneau(canaris: ModuleType) -> None:
+    assert canaris.COMMANDES["panneau"] == (
+        "uv sync --locked && uv run --no-project python .github/scripts/panneau_local.py"
+        " --base {base}"
+    )
 
 
 @pytest.fixture
