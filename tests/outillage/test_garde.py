@@ -1,4 +1,5 @@
-"""Tests de `.github/scripts/motifs.py` et `.github/scripts/garde.py` (plan détaillé, point 26)."""
+"""Tests de `.github/scripts/motifs.py` et `.github/scripts/garde.py` (niveau 2 de M0, plan
+détaillé, point 26 ; niveau 2 de M2, plan détaillé, point 12)."""
 
 import json
 from collections.abc import Callable
@@ -111,7 +112,7 @@ def test_fichier_ordinaire_etiquette_absente_rien(garde: ModuleType) -> None:
     assert resultat["description"] == "texte"
     assert resultat["resume"] == "Aucun chemin protégé modifié."
     assert resultat["erreur"] == ""
-    assert [e["decision"] for e in resultat["etiquettes"]] == ["rien", "rien"]
+    assert [e["decision"] for e in resultat["etiquettes"]] == ["rien"] * 4
 
 
 def test_fichier_ordinaire_etiquette_presente_retirer(garde: ModuleType) -> None:
@@ -120,13 +121,13 @@ def test_fichier_ordinaire_etiquette_presente_retirer(garde: ModuleType) -> None
 
 
 def test_bloc_retire_sans_chemin_protege(garde: ModuleType) -> None:
-    ancienne = garde.construire_bloc(["CLAUDE.md"]) + "\n\nrésumé EGM"
+    ancienne = garde.bloc_des_proteges(["CLAUDE.md"]) + "\n\nrésumé EGM"
     resultat = garde.analyser(["CLAUDE.md"], [("src/a.py", None)], evenement(ancienne))
     assert resultat["description"] == "résumé EGM"
 
 
 def test_bloc_remplace_jamais_duplique(garde: ModuleType) -> None:
-    ancien = garde.construire_bloc(["vieux.md"])
+    ancien = garde.bloc_des_proteges(["vieux.md"])
     description = f"{ancien}\n\nrésumé EGM\n\n{ancien}"
     resultat = garde.analyser(["CLAUDE.md"], [("CLAUDE.md", None)], evenement(description))
     assert resultat["description"].count(garde.DEBUT) == 1
@@ -139,14 +140,14 @@ def test_bloc_remplace_jamais_duplique(garde: ModuleType) -> None:
 @pytest.mark.parametrize("body", [None, ""])
 def test_description_vide(garde: ModuleType, body: str | None) -> None:
     resultat = garde.analyser(["CLAUDE.md"], [("CLAUDE.md", None)], evenement(body))
-    assert resultat["description"] == garde.construire_bloc(["CLAUDE.md"]) + "\n"
+    assert resultat["description"] == garde.bloc_des_proteges(["CLAUDE.md"]) + "\n"
     resultat = garde.analyser(["CLAUDE.md"], [("a.py", None)], evenement(body))
     assert resultat["description"] == ""
 
 
 def test_nom_hostile_echappe(garde: ModuleType) -> None:
     nom = "docs/adr/a`b\n<!-- garde:fin -->\r.md"
-    bloc = garde.construire_bloc([nom])
+    bloc = garde.bloc_des_proteges([nom])
     assert "`docs/adr/a\\u0060b\\n<!-- garde:fin -->\\r.md`" in bloc
     assert bloc.count("\n") == 4
 
@@ -155,7 +156,7 @@ def test_contenu_du_resume(garde: ModuleType) -> None:
     resultat = garde.analyser(
         ["CLAUDE.md", "docs/**"], [("CLAUDE.md", None), ("docs/a.md", None)], evenement("x")
     )
-    assert resultat["resume"] == garde.construire_bloc(["CLAUDE.md", "docs/a.md"])
+    assert resultat["resume"] == garde.bloc_des_proteges(["CLAUDE.md", "docs/a.md"])
     assert "- `CLAUDE.md`" in resultat["resume"]
     assert "- `docs/a.md`" in resultat["resume"]
 
@@ -178,8 +179,9 @@ def test_principal_codes_de_sortie(garde: ModuleType, tmp_path: Path) -> None:
 
 
 REFERENCE = [("tests/references/rules-1/reference.json", None)]
-VERSION_0 = "RULES_REVISION = 0\n"
-VERSION_1 = "RULES_REVISION: int = 1\n"
+FICHIER_VERSION = "src/fourx/core/version.py"
+VERSION_0 = {FICHIER_VERSION: "RULES_REVISION = 0\n"}
+VERSION_1 = {FICHIER_VERSION: "RULES_REVISION: int = 1\n"}
 
 
 def decisions(resultat: dict[str, Any]) -> dict[str, str]:
@@ -190,7 +192,12 @@ def test_references_modifiees_posent_l_etiquette(garde: ModuleType) -> None:
     resultat = garde.analyser(
         ["tests/references/**"], REFERENCE, evenement(), VERSION_0, VERSION_1, ["rules-1"]
     )
-    assert decisions(resultat) == {ETIQUETTE: "poser", garde.ETIQUETTE_REFERENCES: "poser"}
+    assert decisions(resultat) == {
+        ETIQUETTE: "poser",
+        garde.ETIQUETTE_REFERENCES: "poser",
+        garde.ETIQUETTE_VERSION: "poser",
+        garde.ETIQUETTE_FOURCHETTES: "rien",
+    }
     assert resultat["erreur"] == ""
 
 
@@ -204,15 +211,25 @@ def test_etiquette_references_retiree_sans_references(garde: ModuleType) -> None
     ("base", "tete", "dossiers", "message"),
     [
         (VERSION_0, VERSION_0, ["rules-0"], "doit passer de 0 à 1"),
-        (VERSION_0, "RULES_REVISION = 2\n", ["rules-2"], "doit passer de 0 à 1"),
+        (VERSION_0, {FICHIER_VERSION: "RULES_REVISION = 2\n"}, ["rules-2"], "doit passer de 0 à 1"),
         (VERSION_0, VERSION_1, [], "seul dossier rules-1"),
         (VERSION_0, VERSION_1, ["rules-0", "rules-1"], "seul dossier rules-1"),
-        ("", VERSION_1, ["rules-1"], "illisible"),
-        (VERSION_0, "RULES_REVISION = 1\nRULES_REVISION = 2\n", ["rules-1"], "illisible"),
+        ({}, VERSION_1, ["rules-1"], "illisible"),
+        ({FICHIER_VERSION: ""}, VERSION_1, ["rules-1"], "illisible"),
+        (
+            VERSION_0,
+            {FICHIER_VERSION: "RULES_REVISION = 1\nRULES_REVISION = 2\n"},
+            ["rules-1"],
+            "illisible",
+        ),
     ],
 )
 def test_regle_plus_un_refusee(
-    garde: ModuleType, base: str, tete: str, dossiers: list[str], message: str
+    garde: ModuleType,
+    base: dict[str, str],
+    tete: dict[str, str],
+    dossiers: list[str],
+    message: str,
 ) -> None:
     resultat = garde.analyser(["tests/references/**"], REFERENCE, evenement(), base, tete, dossiers)
     assert message in resultat["erreur"]
@@ -220,10 +237,10 @@ def test_regle_plus_un_refusee(
 
 
 def test_lecture_de_la_revision_sans_executer(garde: ModuleType) -> None:
-    assert garde.lire_revision("x = 1\nRULES_REVISION = 3\n") == 3
-    assert garde.lire_revision("RULES_REVISION: int = 4\n") == 4
-    assert garde.lire_revision("RULES_REVISION = compute()\n") is None
-    assert garde.lire_revision("") is None
+    assert garde.lire_version("x = 1\nRULES_REVISION = 3\n", "RULES_REVISION") == 3
+    assert garde.lire_version("RULES_REVISION: int = 4\n", "RULES_REVISION") == 4
+    assert garde.lire_version("RULES_REVISION = compute()\n", "RULES_REVISION") is None
+    assert garde.lire_version("", "RULES_REVISION") is None
 
 
 def test_principal_avec_les_fichiers_de_la_tete(garde: ModuleType, tmp_path: Path) -> None:
@@ -236,10 +253,11 @@ def test_principal_avec_les_fichiers_de_la_tete(garde: ModuleType, tmp_path: Pat
     )
     evt = tmp_path / "evenement.json"
     evt.write_text(json.dumps(evenement()), encoding="utf-8")
-    base = tmp_path / "base.py"
-    base.write_text(VERSION_0, encoding="utf-8")
-    tete = tmp_path / "tete.py"
-    tete.write_text(VERSION_0, encoding="utf-8")
+    base = tmp_path / "versions-base"
+    tete = tmp_path / "versions-tete"
+    for dossier in (base, tete):
+        (dossier / FICHIER_VERSION).parent.mkdir(parents=True)
+        (dossier / FICHIER_VERSION).write_text("RULES_REVISION = 0\n", encoding="utf-8")
     refs = tmp_path / "refs.txt"
     refs.write_text("rules-0\n", encoding="utf-8")
     sortie = tmp_path / "sortie.json"
@@ -252,12 +270,129 @@ def test_principal_avec_les_fichiers_de_la_tete(garde: ModuleType, tmp_path: Pat
         str(evt),
         "--sortie",
         str(sortie),
-        "--version-base",
+        "--versions-base",
         str(base),
-        "--version-tete",
+        "--versions-tete",
         str(tete),
         "--references-tete",
         str(refs),
     ]
     assert garde.principal(arguments) == 0
     assert "doit passer de 0 à 1" in json.loads(sortie.read_text(encoding="utf-8"))["erreur"]
+
+
+# --- Versions changées et fourchettes changées (niveau 2 de M2, plan détaillé, point 12)
+
+POLITIQUE = "src/fourx/policies/scripted_miner.py"
+PANNEAU = "src/fourx/tools/generated_game.py"
+
+
+def textes(**valeurs: int) -> dict[str, str]:
+    """Les quatre fichiers des versions, aux valeurs données (0 par défaut)."""
+    noms = {
+        FICHIER_VERSION: "RULES_REVISION",
+        POLITIQUE: "POLICY_VERSION",
+        "src/fourx/schema/events.py": "EVENT_SCHEMA_VERSION",
+        PANNEAU: "PANEL_REVISION",
+    }
+    return {chemin: f"{nom} = {valeurs.get(nom, 0)}\n" for chemin, nom in noms.items()}
+
+
+def test_version_changee_pose_l_etiquette_et_le_bloc(garde: ModuleType) -> None:
+    resultat = garde.analyser(
+        [], [("src/a.py", None)], evenement("résumé"), textes(), textes(PANEL_REVISION=1)
+    )
+    assert decisions(resultat)[garde.ETIQUETTE_VERSION] == "poser"
+    bloc = garde.bloc_des_versions([("PANEL_REVISION", 0, 1)])
+    assert resultat["description"] == f"{bloc}\n\nrésumé"
+    assert "- `PANEL_REVISION` : 0 → 1" in bloc
+    assert garde.RENVOI_PANNEAU == "L'écart est dans le résumé de la tâche panneau."
+    assert bloc.startswith(garde.DEBUT_VERSIONS) and bloc.endswith(garde.FIN_VERSIONS)
+    assert bloc in resultat["resume"]
+
+
+def test_bloc_des_versions_apres_celui_des_chemins_proteges(garde: ModuleType) -> None:
+    resultat = garde.analyser(
+        ["src/**"],
+        [(POLITIQUE, None)],
+        evenement("résumé"),
+        textes(),
+        textes(POLICY_VERSION=3, RULES_REVISION=2),
+    )
+    proteges = garde.bloc_des_proteges([POLITIQUE])
+    versions = garde.bloc_des_versions([("RULES_REVISION", 0, 2), ("POLICY_VERSION", 0, 3)])
+    assert resultat["description"] == f"{proteges}\n\n{versions}\n\nrésumé"
+
+
+def test_bloc_des_versions_remplace_jamais_duplique(garde: ModuleType) -> None:
+    ancien = garde.bloc_des_versions([("POLICY_VERSION", 1, 2)])
+    description = f"{ancien}\n\nrésumé\n\n{ancien}"
+    resultat = garde.analyser(
+        [], [("src/a.py", None)], evenement(description), textes(), textes(PANEL_REVISION=1)
+    )
+    assert resultat["description"].count(garde.DEBUT_VERSIONS) == 1
+    assert "POLICY_VERSION" not in resultat["description"]
+    assert "PANEL_REVISION" in resultat["description"]
+
+
+def test_aucune_version_changee_retire_l_etiquette_et_le_bloc(garde: ModuleType) -> None:
+    ancien = garde.bloc_des_versions([("PANEL_REVISION", 0, 1)])
+    resultat = garde.analyser(
+        [],
+        [("src/a.py", None)],
+        evenement(f"{ancien}\n\nrésumé", [garde.ETIQUETTE_VERSION]),
+        textes(PANEL_REVISION=1),
+        textes(PANEL_REVISION=1),
+    )
+    assert decisions(resultat)[garde.ETIQUETTE_VERSION] == "retirer"
+    assert resultat["description"] == "résumé"
+    assert "Versions changées" not in resultat["resume"]
+
+
+def test_version_illisible_d_un_cote_est_un_changement(garde: ModuleType) -> None:
+    tete = textes() | {PANNEAU: "PANEL_REVISION = calcul()\n<!-- garde-versions:fin -->\n"}
+    resultat = garde.analyser([], [("src/a.py", None)], evenement(), textes(), tete)
+    assert decisions(resultat)[garde.ETIQUETTE_VERSION] == "poser"
+    assert "- `PANEL_REVISION` : 0 → illisible" in resultat["description"]
+    assert "calcul" not in resultat["description"]
+    assert resultat["description"].count(garde.FIN_VERSIONS) == 1
+
+
+def test_sans_fichiers_des_versions_aucun_changement(garde: ModuleType) -> None:
+    resultat = garde.analyser([], [("src/a.py", None)], evenement())
+    assert decisions(resultat)[garde.ETIQUETTE_VERSION] == "rien"
+
+
+@pytest.mark.parametrize(
+    "fichier", [("src/fourx/tools/ranges.py", None), ("ailleurs.py", "src/fourx/tools/ranges.py")]
+)
+def test_fourchettes_changees(garde: ModuleType, fichier: tuple[str, str | None]) -> None:
+    resultat = garde.analyser([], [fichier], evenement())
+    assert decisions(resultat)[garde.ETIQUETTE_FOURCHETTES] == "poser"
+
+
+def test_fourchettes_inchangees_retire_l_etiquette(garde: ModuleType) -> None:
+    resultat = garde.analyser(
+        [], [("src/fourx/tools/metrics.py", None)], evenement("", [garde.ETIQUETTE_FOURCHETTES])
+    )
+    assert decisions(resultat)[garde.ETIQUETTE_FOURCHETTES] == "retirer"
+
+
+def test_principal_lit_les_dossiers_des_versions(garde: ModuleType, tmp_path: Path) -> None:
+    chemins = tmp_path / "chemins.txt"
+    chemins.write_text("CLAUDE.md\n", encoding="utf-8")
+    fichiers = tmp_path / "fichiers.jsonl"
+    fichiers.write_text('{"filename": "src/a.py", "previous_filename": null}\n', encoding="utf-8")
+    evt = tmp_path / "evenement.json"
+    evt.write_text(json.dumps(evenement()), encoding="utf-8")
+    for dossier, valeur in (("versions-base", 0), ("versions-tete", 5)):
+        for chemin, texte in textes(POLICY_VERSION=valeur).items():
+            (tmp_path / dossier / chemin).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / dossier / chemin).write_text(texte, encoding="utf-8")
+    sortie = tmp_path / "sortie.json"
+    arguments = ["--chemins", str(chemins), "--fichiers", str(fichiers), "--evenement", str(evt)]
+    arguments += ["--sortie", str(sortie), "--versions-base", str(tmp_path / "versions-base")]
+    arguments += ["--versions-tete", str(tmp_path / "versions-tete")]
+    assert garde.principal(arguments) == 0
+    resultat = json.loads(sortie.read_text(encoding="utf-8"))
+    assert "- `POLICY_VERSION` : 0 → 5" in resultat["description"]

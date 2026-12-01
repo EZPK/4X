@@ -102,6 +102,17 @@ def test_garde_ne_recupere_que_la_branche_de_base() -> None:
     assert "persist-credentials: false" in texte
 
 
+def test_garde_lit_les_versions_par_le_lecteur_unique() -> None:
+    """Niveau 2 de M2, plan détaillé, point 12 : les chemins viennent de `versions.py`, et les
+    deux dossiers sont passés à `garde.py`."""
+    texte = textes()["garde.yml"]
+    assert "- name: Lire les versions\n" in texte
+    assert "python .github/scripts/versions.py --chemins" in texte
+    assert '--versions-base "$RUNNER_TEMP/versions-base"' in texte
+    assert '--versions-tete "$RUNNER_TEMP/versions-tete"' in texte
+    assert "--version-base " not in texte and "--version-tete " not in texte
+
+
 def test_aucune_tache_obligatoire_n_a_de_nom() -> None:
     trouvees: set[str] = set()
     for nom, texte in textes().items():
