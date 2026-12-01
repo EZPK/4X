@@ -1,0 +1,30 @@
+# Construction quotidienne de la page d'accueil de l'observabilité
+# (docs/designs/niveau-2-m2-observabilite.md, Technical Plan, point 9 ; plan détaillé, point 11).
+# Installée par copie avec `make installer-accueil`, lancée depuis la version stable : les
+# marqueurs @…@ y sont remplacés par les chemins de la machine. Relancer cette commande quand une
+# pull request change ce fichier.
+[Unit]
+Description=4X : construction quotidienne de la page d'accueil de l'observabilité
+StartLimitIntervalSec=15min
+StartLimitBurst=10
+
+[Service]
+Type=oneshot
+WorkingDirectory=@FOURX_DIR@
+Environment=FOURX_DIR=@FOURX_DIR@
+Environment=FOURX_PARTIES=@FOURX_PARTIES@
+Environment=PATH=@UV_DIR@:/usr/bin:/bin
+Environment=UV_PYTHON=@PYTHON@
+Environment=UV_PYTHON_DOWNLOADS=never
+Environment=GIT_TERMINAL_PROMPT=0
+Environment=GIT_CEILING_DIRECTORIES=@FOURX_DIR@
+# Le clone dédié, récupéré anonymement en HTTPS, sans aucun identifiant.
+ExecStartPre=/bin/sh -c 'test -d @FOURX_DIR@/depot/.git || git -c credential.helper= clone --quiet https://github.com/EZPK/4X.git @FOURX_DIR@/depot'
+ExecStart=/bin/sh @FOURX_DIR@/depot/outils/accueil.sh
+# Couvre un rattrapage au démarrage avant que le réseau soit connecté : toutes les minutes, dix
+# fois au plus.
+Restart=on-failure
+RestartSec=60
+# Écriture limitée : contre une erreur du code, pas contre un code malveillant.
+ProtectHome=read-only
+ReadWritePaths=@FOURX_DIR@ %h/.cache/uv %h/.local/share/uv/python
