@@ -16,7 +16,19 @@ RACINE = Path(__file__).resolve().parents[2]
 SERVICE = RACINE / "outils" / "systemd" / "fourx-accueil.service"
 MINUTEUR = RACINE / "outils" / "systemd" / "fourx-accueil.timer"
 SCRIPT = RACINE / "outils" / "accueil.sh"
-MAKEFILE = RACINE / "Makefile"
+# Le contrôle de mutation copie le projet dans `mutants/`, sans le Makefile (`also_copy` de
+# setup.cfg) : le Makefile est lu à la racine du dépôt git, qui contient `mutants/`.
+MAKEFILE = (
+    Path(
+        subprocess.run(
+            ["git", "-C", str(RACINE), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    )
+    / "Makefile"
+)
 MARQUEURS = {"@FOURX_DIR@", "@FOURX_PARTIES@", "@UV_DIR@", "@PYTHON@"}
 DEPOT_ANONYME = "https://github.com/EZPK/4X.git"
 ECRITURE_PERMISE = ["@FOURX_DIR@", "%h/.cache/uv", "%h/.local/share/uv/python"]
@@ -86,11 +98,14 @@ def test_service_ecriture_limitee_a_observabilite_et_au_cache_d_uv() -> None:
 
 
 def test_installation_verifie_les_memes_limites_que_le_service() -> None:
+    """Les témoins d'écriture sont lancés avec les directives lues dans l'unité installée."""
     makefile = MAKEFILE.read_text(encoding="utf-8")
-    attendu = " ".join(ECRITURE_PERMISE).replace("@FOURX_DIR@", "$(OBSERVABILITE)")
-    attendu = attendu.replace("%h", "$(HOME)")
-    assert f'-p "ReadWritePaths={attendu}"' in makefile
-    assert "-p ProtectHome=read-only" in makefile
+    assert 'installe="$(UNITES_SYSTEMD)/fourx-accueil.service"' in makefile
+    assert "protection=$$(grep '^ProtectHome=' \"$$installe\")" in makefile
+    assert 'ecriture=$$(grep \'^ReadWritePaths=\' "$$installe" | sed "s|%h|$(HOME)|g")' in (
+        makefile
+    )
+    assert makefile.count('-p "$$protection" -p "$$ecriture"') == 2
     assert "OBSERVABILITE := $(RACINE)/observabilite" in makefile
 
 

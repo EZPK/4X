@@ -60,8 +60,6 @@ accueil:
 # n'active rien : voir le README (`systemctl --user enable --now fourx-accueil.timer`).
 UNITES_SYSTEMD ?= $(HOME)/.config/systemd/user
 OBSERVABILITE := $(RACINE)/observabilite
-LIMITES_D_ECRITURE := -p ProtectHome=read-only \
-	-p "ReadWritePaths=$(OBSERVABILITE) $(HOME)/.cache/uv $(HOME)/.local/share/uv/python"
 
 installer-accueil:
 	@set -eu; \
@@ -83,15 +81,18 @@ installer-accueil:
 	done; \
 	systemd-analyze --user verify "$(UNITES_SYSTEMD)/fourx-accueil.service" \
 		"$(UNITES_SYSTEMD)/fourx-accueil.timer"; \
+	installe="$(UNITES_SYSTEMD)/fourx-accueil.service"; \
+	protection=$$(grep '^ProtectHome=' "$$installe"); \
+	ecriture=$$(grep '^ReadWritePaths=' "$$installe" | sed "s|%h|$(HOME)|g"); \
 	permis="$(OBSERVABILITE)/.fourx-temoin-accueil"; \
-	if ! systemd-run --user --wait --quiet --collect $(LIMITES_D_ECRITURE) \
+	if ! systemd-run --user --wait --quiet --collect -p "$$protection" -p "$$ecriture" \
 		/bin/sh -c "touch '$$permis'"; then \
 		echo "écriture refusée dans le dossier permis : systemd-run ne peut pas vérifier les limites" >&2; \
 		exit 1; \
 	fi; \
 	rm -f "$$permis"; \
 	for temoin in "$(HOME)/.fourx-temoin-accueil" "$(RACINE)/.fourx-temoin-accueil"; do \
-		if systemd-run --user --wait --quiet --collect $(LIMITES_D_ECRITURE) \
+		if systemd-run --user --wait --quiet --collect -p "$$protection" -p "$$ecriture" \
 			/bin/sh -c "touch '$$temoin'" 2>/dev/null; then \
 			rm -f "$$temoin"; \
 			echo "écriture non refusée hors des dossiers permis : $$temoin" >&2; \
