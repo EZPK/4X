@@ -23,6 +23,8 @@ OBLIGATOIRES = {
     "proprietes",
     "imports",
     "mutation",
+    # Tâche de M2 (niveau 2 de M2, plan détaillé, point 12 bis).
+    "panneau",
 }
 
 
@@ -111,6 +113,23 @@ def test_garde_lit_les_versions_par_le_lecteur_unique() -> None:
     assert '--versions-base "$RUNNER_TEMP/versions-base"' in texte
     assert '--versions-tete "$RUNNER_TEMP/versions-tete"' in texte
     assert "--version-base " not in texte and "--version-tete " not in texte
+
+
+def test_panneau_sur_les_pull_requests_seulement_en_dix_minutes() -> None:
+    """Niveau 2 de M2, plan détaillé, point 12 bis."""
+    texte = textes()["ci.yml"]
+    debut = texte.index("\n  panneau:\n")
+    suivante = re.search(r"^  [a-z-]+:$", texte[debut + 2 :], re.MULTILINE)
+    tache = texte[debut : debut + 2 + suivante.start()] if suivante else texte[debut:]
+    assert "    if: github.event_name == 'pull_request'\n" in tache
+    assert "    timeout-minutes: 10\n" in tache
+    assert "      PYTHONHASHSEED: 0\n" in tache
+    assert "          fetch-depth: 0\n" in tache
+    assert "set -o pipefail" in tache
+    assert (
+        "uv run --no-project python .github/scripts/panneau_local.py --base HEAD^1"
+        ' | tee -a "$GITHUB_STEP_SUMMARY"'
+    ) in tache
 
 
 def test_aucune_tache_obligatoire_n_a_de_nom() -> None:

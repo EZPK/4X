@@ -3,7 +3,7 @@
     "strict": true,
     "contexts": [
       "lint", "typage", "gitleaks", "termes-interdits", "tests-outillage", "garde",
-      "en-attente", "tests", "rejeu", "proprietes", "imports", "mutation"
+      "en-attente", "tests", "rejeu", "proprietes", "imports", "mutation", "panneau"
     ]
   },
   "enforce_admins": true,

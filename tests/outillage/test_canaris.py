@@ -163,6 +163,7 @@ def test_les_canaris_du_depot_se_lisent(canaris: ModuleType) -> None:
     assert sorted(c.controle for c in lus) == [
         "imports",
         "mutation",
+        "panneau",
         "proprietes",
         "rejeu",
         "tests",

@@ -53,7 +53,7 @@ def test_lignes_vides_et_commentaires_ignores(motifs: ModuleType) -> None:
 
 def test_vraie_liste_des_chemins_proteges(motifs: ModuleType, racine: Path) -> None:
     liste = motifs.lire_fichier_motifs(racine / ".github/chemins-proteges.txt")
-    assert len(liste) == 31
+    assert len(liste) == 32
     for chemin in (
         "pyproject.toml",
         "uv.lock",
@@ -64,6 +64,7 @@ def test_vraie_liste_des_chemins_proteges(motifs: ModuleType, racine: Path) -> N
         "tests/rejeu/test_rejeu.py",
         "tests/economie/bornes.py",
         "tests/core/test_determinisme_statique.py",
+        "tests/observabilite/test_recalcul.py",
     ):
         assert motifs.est_couvert(chemin, liste)
     assert not motifs.est_couvert("tests/core/test_step.py", liste)
