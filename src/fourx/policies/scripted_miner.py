@@ -63,7 +63,7 @@ def _gisement_vise(
             if d.ore_id == indice + 1 and d.id not in seen_empty and d.system_id in dist
         ]
         if candidats:
-            return min(candidats, key=lambda d: (dist[d.system_id], d.id))
+            return max(candidats, key=lambda d: (dist[d.system_id], d.id))
     return None
 
 
