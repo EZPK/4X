@@ -83,6 +83,19 @@ def _(FENETRE, MOTIFS, metriques, mo):
 
 
 @app.cell
+def _(mo, partie):
+    from fourx.tools.homepage import economy_values, values_html
+
+    mo.vstack(
+        [
+            mo.md("## Valeurs de la page d'accueil (même calcul que la page)"),
+            mo.Html(values_html(economy_values(partie))),
+        ]
+    )
+    return
+
+
+@app.cell
 def _(mo):
     from fourx.tools.status import generated_game_ranges
 
@@ -124,22 +137,26 @@ def _(mo, partie):
 
 @app.cell
 def _(mo, partie):
+    from fourx.tools.segments import IncompleteRun as _Illisible
     from fourx.tools.segments import connect
 
-    with connect(partie) as _connexion:
-        _lignes = []
-        for (_type,) in _connexion.execute("SHOW TABLES").fetchall():
-            _nombre, _premier, _dernier = _connexion.execute(
-                f'SELECT count(*), min(tick), max(tick) FROM "{_type}"'
-            ).fetchone()
-            _lignes.append(
-                {
-                    "type": _type,
-                    "nombre": _nombre,
-                    "premier tick": _premier,
-                    "dernier tick": _dernier,
-                }
-            )
+    _lignes = []
+    try:
+        with connect(partie) as _connexion:
+            for (_type,) in _connexion.execute("SHOW TABLES").fetchall():
+                _nombre, _premier, _dernier = _connexion.execute(
+                    f'SELECT count(*), min(tick), max(tick) FROM "{_type}"'
+                ).fetchone()
+                _lignes.append(
+                    {
+                        "type": _type,
+                        "nombre": _nombre,
+                        "premier tick": _premier,
+                        "dernier tick": _dernier,
+                    }
+                )
+    except _Illisible as _erreur:
+        _lignes = [{"type": f"partie non lisible : {_erreur.state.value}"}]
     mo.vstack([mo.md("## Événements par type (DuckDB, exploration)"), mo.ui.table(_lignes)])
     return
 

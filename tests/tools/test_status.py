@@ -1,6 +1,9 @@
 """Tests du statut du domaine « économie et jeu » (docs/designs/niveau-2-m2-observabilite.md,
 Technical Plan, points 5 et 8 ; plan détaillé, point 8)."""
 
+from datetime import timedelta
+from pathlib import Path
+
 import msgspec
 import msgspec.json
 import msgspec.structs
@@ -14,11 +17,19 @@ from fourx.tools.ranges import Ranges, metric_ranges
 from fourx.tools.status import (
     BuildState,
     BuildStep,
+    GithubState,
     Status,
+    WorkflowState,
     economy_status,
+    freshness,
     generated_game_ranges,
+    instant,
+    progress_status,
+    read_build,
+    read_github,
 )
 
+LUE = "2026-12-01T03:00:00Z"
 FOURCHETTES = Ranges(
     money_supply_growth=(0, 1000),
     issued_by_reason=(1, 1000),
@@ -180,3 +191,37 @@ def test_fourchettes_de_la_partie_generee() -> None:
     assert generated_game_ranges(reglages) == attendu
     autres = msgspec.structs.replace(reglages, tax_rate_bp=2000)
     assert generated_game_ranges(autres).velocity != attendu.velocity
+
+
+# --- Avancement du projet (plan détaillé, point 10) : cas que les tests de la page ne couvrent pas
+
+
+def etat_github(erreur: str | None = None, age_s: int = 0, nuit: bool = True) -> GithubState:
+    workflows = {"ci.yml": WorkflowState(net_conclusion="success", net_run_at=LUE)}
+    if nuit:
+        lancee = (instant(LUE) - timedelta(seconds=age_s)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        workflows["nuit.yml"] = WorkflowState(net_conclusion="success", net_run_at=lancee)
+    return GithubState(
+        read_at=LUE, error=erreur, workflows=workflows, milestone="M2", open_pulls=(), merged=()
+    )
+
+
+def test_freshness_sans_valeur_si_erreur_meme_avec_nuit_ou_sans_nuit() -> None:
+    assert freshness(etat_github(erreur="réseau injoignable"), instant(LUE)) is None
+    assert freshness(etat_github(nuit=False), instant(LUE)) is None
+    assert freshness(etat_github(age_s=90), instant(LUE)) == 90
+
+
+def test_fraicheur_nulle_est_dans_la_fourchette() -> None:
+    assert progress_status(etat_github(age_s=0), instant(LUE), FOURCHETTES).level == "green"
+    futur = progress_status(etat_github(age_s=-1), instant(LUE), FOURCHETTES)
+    assert futur == Status(level="orange", cause="contrôles de nuit vieux de -1 h, au-delà de 48 h")
+
+
+def test_read_github_et_read_build(tmp_path: Path) -> None:
+    fichier = tmp_path / "github.json"
+    fichier.write_bytes(msgspec.json.encode(etat_github(age_s=5)))
+    assert read_github(fichier) == etat_github(age_s=5)
+    build = tmp_path / "construction.json"
+    build.write_bytes(msgspec.json.encode(construction("github", "x")))
+    assert read_build(build) == construction("github", "x")

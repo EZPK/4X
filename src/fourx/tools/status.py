@@ -7,12 +7,20 @@ Technical Plan, points 5, 8 et 13 ; plan détaillé, point 8).
   (`invariants.jsonl` absent), ou si un invariant est violé ;
 - orange si une métrique mesurable sort de sa fourchette sur une fenêtre ;
 - vert sinon.
-« Avancement du projet » (`GithubState`, `progress_status`) vient au plan détaillé, point 10.
+« Avancement du projet », sur les données GitHub lues par la construction (`github.json`) :
+- rouge si l'état des contrôles après fusion est illisible, ou si le résultat net de `ci.yml` ou
+  de `nuit.yml` est un échec (`failure`, `timed_out`, `startup_failure`) ;
+- orange si la fraîcheur des contrôles de nuit (l'âge du résultat net de `nuit.yml`) sort de sa
+  fourchette ;
+- vert sinon.
 """
 
+from datetime import datetime
+from pathlib import Path
 from typing import Literal
 
 import msgspec
+import msgspec.json
 
 from fourx.core.tunables import Tunables
 from fourx.core.world import generate, npc_count
@@ -48,6 +56,37 @@ class BuildStep(msgspec.Struct, frozen=True):
     ok: bool
     cause: str | None
     at: str
+
+
+class WorkflowState(msgspec.Struct, frozen=True):
+    """Le résultat net d'un fichier de CI : la conclusion et l'heure de son exécution."""
+
+    net_conclusion: str
+    net_run_at: str
+
+
+class OpenPull(msgspec.Struct, frozen=True):
+    number: int
+    title: str
+    created_at: str
+
+
+class MergedPull(msgspec.Struct, frozen=True):
+    number: int
+    title: str
+    merged_at: str
+
+
+class GithubState(msgspec.Struct, frozen=True):
+    """Le contenu de `github.json` (Technical Plan, point 13) ; `error` porte la cause quand
+    l'état des contrôles après fusion ne peut pas être lu."""
+
+    read_at: str
+    error: str | None
+    workflows: dict[str, WorkflowState]
+    milestone: str | None
+    open_pulls: tuple[OpenPull, ...]
+    merged: tuple[MergedPull, ...]
 
 
 class BuildState(msgspec.Struct, frozen=True):
@@ -122,3 +161,60 @@ def economy_status(
     return Status(
         level="green", cause="aucun invariant violé, toutes les métriques dans leurs fourchettes"
     )
+
+
+FICHIERS_DE_CI = ("ci.yml", "nuit.yml")
+FICHIER_DE_NUIT = "nuit.yml"
+ECHECS = ("failure", "timed_out", "startup_failure")
+
+
+def instant(texte: str) -> datetime:
+    """Une heure ISO 8601 de GitHub (`2026-12-01T03:00:00Z`)."""
+    return datetime.fromisoformat(texte)
+
+
+def freshness(github: GithubState, now: datetime) -> int | None:
+    """L'âge, en secondes, du résultat net de `nuit.yml` ; `None` s'il n'y en a pas."""
+    nuit = github.workflows.get(FICHIER_DE_NUIT)
+    if github.error is not None or nuit is None:
+        return None
+    return int((now - instant(nuit.net_run_at)).total_seconds())
+
+
+def progress_status(github: GithubState, now: datetime, ranges: Ranges) -> Status:
+    """Le statut d'« avancement du projet »."""
+    if github.error is not None:
+        return Status(
+            level="red", cause=f"état des contrôles après fusion illisible : {github.error}"
+        )
+    for fichier in FICHIERS_DE_CI:
+        etat = github.workflows.get(fichier)
+        if etat is None:
+            return Status(
+                level="red",
+                cause=f"état des contrôles après fusion illisible : aucun résultat net pour "
+                f"{fichier}",
+            )
+        if etat.net_conclusion in ECHECS:
+            return Status(
+                level="red",
+                cause=f"contrôle après fusion en échec : {fichier} ({etat.net_conclusion})",
+            )
+    age = freshness(github, now)
+    minimum, maximum = ranges.freshness
+    if age is not None and not minimum <= age <= maximum:
+        return Status(
+            level="orange",
+            cause=f"contrôles de nuit vieux de {age // 3600} h, au-delà de {maximum // 3600} h",
+        )
+    return Status(level="green", cause="contrôles après fusion réussis, contrôles de nuit frais")
+
+
+def read_github(chemin: Path) -> GithubState:
+    """Les données GitHub écrites dans `github.json`."""
+    return msgspec.json.decode(chemin.read_bytes(), type=GithubState)
+
+
+def read_build(chemin: Path) -> BuildState:
+    """L'état de la construction écrit dans `construction.json`."""
+    return msgspec.json.decode(chemin.read_bytes(), type=BuildState)
