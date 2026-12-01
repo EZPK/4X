@@ -7,9 +7,11 @@ garde.
 
     versions.py --chemins    affiche les quatre chemins, un par ligne
 
-Une constante s'écrit `NOM = <entier>` ou `NOM: int = <entier>`, seule sur sa ligne. `lire_version`
-rend `None` si elle est absente ou écrite deux fois, ou si le texte est vide ; chaque appelant
-décide quoi en faire.
+Une constante s'écrit `NOM = <entier>` ou `NOM: int = <entier>`, seule sur sa ligne, l'entier en
+chiffres ASCII (18 au plus : il tient dans un entier signé de 64 bits). `lire_version` rend `None`
+si elle est absente ou écrite deux fois, ou si le texte est vide ; chaque appelant décide quoi en
+faire. Un octet qui n'est pas de l'UTF-8 est lu comme un caractère de remplacement : le lecteur
+ne lève jamais d'exception sur le contenu d'un fichier.
 """
 
 import argparse
@@ -27,7 +29,9 @@ VERSIONS = (
 
 def lire_version(texte: str, nom: str) -> int | None:
     """La valeur entière de la constante `nom` dans `texte`, ou `None`."""
-    motif = re.compile(rf"^{re.escape(nom)}(?:\s*:\s*int)?\s*=\s*(\d+)\s*$", re.MULTILINE)
+    motif = re.compile(
+        rf"^{re.escape(nom)}(?:[ \t]*:[ \t]*int)?[ \t]*=[ \t]*([0-9]{{1,18}})[ \t]*$", re.MULTILINE
+    )
     trouvees = motif.findall(texte)
     return int(trouvees[0]) if len(trouvees) == 1 else None
 
@@ -35,7 +39,9 @@ def lire_version(texte: str, nom: str) -> int | None:
 def lire_textes(racine: Path) -> dict[str, str]:
     """Le texte des quatre fichiers sous `racine`, par chemin ; vide si un fichier manque."""
     return {
-        chemin: (racine / chemin).read_text(encoding="utf-8") if (racine / chemin).is_file() else ""
+        chemin: (racine / chemin).read_bytes().decode("utf-8", errors="replace")
+        if (racine / chemin).is_file()
+        else ""
         for chemin, _ in VERSIONS
     }
 

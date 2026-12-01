@@ -27,7 +27,8 @@ ETIQUETTE_VERSION = "version changée"
 ETIQUETTE_FOURCHETTES = "fourchettes changées"
 DOSSIER_REFERENCES = "tests/references/"
 FICHIER_FOURCHETTES = "src/fourx/tools/ranges.py"
-FICHIER_REVISION, NOM_REVISION = VERSIONS[0]
+NOM_REVISION = "RULES_REVISION"
+FICHIER_REVISION = next(chemin for chemin, nom in VERSIONS if nom == NOM_REVISION)
 DEBUT = "<!-- garde:debut -->"
 FIN = "<!-- garde:fin -->"
 DEBUT_VERSIONS = "<!-- garde-versions:debut -->"

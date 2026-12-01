@@ -23,6 +23,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+from contextlib import ExitStack
 from pathlib import Path
 
 COMMANDES = {
@@ -64,28 +65,40 @@ def git(dossier: Path, *arguments: str) -> None:
     subprocess.run(["git", *arguments], cwd=dossier, check=True, capture_output=True, text=True)
 
 
-def jouer_les_deux(commande: str, cotes: dict[str, tuple[Path, Path]]) -> dict[str, Path]:
+def jouer_les_deux(
+    commande: str, cotes: dict[str, tuple[Path, Path]], journaux: Path
+) -> dict[str, Path]:
     """Joue la partie générée de chaque côté, en même temps : `cotes` donne, par côté, le dossier
-    du code et le dossier des parties. Rend le dossier de partie de chaque côté, lu sur la
-    dernière ligne de sa sortie."""
-    processus = {
-        cote: subprocess.Popen(
-            ["bash", "-c", commande.format(parties=shlex.quote(str(parties)))],
-            cwd=code,
-            env=environnement(),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        for cote, (code, parties) in cotes.items()
-    }
-    sorties = {cote: p.communicate() for cote, p in processus.items()}
+    du code et le dossier des parties. Les sorties vont dans des fichiers de `journaux`, pour
+    qu'aucun côté ne se bloque sur un tube plein. Rend le dossier de partie de chaque côté, lu
+    sur la dernière ligne de sa sortie."""
+    processus: dict[str, subprocess.Popen[str]] = {}
+    with ExitStack() as fichiers:
+        try:
+            for cote, (code, parties) in cotes.items():
+                processus[cote] = subprocess.Popen(
+                    ["bash", "-c", commande.format(parties=shlex.quote(str(parties)))],
+                    cwd=code,
+                    env=environnement(),
+                    stdout=fichiers.enter_context(open(journaux / f"{cote}.out", "w")),
+                    stderr=fichiers.enter_context(open(journaux / f"{cote}.err", "w")),
+                    text=True,
+                )
+            for un in processus.values():
+                un.wait()
+        except BaseException:
+            for un in processus.values():
+                un.kill()
+                un.wait()
+            raise
     dossiers: dict[str, Path] = {}
     echecs = []
-    for cote, (stdout, stderr) in sorties.items():
+    for cote, un in processus.items():
+        stdout = (journaux / f"{cote}.out").read_text(encoding="utf-8", errors="replace")
+        stderr = (journaux / f"{cote}.err").read_text(encoding="utf-8", errors="replace")
         lignes = stdout.strip().splitlines()
         dossier = Path(lignes[-1]) if lignes else None
-        if processus[cote].returncode != 0 or dossier is None or not dossier.is_dir():
+        if un.returncode != 0 or dossier is None or not dossier.is_dir():
             signaler(f"la partie générée côté {cote} a échoué", stdout, stderr)
             echecs.append(cote)
         else:
@@ -93,6 +106,14 @@ def jouer_les_deux(commande: str, cotes: dict[str, tuple[Path, Path]]) -> dict[s
     if echecs:
         raise ErreurEntree(f"partie générée en échec côté {' et '.join(echecs)}")
     return dossiers
+
+
+def retirer(branche: Path, copie: Path) -> None:
+    """Retire le worktree ; un échec est signalé sans masquer le code de la comparaison."""
+    try:
+        git(branche, "worktree", "remove", "--force", str(copie))
+    except subprocess.CalledProcessError as erreur:
+        print(f"retrait du worktree {copie} en échec : {erreur.stderr}", file=sys.stderr)
 
 
 def comparer(base: str, branche: Path, temporaire: Path, commandes: dict[str, str]) -> int:
@@ -109,6 +130,7 @@ def comparer(base: str, branche: Path, temporaire: Path, commandes: dict[str, st
                 "main": (copie, temporaire / "parties-main"),
                 "branche": (branche, temporaire / "parties-branche"),
             },
+            temporaire,
         )
         comparaison = lancer(
             commandes["comparer"].format(
@@ -124,7 +146,7 @@ def comparer(base: str, branche: Path, temporaire: Path, commandes: dict[str, st
         print(comparaison.stderr, end="", file=sys.stderr)
         return comparaison.returncode
     finally:
-        git(branche, "worktree", "remove", "--force", str(copie))
+        retirer(branche, copie)
 
 
 def main(argv: list[str] | None = None, commandes: dict[str, str] | None = None) -> int:

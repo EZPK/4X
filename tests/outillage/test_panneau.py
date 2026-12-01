@@ -94,8 +94,8 @@ def test_grandeurs_identiques(
     assert resultat == 0
     assert "Aucune version changée." in sortie
     assert "Aucune fenêtre en écart." in sortie
-    assert "| `partie/money_supply` | 373 | 373 | — |" in sortie
-    assert "| `partie/velocity` | non mesurable | non mesurable | — |" in sortie
+    assert "| `money_supply` | 373 | 373 | — |" in sortie
+    assert "| `velocity` | non mesurable | non mesurable | — |" in sortie
     assert sortie.rstrip().endswith("**Résultat :** grandeurs identiques")
 
 
@@ -104,7 +104,7 @@ def test_partie_entiere_dans_l_ordre_du_document(
 ) -> None:
     _, sortie, _ = lancer(panneau, tmp_path, capsys)
     positions = [
-        sortie.index(f"`partie/{g}`")
+        sortie.index(f"| `{g}` |")
         for g in ("money_supply", "issued", "destroyed", "inequality", "velocity")
     ]
     assert positions == sorted(positions)
@@ -120,7 +120,7 @@ def test_ecart_sur_une_seule_fenetre_sans_version(
     assert f"**Résultat :** {panneau.SANS_VERSION}" in sortie
     assert "| `10001/issued` | 300 | 312 | +12 |" in sortie
     assert "`1/issued`" not in sortie
-    assert "| `partie/issued` | 420 | 420 | — |" in sortie
+    assert "| `issued` | 420 | 420 | — |" in sortie
 
 
 def test_cle_presente_d_un_seul_cote(
@@ -138,7 +138,7 @@ def test_cle_manquante_cote_branche(
     branche = {k: v for k, v in GRANDEURS.items() if k != "partie/velocity"}
     resultat, sortie, _ = lancer(panneau, tmp_path, capsys, branche)
     assert resultat == 1
-    assert "| `partie/velocity` | non mesurable | absente | clé d'un seul côté |" in sortie
+    assert "| `velocity` | non mesurable | absente | clé d'un seul côté |" in sortie
 
 
 def test_mesurable_d_un_seul_cote(
@@ -147,7 +147,7 @@ def test_mesurable_d_un_seul_cote(
     branche = GRANDEURS | {"partie/velocity": 7}
     resultat, sortie, _ = lancer(panneau, tmp_path, capsys, branche)
     assert resultat == 1
-    assert "| `partie/velocity` | non mesurable | 7 | mesurable d'un seul côté |" in sortie
+    assert "| `velocity` | non mesurable | 7 | mesurable d'un seul côté |" in sortie
 
 
 def test_version_changee_ecart_affiche_et_reussite(
@@ -160,7 +160,7 @@ def test_version_changee_ecart_affiche_et_reussite(
     assert resultat == 0
     assert sortie.index("**Versions changées :**") < sortie.index("### Partie entière")
     assert "- `PANEL_REVISION` : 1 → 2" in sortie
-    assert "| `partie/money_supply` | 373 | 300 | -73 |" in sortie
+    assert "| `money_supply` | 373 | 300 | -73 |" in sortie
     assert "écart annoncé" in sortie
 
 
@@ -204,7 +204,7 @@ def test_cle_hostile_echappee(
 ) -> None:
     branche = GRANDEURS | {"partie/a`|b\n## titre": 1}
     _, sortie, _ = lancer(panneau, tmp_path, capsys, branche)
-    assert "`partie/a\\u0060\\|b\\n## titre`" in sortie
+    assert "| `a\\u0060\\|b\\n## titre` |" in sortie
     assert "\n## titre" not in sortie
 
 
@@ -272,3 +272,20 @@ def test_grandeurs_json_invalide(
 def test_nombre_d_arguments(panneau: ModuleType, capsys: pytest.CaptureFixture[str]) -> None:
     assert panneau.principal(["a", "b", "c"]) == 2
     assert "usage" in capsys.readouterr().err
+
+
+def test_entier_trop_grand_dans_grandeurs_json(
+    panneau: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    branche = partie(tmp_path / "partie-branche")
+    (branche / "grandeurs.json").write_text(
+        '{"partie/issued": ' + "9" * 5000 + "}", encoding="utf-8"
+    )
+    arguments = [
+        partie(tmp_path / "partie-main"),
+        branche,
+        code(tmp_path / "m"),
+        code(tmp_path / "b"),
+    ]
+    assert panneau.principal([str(a) for a in arguments]) == 2
+    assert "illisible" in capsys.readouterr().err

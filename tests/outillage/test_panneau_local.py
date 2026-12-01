@@ -129,7 +129,7 @@ def test_ecart_sans_version(
     branche(depot, 104)
     assert panneau_local.main(["--base", base], commandes(tmp_path, panneau_local)) == 1
     sortie = capsys.readouterr().out
-    assert "| `partie/issued` | 100 | 104 | +4 |" in sortie
+    assert "| `issued` | 100 | 104 | +4 |" in sortie
     assert "grandeurs différentes sans changement de version" in sortie
     assert worktrees(depot) == 1
 
@@ -169,7 +169,9 @@ def test_partie_en_echec(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     base = git(depot, "rev-parse", "HEAD")
-    (depot / "jouer.sh").write_text("echo panne de la branche >&2\nexit 1\n", encoding="utf-8")
+    (depot / "jouer.sh").write_text(
+        'touch "$2/$(basename "$1")"\necho panne de la branche >&2\nexit 1\n', encoding="utf-8"
+    )
     git(depot, "commit", "--quiet", "--all", "--message", "branche cassée")
     jouer = "sh jouer.sh {parties} " + str(tmp_path / "rendez-vous") + " " + str(tmp_path / "j")
     injectees = commandes(tmp_path, panneau_local, jouer=jouer)
@@ -178,7 +180,41 @@ def test_partie_en_echec(
     assert sortie.out == ""
     assert "la partie générée côté branche a échoué" in sortie.err
     assert "panne de la branche" in sortie.err
+    assert "côté main" not in sortie.err
     assert worktrees(depot) == 1
+
+
+def test_worktree_sale_retire(
+    panneau_local: ModuleType,
+    depot: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Le vrai `uv sync` crée `.venv` dans le worktree : un fichier ignoré et un fichier non
+    suivi n'empêchent pas son retrait."""
+    (depot / ".gitignore").write_text(".venv/\n", encoding="utf-8")
+    git(depot, "add", ".gitignore")
+    git(depot, "commit", "--quiet", "--message", "gitignore")
+    base = git(depot, "rev-parse", "HEAD")
+    installer = "mkdir -p .venv && touch .venv/ignore non-suivi"
+    injectees = commandes(tmp_path, panneau_local, installer=installer)
+    assert panneau_local.main(["--base", base], injectees) == 0
+    assert worktrees(depot) == 1
+
+
+def test_retrait_en_echec_garde_le_code_de_la_comparaison(
+    panneau_local: ModuleType,
+    depot: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    base = git(depot, "rev-parse", "HEAD")
+    comparer = "rm -rf {code_main} && git -C {code_branche} worktree prune; echo panneau; exit 1"
+    injectees = commandes(tmp_path, panneau_local, comparer=comparer)
+    assert panneau_local.main(["--base", base], injectees) == 1
+    sortie = capsys.readouterr()
+    assert sortie.out == "panneau\n"
+    assert "retrait du worktree" in sortie.err
 
 
 def test_partie_qui_n_affiche_pas_de_dossier(

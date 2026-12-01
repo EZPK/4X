@@ -38,10 +38,26 @@ def test_les_deux_formes(versions: ModuleType, texte: str, attendu: int) -> None
         "NOM = 1  # commentaire\n",
         "PREFIXE_NOM = 1\n",
         "NOM_SUFFIXE = 1\n",
+        "NOM\n= 3\n",
+        "NOM =\n3\n",
+        "NOM = \u0663\n",
+        "NOM = 1234567890123456789\n",
+        "NOM = " + "9" * 5000 + "\n",
     ],
 )
 def test_constante_absente_en_double_ou_illisible(versions: ModuleType, texte: str) -> None:
     assert versions.lire_version(texte, "NOM") is None
+
+
+def test_dix_huit_chiffres_au_plus(versions: ModuleType) -> None:
+    assert versions.lire_version("NOM = 123456789012345678\n", "NOM") == 123456789012345678
+
+
+def test_fichier_qui_n_est_pas_en_utf8(versions: ModuleType, tmp_path: Path) -> None:
+    chemin = tmp_path / "src/fourx/core/version.py"
+    chemin.parent.mkdir(parents=True)
+    chemin.write_bytes(b"\xff\xfe\nRULES_REVISION = 2\n")
+    assert versions.lire_versions(versions.lire_textes(tmp_path))["RULES_REVISION"] == 2
 
 
 def test_le_nom_n_est_pas_une_expression(versions: ModuleType) -> None:

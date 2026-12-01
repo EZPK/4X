@@ -57,7 +57,7 @@ def lire_grandeurs(partie: Path) -> Grandeurs:
     chemin = partie / GRANDEURS
     try:
         donnees = json.loads(chemin.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as erreur:
+    except (OSError, ValueError) as erreur:
         raise ErreurEntree(f"{chemin} illisible : {erreur}") from erreur
     if not isinstance(donnees, dict) or not all(
         isinstance(cle, str) and (valeur is None or est_entier(valeur))
@@ -79,7 +79,7 @@ def lire_violations(partie: Path) -> list[tuple[int, int, str]]:
             continue
         try:
             objet = json.loads(ligne)
-        except json.JSONDecodeError as erreur:
+        except ValueError as erreur:
             raise ErreurEntree(f"{chemin}, ligne {numero} : JSON invalide") from erreur
         if not (
             isinstance(objet, dict)
@@ -119,11 +119,11 @@ def ecart_de(cle: str, main: Grandeurs, branche: Grandeurs) -> str:
     return f"{b - a:+d}"
 
 
-def ligne_du_tableau(cle: str, main: Grandeurs, branche: Grandeurs) -> str:
+def ligne_du_tableau(cle: str, main: Grandeurs, branche: Grandeurs, libelle: str) -> str:
     valeur_main = texte_de(main.get(cle), cle in main)
     valeur_branche = texte_de(branche.get(cle), cle in branche)
     ecart = ecart_de(cle, main, branche) or "—"
-    return f"| {echapper(cle)} | {valeur_main} | {valeur_branche} | {ecart} |"
+    return f"| {echapper(libelle)} | {valeur_main} | {valeur_branche} | {ecart} |"
 
 
 def ordre_des_cles(cles: set[str]) -> list[str]:
@@ -169,11 +169,11 @@ def panneau(
     fenetres = [c for c in cles if c.partition("/")[0] != PARTIE and ecart_de(c, main, branche)]
     lignes += ["", "### Partie entière", "", "| Grandeur | main | branche | écart |"]
     lignes.append("| :-- | --: | --: | :-- |")
-    lignes += [ligne_du_tableau(cle, main, branche) for cle in entiere]
+    lignes += [ligne_du_tableau(c, main, branche, c.partition("/")[2]) for c in entiere]
     if fenetres:
         lignes += ["", "### Fenêtres en écart", "", "| Clé | main | branche | écart |"]
         lignes.append("| :-- | --: | --: | :-- |")
-        lignes += [ligne_du_tableau(cle, main, branche) for cle in fenetres]
+        lignes += [ligne_du_tableau(c, main, branche, c) for c in fenetres]
     else:
         lignes += ["", "Aucune fenêtre en écart."]
     if violations:
