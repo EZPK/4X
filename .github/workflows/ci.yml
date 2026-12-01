@@ -1,5 +1,6 @@
 # CI de M0 (docs/designs/niveau-2-m0-garde-fous.md, plan détaillé, point 23)
-# et de M1 (docs/designs/niveau-2-m1-noyau.md, plan détaillé, points 8 et 31 bis).
+# de M1 (docs/designs/niveau-2-m1-noyau.md, plan détaillé, points 8 et 31 bis)
+# et de M2 (docs/designs/niveau-2-m2-observabilite.md, plan détaillé, point 12 bis).
 # Les tâches obligatoires n'ont pas de clé de nom : le nom du contrôle est l'identifiant de la tâche.
 on:
   pull_request:
@@ -184,3 +185,26 @@ jobs:
       - run: uv python install
       - run: uv sync --locked
       - run: uv run python .github/scripts/mutation.py --base "$BASE" --tete "$HEAD"
+
+  # Panneau de métriques (docs/designs/niveau-2-m2-observabilite.md, Technical Plan, point 7 ;
+  # plan détaillé, point 12 bis) : la partie générée jouée sur le commit de fusion et sur son
+  # premier parent (main), comparée par le panneau.py de main.
+  panneau:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PYTHONHASHSEED: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          enable-cache: false
+      - run: uv python install
+      - run: uv sync --locked
+      - run: |
+          set -o pipefail
+          uv run --no-project python .github/scripts/panneau_local.py --base HEAD^1 | tee -a "$GITHUB_STEP_SUMMARY"
