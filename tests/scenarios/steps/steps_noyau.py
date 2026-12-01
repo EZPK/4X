@@ -123,7 +123,7 @@ class Partie:
     resultats: list[Any] = field(default_factory=list)
     evenements: list[Any] = field(default_factory=list)
     numeros: dict[int, int] = field(default_factory=dict)
-    cargaison_initiale: int = 0
+    verificateur: Any = None
 
     def construire(self) -> None:
         """Construit l'état initial à partir de ce que les étapes « Étant donné » ont décrit."""
@@ -181,7 +181,6 @@ class Partie:
             )
             for v, d in sorted(self.vaisseaux.items())
         )
-        self.cargaison_initiale = sum(sum(d[2]) for d in self.vaisseaux.values())
         raisons = len(schema_ledger.Reason)
         comptes = [
             ledger.Account(id=1, kind=schema_ledger.AccountKind.ISSUANCE, owner_id=None, balance=0),
@@ -210,6 +209,7 @@ class Partie:
             last_tick=state.LastTick(events=(), results=()),
         )
         self.initial = self.etat
+        self.verificateur = m("fourx.tools.invariants").InvariantChecker(self.initial)
 
     def ordonner(self, acteur: int, commande: Any, num: int | None) -> None:
         self.construire()
@@ -242,7 +242,7 @@ class Partie:
             self.journal.append(ordres)
             self.evenements.extend(evenements)
             self.resultats.extend(self.etat.last_tick.results)
-            verifier_invariants(self, avant, self.etat)
+            verifier_invariants(self, avant, self.etat, evenements)
 
     def vaisseau(self, libelle: str) -> Any:
         return next(v for v in self.etat.ships if v.id == numero(libelle))
@@ -267,39 +267,26 @@ class Partie:
         ]
 
 
-def verifier_invariants(partie: Partie, avant: Any, apres: Any) -> None:
-    """Les trois invariants du niveau 1, §4 (Technical Plan, point 3), après un tick."""
+def verifier_invariants(partie: Partie, avant: Any, apres: Any, evenements: Any) -> None:
+    """Les trois invariants du niveau 1, §4 (niveau-2-m1-noyau.md, Technical Plan, point 3), après
+    un tick.
+
+    Niveau 2 de M2, plan détaillé, point 12 bis : ils sont vérifiés par le vérificateur de la
+    partie générée (`fourx.tools.invariants.InvariantChecker`, créé sur l'état initial), pour
+    qu'il n'en existe qu'une définition ; chaque violation devient le texte d'une
+    `AssertionError`. Seule la vérification de `money_supply` contre sa définition (la somme des
+    portefeuilles et des comptes de séquestre) reste locale : le vérificateur se sert de
+    `money_supply` sans la recalculer."""
     ledger = m("fourx.core.ledger")
-    events = m("fourx.schema.events")
-    actors = m("fourx.schema.actors")
     kinds = m("fourx.schema.ledger").AccountKind
-    comptes = apres.ledger.accounts
-    assert sum(c.balance for c in comptes) == 0, "partie double"
-    emission = {c.id for c in comptes if c.kind == kinds.ISSUANCE}
-    destruction = {c.id for c in comptes if c.kind == kinds.DESTRUCTION}
-    emis = sum(apres.ledger.issued_by_reason) - sum(avant.ledger.issued_by_reason)
-    detruit = sum(apres.ledger.destroyed_by_reason) - sum(avant.ledger.destroyed_by_reason)
-    ecrit_emis = sum(e.amount for e in apres.ledger.tick_entries if e.debit_account_id in emission)
-    ecrit_detruit = sum(
-        e.amount for e in apres.ledger.tick_entries if e.credit_account_id in destruction
+    assert partie.verificateur is not None, "Partie.construire n'a pas été appelé"
+    violations = partie.verificateur.check(avant, apres, evenements)
+    assert not violations, "\n".join(
+        f"invariant {v.invariant} au tick {v.tick} : {v.detail}" for v in violations
     )
-    assert emis == ecrit_emis, "compteur d'émission et écritures du tick différents"
-    assert detruit == ecrit_detruit, "compteur de destruction et écritures du tick différents"
     masse_kinds = (kinds.PERSONAL_WALLET, kinds.CORPORATION_WALLET, kinds.ESCROW)
-    masse = sum(c.balance for c in comptes if c.kind in masse_kinds)
+    masse = sum(c.balance for c in apres.ledger.accounts if c.kind in masse_kinds)
     assert ledger.money_supply(apres.ledger) == masse, "money_supply contraire à sa définition"
-    assert masse == ledger.money_supply(avant.ledger) + emis - detruit, "invariant 2"
-    for v in apres.ships:
-        assert all(q >= 0 for q in v.cargo), "cargaison négative"
-    for g in apres.deposits:
-        assert g.stock >= 0, "stock négatif"
-    fin = sum(
-        e.payload.quantity for e in partie.evenements if isinstance(e.payload, events.MiningEnded)
-    )
-    en_cours = sum(v.mined_since_start for v in apres.ships if v.activity == actors.Activity.MINING)
-    vendu = sum(e.payload.quantity for e in partie.evenements if isinstance(e.payload, events.Sale))
-    cargaison = sum(sum(v.cargo) for v in apres.ships)
-    assert partie.cargaison_initiale + fin + en_cours == cargaison + vendu, "biens non conservés"
 
 
 @pytest.fixture
