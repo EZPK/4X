@@ -268,7 +268,8 @@ class Partie:
 
 
 def verifier_invariants(partie: Partie, avant: Any, apres: Any, evenements: Any) -> None:
-    """Les trois invariants du niveau 1, §4 (Technical Plan, point 3), après un tick.
+    """Les trois invariants du niveau 1, §4 (niveau-2-m1-noyau.md, Technical Plan, point 3), après
+    un tick.
 
     Niveau 2 de M2, plan détaillé, point 12 bis : ils sont vérifiés par le vérificateur de la
     partie générée (`fourx.tools.invariants.InvariantChecker`, créé sur l'état initial), pour
@@ -278,6 +279,7 @@ def verifier_invariants(partie: Partie, avant: Any, apres: Any, evenements: Any)
     `money_supply` sans la recalculer."""
     ledger = m("fourx.core.ledger")
     kinds = m("fourx.schema.ledger").AccountKind
+    assert partie.verificateur is not None, "Partie.construire n'a pas été appelé"
     violations = partie.verificateur.check(avant, apres, evenements)
     assert not violations, "\n".join(
         f"invariant {v.invariant} au tick {v.tick} : {v.detail}" for v in violations
