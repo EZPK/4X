@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 from pathlib import Path
 
-from fourx.__main__ import analyser, creer_pnj, fonction_de_vitesse, relayer
+from fourx.__main__ import analyser, fonction_de_vitesse, relayer
 from fourx.clients.npc_host import NpcHost
 from fourx.core.world import npc_count
 from fourx.policies.scripted_miner import POLICY_ID, decide
@@ -15,6 +15,7 @@ from fourx.schema.protocol import NOMINAL_TICK_PERIOD_S
 from fourx.server.game import Game
 from fourx.server.order_log import OrderLog
 from fourx.server.tunables_loader import load_tunables
+from fourx.tools.generated_game import creer_pnj
 
 
 def test_relais_des_ordres_du_pnj(tmp_path: Path) -> None:

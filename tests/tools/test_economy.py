@@ -7,7 +7,6 @@ import msgspec
 import msgspec.structs
 import pytest
 
-from fourx.__main__ import creer_pnj
 from fourx.clients.npc_host import NpcHost
 from fourx.core.ledger import money_supply
 from fourx.policies.scripted_miner import decide
@@ -17,6 +16,7 @@ from fourx.schema.visibility import Visibility
 from fourx.server.game import Game
 from fourx.server.tunables_loader import load_tunables
 from fourx.tools.economy import WindowStats, window_stats
+from fourx.tools.generated_game import creer_pnj
 from fourx.tools.segments import read_events
 
 EMISSION, DESTRUCTION, PORTEFEUILLE_A, PORTEFEUILLE_B = 1, 2, 3, 4
