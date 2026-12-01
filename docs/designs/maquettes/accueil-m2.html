@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4X : santé du projet (maquette)</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f4f4f2;
+    --surface-1: #ffffff;
+    --border: #e2e2de;
+    --grid: #ececea;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --series-1: #257de0;
+    --series-2: #f47230;
+    --band: rgba(10, 172, 35, 0.10);
+    --band-edge: rgba(10, 172, 35, 0.45);
+    --good: #0aac23;
+    --good-text: #006c10;
+    --warning: #fbb315;
+    --critical: #dc3c3d;
+    --neutral: #9c9c9c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --page: #111111;
+      --surface-1: #191919;
+      --border: #2c2c2c;
+      --grid: #262626;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --series-1: #338ced;
+      --series-2: #e76624;
+      --band: rgba(10, 172, 35, 0.14);
+      --band-edge: rgba(10, 172, 35, 0.55);
+      --good-text: #3fcf55;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #111111;
+    --surface-1: #191919;
+    --border: #2c2c2c;
+    --grid: #262626;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --band: rgba(10, 172, 35, 0.14);
+    --band-edge: rgba(10, 172, 35, 0.55);
+    --good-text: #3fcf55;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--text-primary);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
+  .maquette {
+    font-size: 13px; color: var(--text-secondary);
+    border: 1px dashed var(--border); border-radius: 8px;
+    padding: .4rem .75rem; margin-bottom: 1.25rem;
+  }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1.5rem; }
+  h1 { font-size: 1.6rem; margin: 0; letter-spacing: -0.01em; }
+  .meta { color: var(--text-secondary); font-size: 14px; }
+  .meta strong { color: var(--text-primary); font-weight: 600; }
+  button.theme {
+    font: inherit; font-size: 13px; color: var(--text-secondary);
+    background: none; border: 1px solid var(--border); border-radius: 6px; padding: .2rem .6rem; cursor: pointer;
+  }
+
+  #bandeau {
+    margin: 1rem 0 0; padding: .6rem .9rem; border-radius: 8px;
+    background: var(--warning); color: #191919; font-weight: 600;
+  }
+
+  .tuiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .9rem; margin: 1.25rem 0 2rem; }
+  .tuile {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+    padding: 1rem 1.1rem; text-decoration: none; color: inherit; display: block;
+  }
+  .tuile:hover { border-color: var(--text-secondary); }
+  .tuile .nom { font-size: 13px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .04em; }
+  .statut { display: inline-flex; align-items: center; gap: .4rem; font-weight: 650; font-size: 1.15rem; margin: .35rem 0 .2rem; }
+  .pastille {
+    width: 1.25rem; height: 1.25rem; border-radius: 50%; display: inline-grid; place-items: center;
+    color: #fff; font-size: .8rem; font-weight: 700; flex: none;
+  }
+  .pastille.bon { background: var(--good); }
+  .pastille.attention { background: var(--warning); color: #191919; }
+  .pastille.mauvais { background: var(--critical); }
+  .pastille.neutre { background: var(--neutral); }
+  .cause { color: var(--text-secondary); font-size: 14px; }
+
+  section { margin-top: 2.5rem; }
+  section > h2 { font-size: 1.25rem; margin: 0 0 .25rem; display: flex; align-items: center; gap: .5rem; }
+  section > p.intro { margin: 0 0 1rem; color: var(--text-secondary); max-width: 48rem; }
+
+  .grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(21rem, 1fr)); gap: .9rem; }
+  .carte {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+    padding: 1rem 1.1rem .8rem; position: relative;
+  }
+  .carte h3 { font-size: 15px; margin: 0; font-weight: 650; }
+  .carte .question { color: var(--text-secondary); font-size: 13.5px; margin: .1rem 0 .5rem; }
+  .chiffre { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; margin-bottom: .2rem; }
+  .chiffre .valeur { font-size: 1.7rem; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+  .chiffre .dans { font-size: 13px; color: var(--good-text); font-weight: 600; }
+  .chiffre .unite { font-size: 13px; color: var(--text-secondary); }
+  .carte svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .carte svg text { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .carte svg .grid { stroke: var(--grid); stroke-width: 1; }
+  .carte svg .band { fill: var(--band); }
+  .carte svg .band-edge { stroke: var(--band-edge); stroke-width: 1; stroke-dasharray: 3 3; }
+  .carte svg .cross { stroke: var(--text-secondary); stroke-width: 1; opacity: 0; }
+  .legende { display: flex; gap: 1rem; font-size: 13px; color: var(--text-secondary); margin: .1rem 0 .35rem; flex-wrap: wrap; }
+  .legende span::before {
+    content: ""; display: inline-block; width: .7rem; height: .7rem; border-radius: 3px;
+    margin-right: .35rem; vertical-align: -1px; background: var(--c);
+  }
+  .legende .fourchette::before { background: var(--band); border: 1px dashed var(--band-edge); }
+  details { margin-top: .35rem; font-size: 13px; color: var(--text-secondary); }
+  details summary { cursor: pointer; }
+  details table { margin-top: .4rem; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: .3rem .5rem; border-bottom: 1px solid var(--grid); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--text-secondary); font-weight: 600; font-size: 12.5px; }
+
+  .bulle {
+    position: fixed; pointer-events: none; z-index: 10; display: none;
+    background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border);
+    border-radius: 8px; padding: .45rem .6rem; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.18);
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .bulle .t { color: var(--text-secondary); font-size: 12px; margin-bottom: .15rem; }
+  .bulle .l::before {
+    content: ""; display: inline-block; width: .6rem; height: .6rem; border-radius: 2px;
+    margin-right: .35rem; background: var(--c);
+  }
+
+  .vide { display: grid; place-items: center; min-height: 9rem; color: var(--text-secondary); text-align: center; font-size: 14px; }
+  .vide .gros { font-size: 1.4rem; color: var(--text-primary); font-weight: 650; display: block; }
+
+  .badge { display: inline-flex; align-items: center; gap: .35rem; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .badge::before { content: ""; width: .55rem; height: .55rem; border-radius: 50%; background: var(--c); }
+  .parties td.barre { width: 38%; }
+  .parties .piste { background: var(--grid); border-radius: 4px; height: .6rem; position: relative; }
+  .parties .piste i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--series-1); min-width: 2px; }
+  .parties code { font-size: 12px; }
+  .regenerer { font-size: 12px; color: var(--text-secondary); }
+
+  .pr { list-style: none; padding: 0; margin: .5rem 0 0; font-size: 14px; }
+  .pr li { padding: .3rem 0; border-bottom: 1px solid var(--grid); display: flex; gap: .6rem; }
+  .pr li span.n { color: var(--text-secondary); font-variant-numeric: tabular-nums; min-width: 2.5rem; }
+  .jalon { display: flex; gap: .35rem; margin: .6rem 0 .3rem; }
+  .jalon div { flex: 1; text-align: center; font-size: 12.5px; padding: .35rem 0; border-radius: 6px; background: var(--grid); color: var(--text-secondary); }
+  .jalon div.fait { background: var(--good); color: #fff; font-weight: 600; }
+  .jalon div.encours { outline: 2px solid var(--series-1); color: var(--text-primary); font-weight: 650; background: var(--surface-1); }
+  .nuits { display: flex; gap: .4rem; margin-top: .5rem; flex-wrap: wrap; }
+  .nuits span { font-size: 12.5px; color: var(--text-secondary); display: inline-flex; flex-direction: column; align-items: center; gap: .2rem; min-width: 3.2rem; }
+  .nuits b { width: 1.1rem; height: 1.1rem; border-radius: 50%; background: var(--good); display: grid; place-items: center; color: #fff; font-size: .7rem; }
+  .nuits b.manque { background: none; border: 2px dashed var(--neutral); }
+</style>
+</head>
+<body>
+<main>
+  <p class="maquette">Maquette pour l'amendement de M2. Les chiffres sont les vrais : partie générée de la construction du 1<sup>er</sup> décembre 2026, parties jouées du portable, pull requests de GitHub. Les liens ne mènent nulle part.</p>
+
+  <header>
+    <h1>4X : santé du projet</h1>
+    <div class="meta">
+      Page construite le <strong id="heure">1<sup>er</sup> décembre 2026 à 17 h 48</strong> (il y a <span id="age">quelques minutes</span>)
+      · place occupée <strong>157 Mo</strong>
+      · <button class="theme" id="theme" type="button">thème sombre</button>
+    </div>
+  </header>
+  <div id="bandeau" hidden>⚠ Ces données ont plus de 48 heures : la construction quotidienne n'a pas tourné. Allumez le portable, ou lancez <code>systemctl --user start fourx-accueil.service</code>.</div>
+
+  <div class="tuiles">
+    <a class="tuile" href="#economie">
+      <div class="nom">Économie et jeu</div>
+      <div class="statut"><span class="pastille bon">✓</span>Bonne santé</div>
+      <div class="cause">Aucun invariant violé, les 5 métriques mesurables sont dans leurs fourchettes.</div>
+    </a>
+    <a class="tuile" href="#avancement">
+      <div class="nom">Avancement du projet</div>
+      <div class="statut"><span class="pastille bon">✓</span>Contrôles au vert</div>
+      <div class="cause">Jalon M2. Contrôles après fusion réussis ; dernier passage de nuit il y a 28 h.</div>
+    </a>
+    <a class="tuile" href="#parties">
+      <div class="nom">Parties jouées</div>
+      <div class="statut"><span class="pastille neutre">i</span>11 parties</div>
+      <div class="cause">1 en cours, 4 à régénérer, 6 sur d'anciennes règles.</div>
+    </a>
+  </div>
+
+  <section id="economie">
+    <h2><span class="pastille bon">✓</span>Économie et jeu</h2>
+    <p class="intro">La partie générée du jour : graine 1, 5 PNJ mineurs, 100 000 ticks, découpée en 10 fenêtres de 10 000 ticks. La bande verte est la fourchette admise : une valeur qui en sort fait passer la section à l'orange.</p>
+    <div class="grille" id="graphiques"></div>
+  </section>
+
+  <section id="avancement">
+    <h2><span class="pastille bon">✓</span>Avancement du projet</h2>
+    <p class="intro">Où en est la feuille de route, ce qui a été fusionné, et si les contrôles de nuit tournent.</p>
+    <div class="grille">
+      <div class="carte">
+        <h3>Jalon en cours : M2, observabilité</h3>
+        <p class="question">M0 et M1 livrés ; M2 approuvé, en fin de livraison.</p>
+        <div class="jalon"><div class="fait">M0</div><div class="fait">M1</div><div class="encours">M2</div><div>M3</div><div>M4</div><div>M5</div></div>
+        <h3 style="margin-top:1rem">Contrôles de nuit</h3>
+        <p class="question">Un rond par nuit ; le pointillé, c'est une nuit sans passage (GitHub décale les tâches planifiées).</p>
+        <div class="nuits" id="nuits"></div>
+      </div>
+      <div class="carte">
+        <h3>Fusions des sept derniers jours</h3>
+        <p class="question">24 pull requests fusionnées ; aucune ouverte.</p>
+        <div id="fusions"></div>
+        <details><summary>Voir la liste</summary><ul class="pr" id="liste-pr"></ul></details>
+      </div>
+    </div>
+  </section>
+
+  <section id="parties">
+    <h2><span class="pastille neutre">i</span>Parties jouées</h2>
+    <p class="intro">Les parties que vous avez jouées sur le portable, la plus récente en premier. Une partie à régénérer n'a pas encore ses segments : ses métriques ne sont pas calculées.</p>
+    <div class="carte">
+      <table class="parties" id="table-parties">
+        <thead><tr><th>Commencée le</th><th>Ticks joués</th><th class="barre"></th><th>État</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<div class="bulle" id="bulle"></div>
+
+<script>
+// ---------- Données réelles (1er décembre 2026) ----------
+const FENETRES = [1, 10001, 20001, 30001, 40001, 50001, 60001, 70001, 80001, 90001];
+const ECO = {
+  masse:      [415800, 831487, 1236487, 1587487, 1857487, 2370487, 2798217, 3203217, 3554217, 3824217],
+  croissance: [415800, 415687, 405000, 351000, 270000, 513000, 427730, 405000, 351000, 270000],
+  emission:   [462000, 461880, 450000, 390000, 300000, 570000, 475260, 450000, 390000, 300000],
+  destruction:[46200, 46193, 45000, 39000, 30000, 57000, 47530, 45000, 39000, 30000],
+  vitesse:    [111, 55, 36, 24, 16, 24, 16, 14, 10, 7],
+  inactif:    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  inegalite:  [15, 32, 21, 17, 14, 11, 9, 8, 7, 7],
+};
+const FOURCHETTES = { croissance: [0, 900000], emission: [1, 900000], vitesse: [0, 200], inactif: [0, 100], inegalite: [0, 100] };
+const PARTIES = [
+  ["2026-12-01T16:47:08Z", 23, "en cours"],
+  ["2026-11-30T19:26:01Z", 15902, "à régénérer"],
+  ["2026-11-30T07:31:11Z", 10980, "à régénérer"],
+  ["2026-11-24T15:15:23Z", 9710, "à régénérer"],
+  ["2026-11-23T12:55:58Z", 55901, "à régénérer"],
+  ["2026-11-23T02:41:42Z", 3480, "anciennes règles"],
+  ["2026-11-23T01:27:45Z", 1029, "anciennes règles"],
+  ["2026-11-22T20:03:47Z", 6061, "anciennes règles"],
+  ["2026-11-22T20:02:32Z", 404, "anciennes règles"],
+  ["2026-11-22T18:21:18Z", 4429, "anciennes règles"],
+  ["2026-11-22T18:14:19Z", 138, "anciennes règles"],
+];
+const FUSIONS = {
+  "2026-11-25": [[45, "palier 4 : suite canari, contrôles de nuit et contrôles exigés"], [46, "README : le jeu et l'installation"], [47, "README : retrait de la feuille de route"], [53, "M1 : compte rendu des travaux et des essais"], [54, "compte rendu de M1 : rejeu sur le portable"], [56, "compte rendu de M1 : réserves 2 à 4 levées"], [57, "compte rendu de M1 : rejeu sur le PC d'entraînement"]],
+  "2026-11-26": [[58, "M1 livré : jalon en cours M2"]],
+  "2026-11-27": [], "2026-11-28": [], "2026-11-29": [],
+  "2026-11-30": [[59, "docs : niveau 2 de M2, ADR 0008 et 0009, revue EGM"], [60, "docs : niveau 2 de M2 approuvé"], [61, "outillage : contrat d'imports de tools et dépendances de M2"], [62, "scénarios : M2, en attente"], [63, "docs : lecture du journal et dossier sans instantané"], [64, "tools, server : accès aux événements"], [65, "tests : la partie de référence lit ses événements par read_events"], [66, "scénarios : les étapes lisent les événements par Game.events"], [67, "schema, server, tools : les événements en segments Parquet"], [68, "tools : métriques, invariants, fourchettes"]],
+  "2026-12-01": [[69, "tools, server : la partie générée et ses grandeurs"], [70, "tools : la page d'accueil, les données GitHub et les notebooks"], [71, "tools : la construction quotidienne"], [72, "github : les scripts du panneau"], [74, "scénarios : les étapes du noyau vérifient les invariants"], [73, "ci : la tâche panneau, le canari et les protections"]],
+};
+const NUITS = [["2026-11-27", true], ["2026-11-28", true], ["2026-11-29", true], ["2026-11-30", true], ["2026-12-01", false]];
+const CONSTRUITE = "2026-12-01T16:48:14Z";
+
+// ---------- Format ----------
+const nf = new Intl.NumberFormat("fr-FR");
+const fmt = v => nf.format(v);
+const fmtK = v => v >= 1e6 ? nf.format(Math.round(v / 1e5) / 10) + " M" : v >= 1e3 ? nf.format(Math.round(v / 1e3)) + " k" : nf.format(v);
+const tickLabel = i => nf.format((FENETRES[i] - 1) / 1000) + " k";
+const fenetreTexte = i => `ticks ${fmt(FENETRES[i])} à ${fmt(FENETRES[i] + 9999)}`;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const SVGNS = "http://www.w3.org/2000/svg";
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function niceMax(v) {
+  if (v <= 0) return 10;
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  for (const m of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p >= v) return m * p;
+  return 10 * p;
+}
+
+// ---------- Bulle ----------
+const bulle = document.getElementById("bulle");
+function montrer(evt, titre, lignes) {
+  bulle.innerHTML = `<div class="t">${titre}</div>` + lignes.map(([c, t]) => `<div class="l" style="--c:${c}">${t}</div>`).join("");
+  bulle.style.display = "block";
+  const r = bulle.getBoundingClientRect();
+  let x = evt.clientX + 14, y = evt.clientY + 14;
+  if (x + r.width > innerWidth - 8) x = evt.clientX - r.width - 14;
+  if (y + r.height > innerHeight - 8) y = evt.clientY - r.height - 14;
+  bulle.style.left = x + "px"; bulle.style.top = y + "px";
+}
+const cacher = () => { bulle.style.display = "none"; };
+
+// ---------- Graphique par fenêtre ----------
+// type : "ligne" ou "barres" ; series : [{nom, valeurs, couleur(var css)}]
+function graphique(parent, { type, series, fourchette, unite }) {
+  const W = 440, H = 190, m = { l: 44, r: 10, t: 10, b: 24 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const toutes = series.flatMap(s => s.valeurs).concat(fourchette ? [fourchette[1]] : []);
+  const ymax = niceMax(Math.max(...toutes));
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img" }, parent);
+  const g = el("g", { transform: `translate(${m.l},${m.t})` }, svg);
+  const y = v => ih - (v / ymax) * ih;
+  const n = FENETRES.length, pas = iw / n;
+  const xc = i => pas * i + pas / 2;
+
+  if (fourchette) {
+    el("rect", { class: "band", x: 0, width: iw, y: y(fourchette[1]), height: Math.max(1, y(fourchette[0]) - y(fourchette[1])) }, g);
+    el("line", { class: "band-edge", x1: 0, x2: iw, y1: y(fourchette[1]), y2: y(fourchette[1]) }, g);
+  }
+  for (let k = 0; k <= 4; k++) {
+    const v = ymax * k / 4, yy = y(v);
+    el("line", { class: "grid", x1: 0, x2: iw, y1: yy, y2: yy }, g);
+    el("text", { x: -8, y: yy + 4, "text-anchor": "end" }, g).textContent = fmtK(v);
+  }
+  for (let i = 0; i < n; i += 1) {
+    if (i % 2 === 0) el("text", { x: xc(i), y: ih + 17, "text-anchor": "middle" }, g).textContent = tickLabel(i);
+  }
+
+  const cross = el("line", { class: "cross", y1: 0, y2: ih }, g);
+  if (type === "barres") {
+    const k = series.length, gap = 2, bw = Math.min(18, (pas * 0.7 - gap * (k - 1)) / k);
+    series.forEach((s, j) => {
+      s.valeurs.forEach((v, i) => {
+        const x = xc(i) - (k * bw + (k - 1) * gap) / 2 + j * (bw + gap);
+        const h = ih - y(v), r = Math.min(4, bw / 2, h);
+        // barre arrondie en haut seulement, posée sur la ligne de base
+        const p = `M${x},${ih} V${y(v) + r} Q${x},${y(v)} ${x + r},${y(v)} H${x + bw - r} Q${x + bw},${y(v)} ${x + bw},${y(v) + r} V${ih} Z`;
+        el("path", { d: p, fill: `var(${s.couleur})` }, g);
+      });
+    });
+  } else {
+    series.forEach(s => {
+      const d = s.valeurs.map((v, i) => `${i ? "L" : "M"}${xc(i)},${y(v)}`).join(" ");
+      el("path", { d, fill: "none", stroke: `var(${s.couleur})`, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, g);
+      const der = s.valeurs.length - 1;
+      el("circle", { cx: xc(der), cy: y(s.valeurs[der]), r: 4, fill: `var(${s.couleur})`, stroke: "var(--surface-1)", "stroke-width": 2 }, g);
+    });
+  }
+  el("line", { x1: 0, x2: iw, y1: ih, y2: ih, stroke: "var(--text-secondary)", "stroke-width": 1, opacity: .5 }, g);
+
+  // calque de survol : une zone par fenêtre, plus large que la marque
+  for (let i = 0; i < n; i++) {
+    const zone = el("rect", { x: pas * i, y: 0, width: pas, height: ih, fill: "transparent" }, g);
+    zone.addEventListener("mousemove", e => {
+      cross.setAttribute("x1", xc(i)); cross.setAttribute("x2", xc(i)); cross.style.opacity = .5;
+      const lignes = series.map(s => [css(s.couleur), `${s.nom} : <b>${fmt(s.valeurs[i])}</b>${unite ? " " + unite : ""}`]);
+      if (fourchette) lignes.push([css("--band-edge"), `fourchette : ${fmt(fourchette[0])} à ${fmt(fourchette[1])}`]);
+      montrer(e, `Fenêtre ${i + 1} · ${fenetreTexte(i)}`, lignes);
+    });
+    zone.addEventListener("mouseleave", () => { cross.style.opacity = 0; cacher(); });
+  }
+}
+
+function tableDonnees(parent, series, unite) {
+  const d = document.createElement("details");
+  d.innerHTML = `<summary>Voir les chiffres</summary><table><thead><tr><th>Fenêtre</th>${series.map(s => `<th>${s.nom}${unite ? " (" + unite + ")" : ""}</th>`).join("")}</tr></thead><tbody>${
+    FENETRES.map((_, i) => `<tr><td>${fenetreTexte(i)}</td>${series.map(s => `<td>${fmt(s.valeurs[i])}</td>`).join("")}</tr>`).join("")
+  }</tbody></table>`;
+  parent.appendChild(d);
+}
+
+function carte({ titre, question, valeur, unite, dans, type, series, fourchette, uniteBulle, vide }) {
+  const c = document.createElement("div");
+  c.className = "carte";
+  c.innerHTML = `<h3>${titre}</h3><p class="question">${question}</p>`;
+  if (vide) {
+    c.insertAdjacentHTML("beforeend", `<div class="vide"><div><span class="gros">${vide[0]}</span>${vide[1]}</div></div>`);
+  } else {
+    c.insertAdjacentHTML("beforeend", `<div class="chiffre"><span class="valeur">${valeur}</span><span class="unite">${unite || ""}</span>${dans ? `<span class="dans">✓ ${dans}</span>` : ""}</div>`);
+    if (series.length > 1 || fourchette) {
+      c.insertAdjacentHTML("beforeend", `<div class="legende">${series.length > 1 ? series.map(s => `<span style="--c:var(${s.couleur})">${s.nom}</span>`).join("") : ""}${fourchette ? `<span class="fourchette">fourchette admise</span>` : ""}</div>`);
+    }
+    graphique(c, { type, series, fourchette, unite: uniteBulle });
+    tableDonnees(c, series, uniteBulle);
+  }
+  document.getElementById("graphiques").appendChild(c);
+}
+
+const der = a => a[a.length - 1];
+carte({
+  titre: "Masse monétaire", question: "Combien d'argent existe dans le jeu, en fin de fenêtre ?",
+  valeur: fmt(der(ECO.masse)), unite: "unités de monnaie en fin de partie", type: "ligne",
+  series: [{ nom: "masse monétaire", valeurs: ECO.masse, couleur: "--series-1" }], uniteBulle: "unités de monnaie",
+});
+carte({
+  titre: "Croissance de la masse", question: "Combien d'argent la fenêtre a-t-elle ajouté ?",
+  valeur: fmt(der(ECO.croissance)), unite: "unités de monnaie sur la dernière fenêtre", dans: "dans la fourchette",
+  type: "barres", series: [{ nom: "croissance", valeurs: ECO.croissance, couleur: "--series-1" }],
+  fourchette: FOURCHETTES.croissance, uniteBulle: "unités de monnaie",
+});
+carte({
+  titre: "Émission et destruction", question: "D'où vient l'argent (ventes de minerai) et où il disparaît (taxe de vente) ?",
+  valeur: fmt(der(ECO.emission) - der(ECO.destruction)), unite: "unités de monnaie nets sur la dernière fenêtre", dans: "émission dans la fourchette · destruction = taxes",
+  type: "barres", series: [
+    { nom: "émission (ventes)", valeurs: ECO.emission, couleur: "--series-1" },
+    { nom: "destruction (taxe)", valeurs: ECO.destruction, couleur: "--series-2" },
+  ], uniteBulle: "unités de monnaie",
+});
+carte({
+  titre: "Vitesse de circulation", question: "Quelle part de l'argent change de main pendant la fenêtre ?",
+  valeur: fmt(der(ECO.vitesse)), unite: "‰ sur la dernière fenêtre", dans: "dans la fourchette",
+  type: "ligne", series: [{ nom: "vitesse", valeurs: ECO.vitesse, couleur: "--series-1" }],
+  fourchette: FOURCHETTES.vitesse, uniteBulle: "‰",
+});
+carte({
+  titre: "Inégalité des portefeuilles", question: "L'argent est-il réparti entre les 5 PNJ ? (0 ‰ : parts égales ; 800 ‰ : un seul a tout)",
+  valeur: fmt(der(ECO.inegalite)), unite: "‰ en fin de partie", dans: "dans la fourchette",
+  type: "ligne", series: [{ nom: "inégalité (Gini)", valeurs: ECO.inegalite, couleur: "--series-1" }],
+  fourchette: FOURCHETTES.inegalite, uniteBulle: "‰",
+});
+carte({
+  titre: "Argent inactif", question: "Quelle part de l'argent dort depuis plus d'une fenêtre ?",
+  valeur: "0", unite: "‰ en fin de partie", dans: "dans la fourchette",
+  type: "ligne", series: [{ nom: "argent inactif", valeurs: ECO.inactif, couleur: "--series-1" }],
+  fourchette: FOURCHETTES.inactif, uniteBulle: "‰",
+});
+carte({
+  titre: "Indice de prix", question: "Les prix du minerai montent-ils ou baissent-ils ?",
+  vide: ["non mesurable", "Seul le minerai B se vend dans la partie générée : l'indice demande une vente de chaque minerai."],
+});
+
+// ---------- Avancement ----------
+(function nuits() {
+  const box = document.getElementById("nuits");
+  for (const [d, ok] of NUITS) {
+    const j = new Date(d + "T12:00:00Z").toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+    box.insertAdjacentHTML("beforeend", `<span><b class="${ok ? "" : "manque"}">${ok ? "✓" : ""}</b>${j}</span>`);
+  }
+})();
+(function fusions() {
+  const c = document.getElementById("fusions");
+  const jours = Object.keys(FUSIONS);
+  const W = 520, H = 170, m = { l: 26, r: 6, t: 18, b: 24 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const ymax = 12, pas = iw / jours.length, bw = Math.min(34, pas * 0.6);
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img" }, c);
+  const g = el("g", { transform: `translate(${m.l},${m.t})` }, svg);
+  const y = v => ih - v / ymax * ih;
+  for (const v of [0, 4, 8, 12]) {
+    el("line", { class: "grid", x1: 0, x2: iw, y1: y(v), y2: y(v) }, g);
+    el("text", { x: -8, y: y(v) + 4, "text-anchor": "end" }, g).textContent = v;
+  }
+  jours.forEach((d, i) => {
+    const v = FUSIONS[d].length, x = pas * i + (pas - bw) / 2, h = ih - y(v), r = Math.min(4, h);
+    if (v > 0) {
+      el("path", { d: `M${x},${ih} V${y(v) + r} Q${x},${y(v)} ${x + r},${y(v)} H${x + bw - r} Q${x + bw},${y(v)} ${x + bw},${y(v) + r} V${ih} Z`, fill: "var(--series-1)" }, g);
+      el("text", { x: x + bw / 2, y: y(v) - 5, "text-anchor": "middle" }, g).textContent = v;
+    }
+    const lib = new Date(d + "T12:00:00Z").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" });
+    el("text", { x: pas * i + pas / 2, y: ih + 17, "text-anchor": "middle" }, g).textContent = lib;
+    const zone = el("rect", { x: pas * i, y: 0, width: pas, height: ih, fill: "transparent" }, g);
+    zone.addEventListener("mousemove", e => montrer(e,
+      new Date(d + "T12:00:00Z").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }),
+      v ? FUSIONS[d].map(([n, t]) => [css("--series-1"), `#${n} ${t}`]) : [[css("--grid"), "aucune fusion"]]));
+    zone.addEventListener("mouseleave", cacher);
+  });
+  el("line", { x1: 0, x2: iw, y1: ih, y2: ih, stroke: "var(--text-secondary)", "stroke-width": 1, opacity: .5 }, g);
+  const ul = document.getElementById("liste-pr");
+  for (const d of jours.slice().reverse()) for (const [n, t] of FUSIONS[d]) ul.insertAdjacentHTML("beforeend", `<li><span class="n">#${n}</span>${t}</li>`);
+})();
+
+// ---------- Parties jouées ----------
+(function parties() {
+  const tb = document.querySelector("#table-parties tbody");
+  const max = Math.max(...PARTIES.map(p => p[1]));
+  const couleurs = { "en cours": "var(--series-1)", "à régénérer": "var(--warning)", "anciennes règles": "var(--neutral)" };
+  const textes = { "en cours": "en cours", "à régénérer": "à régénérer", "anciennes règles": "anciennes règles" };
+  for (const [debut, ticks, etat] of PARTIES) {
+    const d = new Date(debut);
+    const date = d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " à " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    const s = ticks * 3, duree = s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}` : `${Math.max(1, Math.round(s / 60))} min`;
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${date}</td><td>${fmt(ticks)}</td>
+      <td class="barre"><div class="piste"><i style="width:${(ticks / max * 100).toFixed(1)}%"></i></div></td>
+      <td><span class="badge" style="--c:${couleurs[etat]}">${textes[etat]}</span>${etat === "à régénérer" ? `<br><span class="regenerer">une commande à lancer</span>` : ""}</td>`;
+    tb.appendChild(tr);
+  }
+})();
+
+// ---------- Âge de la page et bandeau ----------
+(function age() {
+  const ms = Date.now() - new Date(CONSTRUITE).getTime();
+  const h = Math.floor(ms / 3600000), mn = Math.floor(ms % 3600000 / 60000);
+  document.getElementById("age").textContent = h >= 48 ? `${Math.floor(h / 24)} jours` : h >= 1 ? `${h} h ${String(mn).padStart(2, "0")}` : `${mn} min`;
+  if (ms > 48 * 3600 * 1000 || location.hash === "#ancienne") document.getElementById("bandeau").hidden = false;
+})();
+
+// ---------- Thème ----------
+const bouton = document.getElementById("theme");
+function sombreActif() {
+  const t = document.documentElement.dataset.theme;
+  return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+}
+function etiquette() { bouton.textContent = sombreActif() ? "thème clair" : "thème sombre"; }
+bouton.addEventListener("click", () => { document.documentElement.dataset.theme = sombreActif() ? "light" : "dark"; etiquette(); });
+etiquette();
+</script>
+</body>
+</html>
