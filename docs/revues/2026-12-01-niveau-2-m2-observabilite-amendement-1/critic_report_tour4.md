@@ -1,11 +1,11 @@
 # Revue critique (étape 7), tour 4 : amendement 1 du niveau 2 de M2
 
 *   **Cible :** `docs/designs/niveau-2-m2-observabilite.md`, FeatureRange lignes 1 à 1032, commit c68b559.
-*   **Relecteurs (sans contexte, en parallèle) :** interrompus le 2026-12-02 par la limite d'API, repris le 2026-12-03 sur le même texte, et **terminés** :
+*   **Relecteurs (sans contexte, en parallèle) :** interrompus le 2026-12-02 par la limite d'API, repris le même jour, après sa levée, sur le même texte (daté à tort du 2026-12-03 avant correction, constat T5-1), et **terminés** :
     - `egm-design` : 0 bloquant, 2 majeurs, 6 mineurs ;
     - `egm-structural` : 0 bloquant, 3 majeurs, 7 mineurs ;
     - `egm-style` : 0 bloquant, 2 majeurs, 17 mineurs.
-*   **Date :** 2026-12-03.
+*   **Date :** 2026-12-02.
 *   **Tour propre ?** Non : des majeurs, mais aucun bloquant. Tendance des majeurs regroupés : 20, 14, 8, puis 5.
 
 Identifiants d'origine entre crochets. Numéros de ligne du commit c68b559.

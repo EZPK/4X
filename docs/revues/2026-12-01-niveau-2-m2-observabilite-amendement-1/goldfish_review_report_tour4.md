@@ -1,6 +1,6 @@
 # Goldfish Annotated Review Report : amendement 1 du niveau 2 de M2, étape 7, tour 4
 
-**Status: resolved** (2026-12-03) : « auto accept » du propriétaire ; les 14 corrections proposées sont appliquées ; un constat de style décliné.
+**Status: resolved** (2026-12-02 ; daté à tort du 2026-12-03 avant correction, constat T5-1) : « auto accept » du propriétaire ; les 14 corrections proposées sont appliquées ; un constat de style décliné.
 
 **Target:** `docs/designs/niveau-2-m2-observabilite.md` (lignes 1 à 1032), commit c68b559. Constats de `critic_report_tour4.md`.
 
