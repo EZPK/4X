@@ -1,6 +1,6 @@
 # language: fr
 # M2 (docs/designs/niveau-2-m2-observabilite.md, plan détaillé, point 4 ; Technical Plan, points 3,
-# 4, 5, 6, 8 et 13 ; CUJ 5 du niveau 1). Les étapes n'appellent que les interfaces du Technical
+# 4, 5, 6, 8, 8 bis et 13 ; CUJ 5 du niveau 1). Les étapes n'appellent que les interfaces du Technical
 # Plan, point 13. Les scénarios marqués @lent construisent la page d'accueil (notebooks exportés
 # compris) : ils tournent avec les tests longs, dans la tâche rejeu, et hors de la mutation.
 

@@ -1,7 +1,8 @@
 """Définitions d'étapes de M2 : segments d'événements, métriques et page d'accueil.
 
 Document : docs/designs/niveau-2-m2-observabilite.md, plan détaillé, point 4 ; Technical Plan,
-points 3 (segments), 4 (métriques), 5 (invariants), 6 (fourchettes), 8 (page) et 13 (identifiants).
+points 3 (segments), 4 (métriques), 5 (invariants), 6 (fourchettes), 8 (page), 8 bis
+(présentation de la page, amendement 1) et 13 (identifiants).
 
 Chemin protégé. Les étapes sont écrites avant le code : elles n'importent le code de `fourx`
 qu'à l'intérieur des fonctions, par `importlib`, et n'appellent que les interfaces du Technical
@@ -33,8 +34,9 @@ Conventions que ces étapes figent :
   `data-statut` (`green`, `orange` ou `red`, le `level` de `Status`) ; la cause du statut est le
   texte d'un élément d'attribut `data-cause`, à l'intérieur de celui du domaine ; chaque métrique
   de `page_values` est affichée par un élément d'attribut `data-cle` égal à sa clé, dont
-  l'attribut `data-valeur` porte la valeur, un entier sans séparateur de milliers, ou « non
-  mesurable » (le texte de l'élément est une forme lisible, que les étapes ne lisent pas) ;
+  l'attribut `data-valeur` porte la valeur, un entier écrit par `str()` (signe moins ASCII),
+  sans séparateur de milliers, ou « non mesurable » (le texte de l'élément est une forme
+  lisible, que les étapes ne lisent pas) ;
 - dans un `github.json` de test illisible, `error` porte la cause et `workflows` est vide ; le
   `construction.json` de test marque alors l'étape `github` en échec (Technical Plan, point 9) ;
 - chaque commande rend la main en moins de 300 secondes.
