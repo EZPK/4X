@@ -25,6 +25,7 @@ dev = [
 ]
 notebooks = [
     "marimo==0.25.2",
+    "plotly==7.1.0",
 ]
 
 [tool.uv]
