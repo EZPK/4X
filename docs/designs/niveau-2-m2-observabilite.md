@@ -50,7 +50,7 @@ M2 ne change pas les règles du jeu, ni l'écran du client.
 - dans « parties jouées », un tableau, avec la longueur de chaque partie en barre, son état en badge, sa graine et ses valeurs sur la partie entière ;
 - des nombres lisibles (séparateur de milliers, unités, tailles en Mo), un thème sombre au choix (bouton), et un bandeau des 48 h qui donne la cause probable et les commandes utiles.
 
-**(amendement 1)** Les graphiques sont produits par la bibliothèque Plotly (Technical Plan, point 8 bis). Les métriques, les règles des statuts, les fourchettes, les notebooks, les segments et la tâche `panneau` ne changent pas ; `github.json` gagne deux champs (`nights`, `milestones`), tirés sans appel réseau supplémentaire, et la fenêtre des fusions devient calendaire (Technical Plan, point 13).
+**(amendement 1)** Les graphiques sont produits par la bibliothèque Plotly (Technical Plan, point 8 bis). Les métriques, les règles des statuts, les fourchettes, les notebooks, les segments et la tâche `panneau` ne changent pas ; `github.json` gagne trois champs (`nights`, `milestones`, `merged_truncated`), tirés sans appel réseau supplémentaire, et la fenêtre des fusions devient calendaire : le jour de lecture et les sept jours complets qui le précèdent (Technical Plan, point 13).
 
 ## The Problem
 
@@ -86,8 +86,8 @@ Chaque objectif est vérifiable par un contrôle automatique, ou validé explici
    - « avancement du projet » : rouge si un contrôle après fusion échoue sur `main` ou si leur état ne peut pas être lu ; orange si la *fraîcheur des contrôles de nuit* (l'âge de la dernière exécution de `nuit.yml` qui a réussi ou échoué) sort de sa fourchette ; vert sinon.
 
    *Vérification :* des tests de la règle des statuts, cas par cas ; un test qui vérifie que chaque métrique de la page figure dans le notebook exporté qui la calcule ; un scénario qui construit la page à partir d'événements et d'un état GitHub de test ; le verdict du propriétaire sur la page réelle, consigné dans le compte rendu de M2.
-   
-   **(amendement 1, précisé)** La page répond au CUJ 5 sous la forme de la maquette validée (Technical Plan, point 8 bis). Chaque métrique de la page garde son lien vers le notebook qui la calcule (CUJ 5 du niveau 1), porté par les éléments que fixe le Technical Plan, point 8 bis. Le verdict du propriétaire sur la page réelle construite par le code de l'amendement (plan détaillé, point 12 septies) reste la vérification finale ; il est précédé d'un premier verdict sur deux pages construites par la branche, avant la fusion (plan détaillé, point 12 sexies).
+
+   **(amendement 1, précisé)** La page répond au CUJ 5 sous la forme de la maquette validée (Technical Plan, point 8 bis). Chaque métrique de la page garde son lien vers le notebook qui la calcule (CUJ 5 du niveau 1 ; éléments qui portent le lien : CUJ 5, ci-dessous). Le verdict du propriétaire sur la page réelle construite par le code de l'amendement (plan détaillé, point 12 septies) reste la vérification finale ; il est précédé d'un premier verdict sur deux pages construites par la branche, avant la fusion (plan détaillé, point 12 sexies).
 5. **Les fourchettes des métriques sont fixées et justifiées dans ce document** (niveau 1, §9 : « Les fourchettes sont fixées au niveau 2 de M2 »).
 
    *Vérification :* chaque métrique mesurable de la page a une fourchette écrite dans le Technical Plan, avec sa source (mesure ou raisonnement).
@@ -109,18 +109,18 @@ Chaque objectif est vérifiable par un contrôle automatique, ou validé explici
 11. **(amendement 1) Chaque statut se lit en français, sans connaître sa valeur interne (`green`, `orange`, `red`).** Chaque section qui a un statut l'affiche par une pastille (une coche, un point d'exclamation, une croix) et un libellé français, à côté de sa phrase de cause. La pastille et le libellé s'ajoutent à la couleur, pour qu'aucun statut ne dépende de la couleur seule. Les attributs `data-domaine`, `data-statut` et `data-cause` ne changent pas.
 
     *Vérification :* un test de la page, pour chacun des trois statuts de chaque section qui en a un ; les scénarios S5, S6 et S8 (plan détaillé, point 4), inchangés, passent sur la nouvelle page.
-12. **(amendement 1) Chaque métrique de la partie générée est présentée dans une carte.** Une carte par ligne du tableau des cartes du Technical Plan, point 8 bis, qui fait foi. Chaque carte donne son nom, la question à laquelle elle répond, sa figure et le lien vers le notebook ; elle donne aussi, quand le tableau le prévoit, son chiffre sur la partie entière (la valeur de `page_values`, avec un libellé qui dit ce qu'elle mesure), une mention qui dit si ses fenêtres sont dans la fourchette, et un tableau de ses chiffres par fenêtre. N'ont pas de graphique : la carte de l'écart entre la destruction et les taxes, de fourchette 0 à 0, et celle de l'indice de prix tant qu'aucune fenêtre n'est mesurable, avec la raison. Le survol d'une fenêtre affiche ses chiffres.
+12. **(amendement 1) Chaque métrique de la partie générée est présentée dans une carte.** Une carte par ligne du tableau des cartes du Technical Plan, point 8 bis, qui fait foi. Chaque carte donne son nom, la question à laquelle elle répond, sa figure et le lien vers le notebook ; elle donne aussi, quand le tableau le prévoit, son chiffre sur la partie entière (la valeur de `page_values`, avec un libellé qui dit ce qu'elle mesure), une mention qui dit si ses fenêtres sont dans la fourchette, et un tableau de ses chiffres par fenêtre. N'ont pas de graphique : la carte de l'écart entre la destruction et les taxes, de fourchette 0 à 0 ; et toute carte dont aucune fenêtre n'est mesurable (dans la tranche 0, l'indice de prix), qui donne sa raison. Le survol d'une fenêtre affiche ses chiffres.
 
     *Vérification :* un test qui construit la page sur une partie de test et vérifie, pour chaque carte et chaque fenêtre, que les chiffres de la figure (ses données) et ceux du tableau écrit dans `index.html` sont ceux de `compute` ; un test de la mention : section verte, aucune mention hors fourchette ; section orange, au moins une ; le verdict du propriétaire.
-13. **(amendement 1) La section « avancement du projet » montre la frise des jalons, les nuits et les fusions de la semaine.** La frise des jalons M0 à M6, avec leur statut lu dans `docs/feuille-de-route.md` ; un repère pour le jour local de lecture de GitHub et chacun des six jours précédents (réussi, échoué, aucun passage abouti, ou pas encore passée) ; le nombre de fusions par jour sur ces sept jours, avec la liste des pull requests.
+13. **(amendement 1) La section « avancement du projet » montre la frise des jalons, le résultat des contrôles de nuit jour par jour et les fusions par jour.** Elle montre la frise des jalons M0 à M6, avec leur statut lu dans `docs/feuille-de-route.md` ; le résultat des contrôles de nuit (`nuit.yml`) pour le jour de lecture et chacun des six jours précédents : réussi, échoué, aucun passage abouti, ou pas encore passé ; le nombre de fusions par jour sur les sept jours complets qui précèdent le jour de lecture, et sur le jour de lecture à part, avec la liste des pull requests.
 
-    *Vérification :* des tests sur un `github.json` et une feuille de route de test : une nuit sans passage, une nuit en échec, une nuit `timed_out`, une nuit annulée, le jour de lecture avant toute exécution, un jour sans fusion, une feuille de route illisible, un état GitHub illisible.
+    *Vérification :* des tests sur un `github.json` et une feuille de route de test : une nuit sans passage, une nuit en échec, une nuit dont l'exécution a dépassé sa durée maximale (`timed_out`), une nuit annulée, une nuit échouée puis réussie, le jour de lecture avant toute exécution, un jour sans fusion, une liste de fusions tronquée, une feuille de route illisible, un état GitHub illisible.
 14. **(amendement 1) Les valeurs affichées ont un séparateur de milliers, et leur unité quand elles en ont une.** Les tailles sont en Mo ; les dates et heures sont en français, à l'heure locale du portable. La valeur brute, un entier sans séparateur ou « non mesurable », est portée par l'attribut `data-valeur` de l'élément qui affiche le chiffre (objectif 3). Le texte des causes n'est pas reformaté : il vient de `status.py`, dont les causes ne changent pas, et les scénarios y cherchent des sous-chaînes.
 
     *Vérification :* un test de la forme lisible sur des valeurs choisies ; un test qui vérifie, pour chaque élément `data-cle` de `index.html`, que son texte est la forme lisible de son `data-valeur` ; le scénario S4 lit `data-valeur` ; le test de recalcul de l'objectif 3, inchangé, passe.
-15. **(amendement 1) Les textes qui ne sont pas écrits dans le code de la page s'affichent comme du texte, jamais comme du HTML ou un script.** Les titres de pull request, les causes d'échec et les chemins restent affichés comme du texte, y compris dans les figures et leurs bulles.
+15. **(amendement 1) Les textes qui ne sont pas écrits dans le code de la page s'affichent comme du texte, jamais comme du HTML ou un script.** Les titres de pull request, les causes d'échec et les chemins restent affichés comme du texte, y compris dans les figures et leurs infobulles (*bulles*, Technical Plan, point 8 bis).
 
-    *Vérification :* le test d'échappement du plan détaillé, point 10, étendu aux figures : un titre de pull request qui contient `</script>`, une balise, une apostrophe et `%{`, et une cause d'échec qui contient une balise, ne créent aucun élément dans la page, et l'apostrophe s'affiche telle quelle.
+    *Vérification :* le test d'échappement du plan détaillé, point 10, étendu aux figures (plan détaillé, point 12 sexies) : un titre de pull request qui contient `</script>`, une balise, une apostrophe et `%{`, et une cause d'échec qui contient une balise, ne créent aucun élément dans la page, et l'apostrophe s'affiche telle quelle.
 
 ## Non-Goals
 
@@ -136,7 +136,7 @@ Chaque objectif est vérifiable par un contrôle automatique, ou validé explici
 - **Les règles du jeu.** M2 ne change ni `step`, ni les réglages, ni `rules_version`.
 
 **Ajoutés par l'amendement 1 :**
-- **Changer ce que la page calcule.** Les règles des statuts, les causes, les fourchettes, les métriques et `compute` restent ceux de ce document. Aucune métrique nouvelle. La collecte ne change que par les deux champs ajoutés à `github.json` et la fenêtre calendaire des fusions (Technical Plan, point 13).
+- **Changer ce que la page calcule.** Les règles des statuts, les causes, les fourchettes, les métriques et `compute` restent ceux de ce document. Aucune métrique nouvelle. La collecte ne change que par les trois champs ajoutés à `github.json` et la fenêtre calendaire des fusions (Technical Plan, point 13).
 - **Changer les notebooks.** Ils restent les pages qui montrent comment un chiffre est calculé ; l'amendement ne leur ajoute pas de graphique.
 - **Des graphiques pour les parties jouées.** Elles n'ont qu'un tableau ; leurs fenêtres ne sont pas tracées.
 - **Des filtres, du zoom, un export ou une page qui se met à jour seule.** La page reste un dossier statique, reconstruit chaque nuit ; les seules interactions sont le survol des figures, les tableaux repliables, les liens et le bouton du thème.
@@ -149,7 +149,7 @@ Les trois questions ouvertes ont été tranchées par le propriétaire le 2026-1
 - **Heure de la construction quotidienne :** 03 h 00, heure locale, avec rattrapage au démarrage (06 h 00 était proposé ; Technical Plan, point 9).
 - **Dossier de la construction :** un sous-dossier du dépôt de travail, `observabilite/`, exclu du dépôt par `.gitignore` (`~/.local/share/fourx/`, hors du dépôt, était proposé ; Technical Plan, point 9 ; alternative AG). Il contient le clone dédié, la page, les parties générées, l'état de la construction et les données GitHub. Le nom du sous-dossier, proposé par l'agent de code, est accepté avec l'approbation de ce document (2026-11-30).
 
-**(amendement 1)** L'amendement 1 n'ouvre aucune question : ses décisions sont datées au Technical Plan, point 1.
+**(amendement 1)** L'amendement 1 n'ouvre pas de question de conception : ses décisions sont datées au Technical Plan, point 1. Quatre propositions de l'agent de code (Technical Plan, point 8 bis) restent soumises au premier verdict du propriétaire, au plan détaillé, point 12 sexies.
 
 ## Critical User Journeys (CUJs)
 
@@ -166,7 +166,7 @@ Le CUJ 5 reprend celui du niveau 1 ; le CUJ A est propre à ce document.
     - chaque métrique est un lien vers le notebook exporté qui la calcule, et ce notebook affiche le même chiffre ;
     - l'heure de construction et la place occupée sont écrites en tête de la page ; aucun bandeau n'apparaît.
 
-**(amendement 1, précisé)** Le lien vers le notebook est porté par les éléments que fixe le Technical Plan, point 8 bis. « Les fusions des sept derniers jours » sont celles du jour local de lecture de GitHub et des six jours précédents. Le notebook affiche le même chiffre, écrit sans séparateur de milliers : les notebooks ne changent pas.
+**(amendement 1, précisé)** Le lien vers le notebook est porté par le nom de chaque carte (« économie et jeu »), par la fraîcheur des contrôles de nuit (« avancement du projet ») et par l'en-tête de chaque colonne de valeur (« parties jouées ») (Technical Plan, point 8 bis). « Les fusions des sept derniers jours » sont celles des sept jours complets qui précèdent le jour de lecture ; celles du jour de lecture sont montrées à part (Technical Plan, point 8 bis). Le notebook affiche le même chiffre, écrit sans séparateur de milliers : les notebooks ne changent pas.
 
 ### CUJ A : un changement déplace l'économie sans l'annoncer
 
@@ -247,6 +247,9 @@ Chaque décision a été prise ou acceptée par le propriétaire, en session. Le
 | Valeur brute lue par les tests | attribut `data-valeur` de l'élément affiché | choix du propriétaire | 2026-12-01 | AM |
 | Chiffre en tête d'une carte | la valeur sur la partie entière (`page_values`, au sens du point 4), avec un libellé qui dit ce qu'elle mesure | choix du propriétaire, pendant la revue | 2026-12-02 | AP |
 | Thème sombre | gardé ; les figures suivent le thème | choix du propriétaire, pendant la revue | 2026-12-02 | AQ |
+| Fenêtre des fusions | les sept jours complets qui précèdent le jour de lecture, et le jour de lecture à part | choix du propriétaire, pendant la revue | 2026-12-02 | AR |
+| Écarts à la maquette | liens vers les notebooks, huit valeurs des parties jouées, frise jusqu'à M6, libellés de statut, carte de l'écart entre la destruction et les taxes, rendu de Plotly | choix du propriétaire, à la fin de la rédaction | 2026-12-01 | — |
+| Propositions en attente | quatre états des nuits ; graine des parties jouées ; badge abrégé ; couleurs des séries ; bande légendée « fourchette de l'émission » ; dates du notebook d'avancement en UTC | proposition de l'agent de code, soumise au premier verdict (plan détaillé, point 12 sexies) | 2026-12-02 | — |
 
 ### 2. Les événements en segments Parquet
 
@@ -416,16 +419,17 @@ Chaque métrique mesurable de l'économie a une *fourchette de métrique* par fe
 - « la page est écrite en Python de la bibliothèque standard » : la structure de la page reste écrite en Python de la bibliothèque standard, avec `html.escape` ; les graphiques sont produits par Plotly (point 8 bis).
 - « un bandeau orange « Données de plus de 48 h » » : le bandeau commence toujours par ce libellé, suivi de la cause probable et des commandes utiles (point 8 bis).
 - « Une partie incomplète est marquée « en cours » […] ou « régénération impossible : `rules_version` différente » » : l'état s'affiche en badge abrégé (« en cours », « à régénérer », « régénération impossible ») ; le libellé complet d'origine reste écrit sous le badge.
-- « les fusions des sept derniers jours » : les fusions du jour local de lecture de GitHub et des six jours précédents (Technical Plan, point 13, `merged`).
+- « les fusions des sept derniers jours » : les fusions des sept jours complets qui précèdent le jour de lecture, et celles du jour de lecture, montrées à part (Technical Plan, point 13, `merged` ; choix du propriétaire du 2026-12-02, alternative AR).
 
 ### 8 bis (amendement 1). La présentation de la page
 
-Décisions du propriétaire du 2026-12-01 : les graphiques sont produits par une bibliothèque, **Plotly** (alternatives AJ, AK et AL ; AN et AO, ajoutées par l'agent de code après la revue, écartent aussi des options pour cette décision) ; la valeur brute lue par les tests vit dans un attribut **`data-valeur`** (alternative AM). Décisions du 2026-12-02, pendant la revue : le chiffre en tête d'une carte est sa valeur **sur la partie entière**, au sens du point 4 (alternative AP) ; le **thème sombre est gardé**, et les figures suivent le thème (alternative AQ).
+Décisions du propriétaire du 2026-12-01 : les graphiques sont produits par une bibliothèque, **Plotly** (alternatives AJ, AK et AL ; AN et AO, ajoutées par l'agent de code après l'étape 7 de la revue, n'ont pas été présentées au propriétaire) ; la valeur brute lue par les tests vit dans un attribut **`data-valeur`** (alternative AM). Décisions du 2026-12-02, pendant la revue : le chiffre en tête d'une carte est sa valeur **sur la partie entière**, au sens du point 4 (alternative AP) ; le **thème sombre est gardé**, et les figures suivent le thème (alternative AQ).
 
 **Vue d'ensemble.** La page suit la maquette validée ([accueil-m2.html](./maquettes/accueil-m2.html)). Elle reste un dossier statique, écrit par `python -m fourx.tools.homepage` pendant la construction quotidienne, et lu dans le navigateur du portable, sans accès au réseau. En cas d'écart, le texte de ce document l'emporte sur la maquette, qui fixe la disposition et l'allure générale. Écarts voulus :
 - acceptés par le propriétaire le 2026-12-01, à la fin de la rédaction : les liens vers les notebooks (paragraphe « Structure de la page ») ; les huit valeurs des parties jouées ; la frise jusqu'à M6 ; les libellés de statut (« Statuts en français ») ; la carte de l'écart entre la destruction et les taxes ; le rendu de Plotly ;
 - décidés par le propriétaire le 2026-12-02 : le chiffre en tête des cartes, sur la partie entière (alternative AP) ;
-- proposés par l'agent de code pendant la revue, et soumis au premier verdict du plan détaillé, point 12 sexies : les quatre états des nuits ; la graine dans le tableau des parties jouées ; le badge abrégé ; les couleurs des séries (« Couleurs »).
+- proposés par l'agent de code pendant la revue, et soumis au premier verdict du plan détaillé, point 12 sexies : les quatre états des nuits ; la graine dans le tableau des parties jouées ; le badge abrégé ; les couleurs des séries (« Couleurs ») ; la bande légendée « fourchette de l'émission » ; les dates du notebook d'avancement en UTC (« Dates ») ;
+- décidé par le propriétaire le 2026-12-02 : la fenêtre des fusions, avec le jour de lecture à part (alternative AR).
 
 ```text
   segments de la partie générée ─┐
@@ -451,43 +455,44 @@ Décisions du propriétaire du 2026-12-01 : les graphiques sont produits par une
 **Figures.** Les figures sont construites dans un module à part, `tools/figures.py`, par des fonctions qui ne reçoivent que des valeurs déjà calculées : les `WindowMetrics` de `compute` et les fourchettes de `generated_game_ranges` pour l'économie, `GithubState` pour l'avancement. Aucune métrique n'est calculée deux fois. `homepage` insère chaque figure dans la page avec un identifiant fixe, qui rend la page identique d'une construction à l'autre pour les mêmes entrées. Le survol d'une fenêtre, ou d'un jour, affiche ses chiffres dans une *bulle* (l'infobulle de la figure). Les figures n'offrent pas d'autre interaction : ni barre d'outils, ni export, ni zoom, ni glisser, ni clic sur la légende (Non-Goals). La configuration précise est au plan détaillé, point 12 sexies.
 
 **Couleurs.**
-- Deux couleurs de séries, `#2f84e4` (bleu) et `#ee6b2a` (orange), vérifiées le 2026-12-01 sur le fond clair (`#ffffff`) et sur le fond sombre (`#191919`) : elles restent distinctes pour les principales formes de daltonisme, et leur contraste est d'au moins 3:1 sur chaque fond (mesures dans Additional Resources).
-- La fourchette est une bande verte transparente, légendée « fourchette admise ». Une fenêtre hors fourchette est marquée par une croix dans la couleur d'avertissement `#fbb315`. Cette couleur n'atteint pas 3:1 sur le fond clair : elle n'est jamais seule, toujours doublée par la croix et par la mention écrite.
-- Le texte, la grille et les axes des figures prennent un gris neutre, `#7f7f7f`, à fond transparent, lisible sur les deux fonds sans atteindre le seuil de 4,5:1 du WCAG pour le texte (aucun gris ne l'atteint sur les deux fonds à la fois ; Additional Resources). Une règle de la feuille de style de la page, marquée `!important` pour prendre le pas sur les couleurs que Plotly écrit dans les éléments, recolore en plus ces éléments selon le thème ; si elle ne s'appliquait plus après une mise à jour de Plotly, le gris resterait lisible.
+- Deux couleurs de séries, `#2f84e4` (bleu) et `#ee6b2a` (orange), vérifiées le 2026-12-01 sur le fond clair (`#ffffff`) et sur le fond sombre (`#191919`) : elles restent distinctes sous simulation de daltonisme (écart de couleur ΔE de 26,4), et leur contraste est d'au moins 3:1 sur chaque fond (mesures dans Additional Resources).
+- La fourchette est une bande verte transparente, légendée « fourchette admise » (« fourchette de l'émission » sur la carte « émission et destruction », où elle ne s'applique pas à la destruction). Une fenêtre hors fourchette est marquée par une croix dans la couleur d'avertissement `#fbb315`. Cette couleur n'atteint pas 3:1 sur le fond clair : elle est toujours doublée par la forme de la croix et par la mention écrite.
+- Le texte, la grille et les axes des figures prennent un gris neutre, `#7f7f7f`, à fond transparent : contraste de 4,0:1 sur le fond clair et de 4,39:1 sur le fond sombre, au-dessus de 3:1 mais sous le seuil de 4,5:1 du WCAG pour le texte (aucun gris ne l'atteint sur les deux fonds à la fois ; Additional Resources). Une règle de la feuille de style de la page, marquée `!important` pour prendre le pas sur les couleurs que Plotly écrit dans les éléments, recolore en plus ces éléments selon le thème ; si elle ne s'appliquait plus après une mise à jour de Plotly, le gris garderait ses contrastes de 4,0:1 et 4,39:1.
 
 **Statuts en français.** Le `level` de `Status` donne le libellé et la pastille, partout où un statut s'affiche :
 
-| `level` (`data-statut`) | libellé | pastille |
+| `level` (`data-statut`) | Libellé | Pastille |
 | :-- | :-- | :-- |
 | `green` | Bon | ✓ sur fond vert |
 | `orange` | À surveiller | ! sur fond orange |
 | `red` | En échec | ✕ sur fond rouge |
 
 **Structure de la page,** de haut en bas :
-- **En-tête :** titre, heure de construction en français et à l'heure locale (balise `<time>` dont l'attribut `datetime` reste en UTC), âge de la page calculé à l'ouverture, place occupée en Mo (1 Mo = 10⁶ octets, comme le budget du point 11), avec « budget dépassé » le cas échéant, bouton du thème.
+- **En-tête :** titre, heure de construction en français et à l'heure locale (balise `<time>` dont l'attribut `datetime` reste en UTC), âge de la page calculé à l'ouverture, place occupée en Mo (1 Mo = 10⁶ octets, comme le budget du point 11), avec « budget dépassé » le cas échéant, bouton du thème. Le thème par défaut est celui du système (`prefers-color-scheme`) ; le choix du bouton ne vaut que pour l'ouverture en cours.
 - **Bandeau des 48 h :** règle inchangée (point 8) ; texte : « Données de plus de 48 h : la construction quotidienne n'a pas tourné, ou a échoué. Lancez `systemctl --user start fourx-accueil.service` ; en cas d'échec, `journalctl --user -u fourx-accueil.service` en donne la cause. »
 - **Trois tuiles :** une par section, chacune un lien vers sa section. Les tuiles des deux sections qui ont un statut l'écrivent par son libellé et sa pastille, suivis de la phrase de cause en texte simple ; celle de « parties jouées », sans statut, donne le nombre de parties par état. Les tuiles ne portent ni `data-domaine`, ni `data-cause`, ni `data-cle` : les étapes des scénarios refusent un domaine en double, une cause hors de l'élément d'un domaine, et une clé en double.
 - **En-tête de chaque section qui a un statut :** l'élément de la section porte `data-domaine` et `data-statut` ; son titre porte la pastille et le libellé ; suit l'élément `data-cause`, puis la commande de relance si la section n'est pas verte (point 8).
-- **Section « économie et jeu »** (`data-domaine="economie"`) : en tête, le nom et la date de la partie générée montrée. Puis une carte par ligne du tableau ci-dessous, dans cet ordre ; **ce tableau fait foi** pour le contenu de chaque carte. Chaque carte donne son nom, lien vers `economie.html` (CUJ 5), sa question, sa figure, et les éléments que le tableau lui donne : chiffre en tête, mention de fourchette, tableau repliable de ses chiffres par fenêtre (`<details>`), dont chaque cellule porte `data-cle="economie/<partie>/<clé>/<premier tick>"` et `data-valeur`. La figure d'une carte a pour identifiant `figure-economie-<clé de la carte>`.
+- **Section « économie et jeu »** (`data-domaine="economie"`) : en tête, le nom et la date de la partie générée montrée. Puis une carte par ligne du tableau ci-dessous, dans cet ordre ; **ce tableau fait foi** pour le contenu de chaque carte. Chaque carte donne son nom, qui est un lien vers `economie.html` (CUJ 5), puis sa question, sa figure, et les éléments que le tableau lui donne : chiffre en tête, mention de fourchette, tableau repliable de ses chiffres par fenêtre (`<details>`), dont chaque cellule porte `data-cle="economie/<partie>/<clé>/<premier tick>"` et `data-valeur`. La figure d'une carte a pour identifiant `figure-economie-<clé de la carte>`.
   - La mention vaut « hors fourchette sur la fenêtre 10001-20000 » (ou « sur les fenêtres … ») dès qu'une fenêtre sort de la fourchette, et « dans la fourchette sur les N fenêtres » sinon. Elle vient de `windows_out_of_range` (point 13), la fonction sur laquelle repose aussi le statut orange, et écrit les fenêtres sous la même forme que la cause.
-  - Une fenêtre non mesurable laisse un trou dans la courbe et n'entre pas dans la mention ; une carte ne devient « non mesurable », sans graphique et avec sa raison, que si toutes ses fenêtres le sont.
+  - Une fenêtre non mesurable laisse un trou dans la courbe et n'entre pas dans la mention ; une carte ne devient « non mesurable », sans graphique, que si toutes ses fenêtres le sont. Elle garde alors son tableau par fenêtre, dont chaque cellule vaut « non mesurable », et donne sa raison, constante par métrique : « au moins un minerai n'a jamais été vendu » pour l'indice de prix ; « aucune masse monétaire ou aucun portefeuille » pour la vitesse, l'argent inactif et l'inégalité.
+  - La hauteur des figures est fixée (environ 200 px, comme la maquette).
 
-  | carte (clé de la carte) | chiffre en tête : clé de `page_values` et libellé | figure (clés par fenêtre) | fourchette tracée et mention | tableau par fenêtre | question affichée |
+  | Carte (clé de la carte) | Chiffre en tête : clé de `page_values` et libellé | Figure et clés par fenêtre (`data-cle`) | Fourchette tracée et mention | Tableau par fenêtre | Question affichée |
   | :-- | :-- | :-- | :-- | :-- | :-- |
   | masse monétaire (`money_supply`) | `money_supply`, « en fin de partie » | ligne (`money_supply`) | aucune ; pas de mention | oui | Combien d'argent existe dans le jeu, en fin de fenêtre ? |
   | croissance de la masse (`money_supply_growth`) | aucun : la masse de fin de partie est sur la carte précédente | barres (`money_supply_growth`) | `money_supply_growth` ; mention | oui | Combien d'argent chaque fenêtre a-t-elle ajouté ? |
   | émission et destruction (`issued_destroyed`) | `issued` et `destroyed`, « sur la partie entière, tous motifs » | barres groupées : émission de la vente de minerai (`issued_ore_sale`) et destruction de la taxe (`destroyed_sale_tax`) | `issued_by_reason` sur l'émission ; mention | oui, deux colonnes | D'où vient l'argent, et où disparaît-il ? |
-  | écart entre la destruction et les taxes (`destruction_tax_gap`) | `destruction_tax_gap`, « sur la partie entière » | aucune | `destruction_tax_gap` (0 à 0) ; mention | oui | La destruction est-elle égale aux taxes ? |
+  | écart entre la destruction et les taxes (`destruction_tax_gap`) | `destruction_tax_gap`, « sur la partie entière » | aucune figure ; clés par fenêtre `destruction_tax_gap` | `destruction_tax_gap` (0 à 0) ; mention | oui | La destruction est-elle égale aux taxes ? |
   | vitesse de circulation (`velocity`) | `velocity`, « sur la partie entière : argent sorti des portefeuilles, rapporté à la masse de fin de partie » | ligne (`velocity`) | `velocity` ; mention | oui | Quelle part de l'argent change de main pendant chaque fenêtre ? |
   | inégalité des portefeuilles (`inequality`) | `inequality`, « en fin de partie » | ligne (`inequality`) | `inequality` ; mention | oui | L'argent est-il réparti également entre les PNJ ? |
   | part de l'argent inactif (`idle_share`) | `idle_share`, « en fin de partie » | ligne (`idle_share`) | `idle_share` ; mention | oui | Quelle part de l'argent dort depuis plus d'une fenêtre ? |
-  | indice de prix (`price_index`) | `price_index`, « dernière fenêtre » | ligne (`price_index`), ou carte « non mesurable » | `price_index` ; mention sur les fenêtres mesurables | oui | Les prix du minerai montent-ils ou baissent-ils ? |
+  | indice de prix (`price_index`) | `price_index`, « dernière fenêtre » (c'est aussi sa valeur sur la partie entière, point 4) | ligne (`price_index`), ou carte « non mesurable » | `price_index` ; mention sur les fenêtres mesurables | oui | Les prix du minerai montent-ils ou baissent-ils ? |
 
 - **Section « avancement du projet »** (`data-domaine="avancement"`) :
   - la frise des jalons M0 à M6, lue dans `milestones` : « livré » s'affiche comme fait, le jalon de la ligne « Jalon en cours » comme en cours, les autres comme à venir avec leur statut ;
-  - un repère pour chaque jour de `nights` : réussi, échoué, aucun passage abouti, ou pas encore passée (le jour de lecture, avant toute exécution terminée) ;
+  - un repère pour chaque jour de `nights` : réussi, échoué, aucun passage abouti, ou pas encore passé (le jour de lecture, avant toute exécution terminée) ;
   - la fraîcheur des contrôles de nuit, en heures et minutes, lien vers `avancement.html` ;
-  - une figure des fusions par jour (`figure-avancement-merged`), sur le jour local de lecture de GitHub et les six jours précédents ; sa bulle liste les pull requests du jour, et la même liste reste écrite en HTML sous la figure (`<details>`), lisible sans script ; si `github_status` a atteint ses 50 pull requests fermées, la page écrit « liste tronquée » sous la figure ;
+  - une figure des fusions par jour (`figure-avancement-merged`) : les sept jours complets qui précèdent le jour de lecture, puis le jour de lecture en huitième barre, distinguée et libellée « aujourd'hui, en cours » (la construction de 03 h 00 n'en voit que les premières heures) ; sa bulle liste les pull requests du jour, et la même liste reste écrite en HTML sous la figure (`<details>`), lisible sans script ; si `merged_truncated` est vrai, la page écrit « liste tronquée » sous la figure ;
   - les pull requests ouvertes.
 - **Section « parties jouées »** (sans statut) : un tableau, la plus récente en premier, avec ces colonnes : date de début ; graine ; ticks joués, avec une barre proportionnelle aux ticks de la partie la plus longue ; état en badge, avec le libellé complet dessous et la commande de régénération sous une partie à régénérer ; puis les huit valeurs de `page_values` sur la partie entière (masse monétaire, émission, destruction, écart entre la destruction et les taxes, indice de prix, vitesse, argent inactif, inégalité), « — » pour une partie incomplète. L'en-tête de chaque colonne de valeur est un lien vers `parties.html`.
 - **États dégradés :**
@@ -496,16 +501,16 @@ Décisions du propriétaire du 2026-12-01 : les graphiques sont produits par une
   - `nights` vide sans erreur (un `github.json` écrit avant l'amendement) : « nuits inconnues » ;
   - feuille de route illisible : la frise des jalons est remplacée par « feuille de route illisible ».
 
-**Valeurs affichées et valeurs lues.** Chaque valeur de `page_values` est affichée par un seul élément qui porte `data-cle` (sa clé) et `data-valeur` (l'entier brut sans séparateur, ou « non mesurable ») ; son texte est la forme lisible (« 3 824 217 », « 28 h 02 », « 7 ‰ »), produite par une seule fonction de `homepage`, `readable_text`, qui prend l'unité du troisième segment de la clé (la métrique). Les étapes des scénarios relèvent `data-valeur` sans l'exiger, et seule l'étape finale de S4 échoue sur une clé de `page_values` sans `data-valeur` : S5, S6 et S8 ne dépendent pas de l'attribut. `page_values` fournit la valeur et ne change pas, pas plus que le test de recalcul. Les notebooks gardent leur forme : la page écrit « 3 824 217 », et le notebook lié, inchangé, « 3824217 ».
+**Valeurs affichées et valeurs lues.** Chaque valeur de `page_values` est affichée par un seul élément qui porte `data-cle` (sa clé) et `data-valeur` (l'entier brut sans séparateur, ou « non mesurable ») ; son texte est la forme lisible (« 3 824 217 », « 28 h 02 », « 7 ‰ »), produite par une seule fonction de `homepage`, `readable_text`, qui prend l'unité du troisième segment de la clé (la métrique) : unités de monnaie pour la masse, l'émission, la destruction, l'écart et les clés `issued_ore_sale` et `destroyed_sale_tax` ; ‰ pour les rapports et l'indice ; heures et minutes pour la fraîcheur ; Mo à une décimale pour les tailles ; signe moins pour une valeur négative (l'écart entre la destruction et les taxes peut l'être). Les étapes des scénarios relèvent `data-valeur` sans l'exiger, et seule l'étape finale de S4 échoue sur une clé de `page_values` sans `data-valeur` : S5, S6 et S8 ne dépendent pas de l'attribut. `page_values` fournit la valeur et ne change pas, pas plus que le test de recalcul. Les notebooks gardent leur forme : la page écrit « 3 824 217 », et le notebook lié, inchangé, « 3824217 ».
 
 **Textes qui ne sont pas écrits dans le code de la page.** Les règles du point 8 s'appliquent aux nouvelles parties de la page :
 - dans le HTML écrit par `homepage`, chaque valeur passe par `html.escape`, comme avant ;
-- dans les figures, un texte venu de l'extérieur (le titre d'une pull request dans la bulle des fusions) entre par les données de la figure (`customdata`), échappé par `html.escape(texte, quote=False)`, et n'est jamais collé au gabarit de la bulle (`hovertemplate`), où `%{…}` serait interprété. L'échappement est nécessaire parce que Plotly interprète un petit sous-ensemble de HTML dans ses textes (gras, retour à la ligne, liens) ;
+- dans les figures, un texte qui n'est pas écrit dans le code de la page (le titre d'une pull request dans la bulle des fusions) entre par les données de la figure (`customdata`), échappé par `html.escape(texte, quote=False)`, et n'est jamais collé au gabarit de la bulle (`hovertemplate`), où `%{…}` serait interprété. L'échappement est nécessaire parce que Plotly interprète un petit sous-ensemble de HTML dans ses textes (gras, retour à la ligne, liens) ;
 - Plotly écrit les données de la figure en JSON dans un élément `<script>` et y remplace `<`, `>` et `/` par les séquences `\u003c`, `\u003e` et `\u002f` : un titre qui contient `</script>` ne ferme pas le script (vérifié avec Plotly 7.1.0 le 2026-12-01, Additional Resources). Le test de l'objectif 15 le vérifie sur la page entière.
 
-**Dates.** Les noms des jours et des mois viennent d'une table fixe du code, et non de la locale du service, qui peut être `C` sous systemd. Le « jour local » est celui du fuseau du portable (Europe/Paris) ; les tests fixent ce fuseau. Le notebook d'avancement, inchangé, date les fusions en UTC : une fusion faite entre minuit et 1 h ou 2 h, heure de Paris, peut y apparaître la veille (écart accepté).
+**Dates.** Les noms des jours et des mois viennent d'une table fixe du code, et non de la locale du service, qui peut être `C` sous systemd. Le « jour local » est celui du fuseau du portable (Europe/Paris) ; les tests fixent ce fuseau. Le notebook d'avancement, inchangé, date les fusions en UTC : une fusion faite entre minuit et 1 h ou 2 h, heure de Paris, peut y apparaître la veille (proposition de l'agent de code, soumise au premier verdict du plan détaillé, point 12 sexies).
 
-**Script de la page.** Le seul JavaScript écrit par le projet sert à l'âge de la page et au bandeau (point 8), et au bouton du thème ; il ne contient aucune donnée venue de l'extérieur et n'insère aucun texte par `innerHTML`.
+**Script de la page.** Le seul JavaScript écrit par le projet sert à l'âge de la page et au bandeau (point 8), et au bouton du thème ; il ne contient aucun texte qui ne soit écrit dans le code de la page, et n'insère aucun texte par `innerHTML`.
 
 **Taille.** `plotly.min.js` ajoute 4,8 Mo au dossier de la page, réécrit à chaque construction. Le budget du point 11 ne le compte pas ; c'est moins d'un dixième de ses 52 Mo. `index.html` grandit des données de huit figures, de dix points au plus chacune.
 
@@ -537,7 +542,9 @@ Décisions du propriétaire du 2026-12-01 : les graphiques sont produits par une
 - `core`, `policies`, `clients` : aucun changement. `rules_version` ne change pas.
 - Hors du paquet : les trois notebooks (`notebooks/`, trouvés par la page à partir du dossier du projet, installé en mode éditable comme le fait `uv`) ; le lecteur des versions, le script de comparaison du panneau et son lanceur (`.github/scripts/versions.py`, `panneau.py`, `panneau_local.py`), en bibliothèque standard.
 - Dépendances : DuckDB passe du groupe `notebooks` aux dépendances du jeu ; marimo reste dans le groupe `notebooks`, qui devient un groupe installé par défaut (`default-groups`), pour que la CI, le contrôle de mutation et la construction l'aient sans option.
-- **(amendement 1)** Plotly 7.1.0 entre dans le groupe `notebooks` ; `tools` gagne le module `figures` (point 8 bis).
+
+**Ajoutés par l'amendement 1 :**
+- Plotly 7.1.0 entre dans le groupe `notebooks` ; `tools` gagne le module `figures` (point 8 bis).
 
 ### 11. Le stockage et la conservation
 
@@ -603,7 +610,7 @@ Décisions du propriétaire du 2026-12-01 : les graphiques sont produits par une
 | violations d'invariants | `invariants.jsonl` | dossier de partie | une ligne par violation, `{"invariant": 2, "tick": 1234, "detail": "…"}` ; fichier vide sinon |
 | état de la construction | `construction.json` | `observabilite/` | `{"commit": "…", "steps": [{"name": "partie_generee", "ok": true, "cause": null, "at": "…"}, …]}` ; étapes `partie_generee`, `conservation`, `github`, `page` |
 
-**(amendement 1, précisé)** Le fichier `github.json` (ligne « fichier des données GitHub » ci-dessus) gagne les champs `nights` et `milestones`, et `merged` change de fenêtre (lignes ci-dessous).
+**(amendement 1, précisé)** Le fichier `github.json` (ligne « fichier des données GitHub » ci-dessus) gagne les champs `nights`, `milestones` et `merged_truncated`, et `merged` change de fenêtre (ci-dessous).
 
 **Ajoutés par l'amendement 1 :**
 
@@ -616,19 +623,21 @@ Décisions du propriétaire du 2026-12-01 : les graphiques sont produits par une
 | identifiant d'une figure | `figure-economie-<clé de la carte>`, `figure-avancement-merged` | `index.html` | identifiant fixe de l'élément d'une figure, par exemple `figure-economie-velocity` |
 | forme lisible | `readable_text` | `tools/homepage.py` | `readable_text(cle: str, valeur: int ou None) -> str` : unité tirée du troisième segment de la clé ; séparateur de milliers (espace fine insécable), unité, heures et minutes pour la fraîcheur, « non mesurable » |
 | élément affiché | `valeur_affichee_html` | `tools/homepage.py` | `valeur_affichee_html(cle: str, valeur: int ou None) -> str` : l'élément avec `data-cle`, `data-valeur` et le texte lisible |
-| élément des notebooks | `valeur_html`, `values_html` | `tools/homepage.py` | inchangés : `<span data-cle="…">3824217</span>`, l'entier brut en texte ; utilisés par les notebooks, et lus sous cette forme par `tests/observabilite/aide_page.py` |
+| élément des notebooks | `valeur_html`, `values_html` | `tools/homepage.py` | (existant, inchangé) `<span data-cle="…">3824217</span>`, l'entier brut en texte ; utilisés par les notebooks, et lus sous cette forme par `tests/observabilite/aide_page.py` |
 | libellés de statut | `LIBELLES_DE_STATUT` | `tools/homepage.py` | `green` → « Bon » ✓, `orange` → « À surveiller » !, `red` → « En échec » ✕ (Technical Plan, point 8 bis) |
-| fenêtres hors fourchette | `windows_out_of_range` | `tools/status.py` | `windows_out_of_range(metrics: Metrics, ranges: Ranges) -> dict[str, tuple[str, ...]]` : par nom de fourchette (champ de `Ranges`), les fenêtres hors fourchette, écrites `"10001-20000"` comme dans la cause ; `hors_fourchette` l'appelle et garde exactement sa cause ; la mention des cartes s'en sert |
-| fourchettes de la partie générée | `generated_game_ranges` | `tools/status.py` (existant) | `generated_game_ranges(tunables=None) -> Ranges` : `metric_ranges` sur le monde de la graine 1 et ses PNJ (point 8) |
-| nuits | `nights`, `NightState` | `github.json`, `tools/status.py` | le jour local de `read_at` et les six jours précédents, du plus ancien au plus récent : `{"date": "AAAA-MM-JJ", "result": …}` ; une nuit est datée par le jour local de `run_started_at` ; `result` vaut `failure` si une exécution de la nuit s'est terminée par `failure`, `timed_out` ou `startup_failure` (point 8), sinon `success` si une a réussi, sinon `pending` pour le jour de `read_at` sans exécution terminée, sinon `none` (aucun passage abouti, exécutions annulées ou sautées comprises) ; vide si `error` n'est pas nul ; valeur par défaut vide |
-| jalons | `milestones`, `MilestoneState` | `github.json`, `tools/status.py` | les lignes du tableau de la feuille de route du clone, `{"id": "M2", "status": "approuvé"}` ; vide si la feuille de route ne se lit pas, sans remplir `error` ; valeur par défaut vide |
-| fusions de la semaine | `merged` | `github.json` | les fusions du jour local de `read_at` et des six jours précédents, au lieu des 7 × 24 dernières heures (point 8 précisé) ; au plus 50 pull requests fermées lues, et la page écrit « liste tronquée » quand ce nombre est atteint |
+| fenêtres hors fourchette | `windows_out_of_range` | `tools/status.py` | `windows_out_of_range(metrics: Metrics, ranges: Ranges) -> dict[str, tuple[OutOfRange, ...]]` : par nom de fourchette (champ de `Ranges`), les fenêtres hors fourchette dans leur ordre, chacune un `OutOfRange` (`first_tick`, `last_tick`, `value`, `minimum`, `maximum`) ; `hors_fourchette` l'appelle et garde exactement sa cause ; la mention des cartes s'en sert, et écrit la fenêtre `"10001-20000"` comme la cause |
+| fourchettes de la partie générée | `generated_game_ranges` | `tools/status.py` | (existant, inchangé) `generated_game_ranges(tunables=None) -> Ranges` : `metric_ranges` sur le monde de la graine 1 et ses PNJ (point 8) |
+| nuits | `nights`, `NightState` | `github.json`, `tools/status.py` | le jour local de `read_at` et les six jours précédents, du plus ancien au plus récent : `{"date": "AAAA-MM-JJ", "result": …}` ; une nuit est datée par le jour local de `run_started_at` ; `result` est celui de la dernière exécution de la nuit qui a réussi ou échoué, même règle que le résultat net du point 8 : `failure` pour `failure`, `timed_out` ou `startup_failure`, `success` pour `success` ; sans telle exécution, `pending` pour le jour de `read_at` sans exécution terminée, sinon `none` (aucun passage abouti, exécutions annulées ou sautées comprises) ; vide si `error` n'est pas nul ; valeur par défaut vide |
+| jalons | `milestones`, `MilestoneState` | `github.json`, `tools/status.py` | les lignes du tableau de la feuille de route du clone, `{"id": "M2", "status": "approuvé"}` ; vide, et `milestone` à `None`, si la feuille de route est illisible : fichier absent ou illisible, ou aucune ligne de tableau `| M<n> | … | <statut> |` ; `error` n'est pas rempli, et aucune exception ne sort de `github_status` ; valeur par défaut vide |
+| liste tronquée | `merged_truncated` | `github.json`, `tools/status.py` | booléen : vrai quand la réponse des pull requests fermées compte 50 éléments (`PAR_PAGE`) ; la page écrit alors « liste tronquée » ; valeur par défaut `false` |
+
+**(amendement 1, précisé)** `merged` (ligne « fichier des données GitHub » ci-dessus) porte les fusions des sept jours complets qui précèdent le jour local de `read_at`, et celles du jour de `read_at`, au lieu des 7 × 24 dernières heures (Technical Plan, point 8, passage « amendement 1, précisé »).
 
 ## Alternatives Considered
 
 Chaque choix du Technical Plan, point 1, qui a des options pesées a été présenté au propriétaire avec ses options écartées, leurs avantages et leurs inconvénients, sans recommandation, sauf les propositions de l'agent de code (P, T, U, AB, AC et AD, l'étiquette de O, les invariants de G, `PYTHONHASHSEED` de I, la lecture par exécution et l'état illisible au rouge de J) et les simplifications de l'étape 8 de la revue (S, V, W, Y, et une partie de J et de Q), proposées par le relecteur et recommandées par l'agent de code, et les questions tranchées à l'approbation (AG et AH), où l'agent de code recommandait l'option écartée ; AI est une correction de l'agent de code, faite à la demande du propriétaire. Une entrée par choix ; la complétude des segments en a deux (B et C). Les lettres ne suivent pas l'ordre du tableau du point 1.
 
-**(amendement 1)** Les alternatives AJ à AM, AP et AQ sont des choix du propriétaire, présentés avec leurs avantages et leurs inconvénients, sans recommandation (AJ à AM le 2026-12-01, à la rédaction ; AP et AQ le 2026-12-02, pendant la revue). AN et AO ont été ajoutées par l'agent de code après l'étape 7 de la revue, sans avoir été présentées au propriétaire.
+**(amendement 1)** Les alternatives AJ à AM et AP à AR portent sur des choix du propriétaire ; leurs options lui ont été présentées avec leurs avantages et leurs inconvénients, sans recommandation (AJ à AM le 2026-12-01, à la rédaction ; AP à AR le 2026-12-02, pendant la revue). La production des graphiques en a cinq (AJ, AK, AL, AN et AO). AN et AO ont été ajoutées par l'agent de code après l'étape 7 de la revue, sans avoir été présentées au propriétaire.
 
 ### Alternative A : une seule table pour tous les types d'événements
 
@@ -872,7 +881,7 @@ Chaque choix du Technical Plan, point 1, qui a des options pesées a été prés
 
 - **Options écartées :** `homepage` écrit chaque graphique en SVG avec la bibliothèque standard ; les bulles sont les infobulles natives du navigateur (élément SVG `<title>`).
 - **Avantages :** aucune dépendance ; les graphiques s'affichent sans JavaScript ; tout se teste en Python ; l'échappement reste `html.escape`.
-- **Inconvénients :** 200 à 300 lignes de code de dessin (estimation) (échelles, axes, barres arrondies) à écrire et à maintenir ; des bulles natives qui apparaissent après un délai et dont le navigateur impose le style.
+- **Inconvénients :** environ 200 à 300 lignes de code de dessin (estimation) : échelles, axes, barres arrondies, à écrire et à maintenir ; des bulles natives qui apparaissent après un délai et dont le navigateur impose le style.
 - **Raison du rejet :** choix du propriétaire (2026-12-01), qui préfère confier le dessin à une bibliothèque.
 
 ### Alternative AK (amendement 1) : écrire les données en JSON dans la page, et les dessiner par un script sans bibliothèque
@@ -885,8 +894,8 @@ Chaque choix du Technical Plan, point 1, qui a des options pesées a été prés
 ### Alternative AL (amendement 1) : Altair (Vega-Lite) au lieu de Plotly
 
 - **Options écartées :** Altair, qui décrit le graphique en Python et le fait dessiner par les scripts vega, vega-lite et vega-embed.
-- **Avantages :** des barres et des lignes fines, des bandes et des couleurs proches de la maquette ; des bulles qui échappent le HTML par défaut.
-- **Inconvénients :** le paquet ne contient pas les trois scripts de dessin. Par défaut, la page les charge depuis un CDN et ne marche plus sans réseau. Les embarquer demande une seconde dépendance, `vl-convert-python`, ou une copie manuelle des scripts dans le dépôt, dont la version peut diverger de celle d'Altair.
+- **Avantages :** des barres et des lignes minces, des bandes et des couleurs proches de la maquette ; des bulles qui échappent le HTML par défaut.
+- **Inconvénients :** le paquet ne contient pas les trois scripts de dessin. Par défaut, la page les charge depuis un CDN et ne s'affiche plus sans réseau. Les embarquer demande une seconde dépendance, `vl-convert-python`, ou une copie manuelle des scripts dans le dépôt, dont la version peut diverger de celle d'Altair.
 - **Raison du rejet :** choix du propriétaire (2026-12-01) ; Plotly fournit son script dans le paquet, et la page reste lisible hors ligne sans autre dépendance.
 
 ### Alternative AM (amendement 1) : garder la valeur brute dans un élément masqué
@@ -901,14 +910,14 @@ Chaque choix du Technical Plan, point 1, qui a des options pesées a été prés
 - **Options écartées :** la construction dessine chaque graphique en SVG avec matplotlib.
 - **Avantages :** une image fixe, sans JavaScript, identique dans tous les navigateurs.
 - **Inconvénients :** pas de survol ; une dépendance de plus, avec ses propres dépendances ; un rendu à régler pour chaque thème.
-- **Raison du rejet :** ajoutée par l'agent de code après la revue (étape 7), sans avoir été présentée au propriétaire ; le survol fait partie de la maquette validée.
+- **Raison du rejet :** ajoutée par l'agent de code après l'étape 7 de la revue, sans avoir été présentée au propriétaire ; le survol fait partie de la maquette validée.
 
 ### Alternative AO (amendement 1) : mettre les graphiques dans les notebooks, et garder la page en texte
 
 - **Options écartées :** la page reste celle du plan détaillé, point 10, avec des statuts lisibles ; les graphiques vont dans les notebooks exportés.
 - **Avantages :** aucune dépendance ; les notebooks montrent déjà les calculs.
 - **Inconvénients :** la page reste celle que le propriétaire a jugée incompréhensible ; il faudrait ouvrir un notebook pour voir une évolution.
-- **Raison du rejet :** ajoutée par l'agent de code après la revue (étape 7), sans avoir été présentée au propriétaire ; contraire au verdict du 2026-12-01 et à la maquette validée.
+- **Raison du rejet :** ajoutée par l'agent de code après l'étape 7 de la revue, sans avoir été présentée au propriétaire ; contraire au verdict du 2026-12-01 et à la maquette validée.
 
 ### Alternative AP (amendement 1) : afficher en tête de carte la valeur de la dernière fenêtre
 
@@ -922,7 +931,14 @@ Chaque choix du Technical Plan, point 1, qui a des options pesées a été prés
 - **Options écartées :** une seule apparence, claire, sans bouton de thème.
 - **Avantages :** moins de JavaScript ; une seule apparence à valider ; aucune règle de style pour recolorer les figures.
 - **Inconvénients :** s'écarte de la maquette validée, qui a un bouton de thème.
-- **Raison du rejet :** choix du propriétaire (2026-12-02, pendant la revue) ; les figures prennent un gris lisible sur les deux fonds, et la feuille de style les recolore selon le thème.
+- **Raison du rejet :** choix du propriétaire (2026-12-02, pendant la revue) ; les figures prennent un gris d'au moins 3:1 sur les deux fonds, et la feuille de style les recolore selon le thème.
+
+### Alternative AR (amendement 1) : garder la fenêtre glissante de 7 × 24 h pour les fusions
+
+- **Options écartées :** (b) la fenêtre d'origine, les 7 × 24 heures qui précèdent la lecture de GitHub, comptée par jour local dans la figure ; (c) le jour de lecture et les six jours précédents, texte de l'amendement avant le tour 3 de l'étape 7.
+- **Avantages :** (b) aucun changement de collecte ; (c) sept barres seulement.
+- **Inconvénients :** (b) les deux barres extrêmes sont partielles, sans que la figure le dise ; (c) avec une construction à 03 h 00, la dernière barre ne compte que les fusions de minuit à 3 h et la fenêtre ne couvre que 6 jours et 3 heures.
+- **Raison du rejet :** choix du propriétaire (2026-12-02, pendant la revue) : sept jours complets, et le jour de lecture à part, marqué « aujourd'hui, en cours ».
 
 ## Non-Functional Requirements
 
@@ -938,7 +954,7 @@ Chaque choix du Technical Plan, point 1, qui a des options pesées a été prés
 **Ajoutés par l'amendement 1 :**
 - **Page lisible hors réseau :** aucune ressource chargée depuis le réseau, et aucune adresse `http` dans la page (Technical Plan, point 8 bis).
 - **Poids :** 4,8 Mo de plus par construction (`plotly.min.js`), hors du budget du point 11.
-- **Lisibilité :** séries d'au moins 3:1 sur les deux fonds ; texte des figures lisible sur les deux fonds ; aucun statut porté par la couleur seule (Technical Plan, point 8 bis).
+- **Contraste :** séries d'au moins 3:1 sur les deux fonds ; texte, grille et axes des figures de 4,0:1 sur le fond clair et de 4,39:1 sur le fond sombre, sous le seuil de 4,5:1 du WCAG pour le texte courant ; aucun statut porté par la couleur seule (Technical Plan, point 8 bis).
 - **Déterminisme de la page :** deux constructions sur les mêmes entrées donnent le même `index.html` (identifiants fixes des figures, fuseau fixé dans les tests).
 
 ## Risks & Mitigations
@@ -976,17 +992,18 @@ Chaque choix du Technical Plan, point 1, qui a des options pesées a été prés
 | Risque | Effet | Mesure |
 | :-- | :-- | :-- |
 | Le rendu de Plotly s'éloigne de la maquette (bulles, axes, marges) | la page reste difficile à lire | réglages du point 8 bis ; deux pages construites par la branche (données réelles, cas orange et rouge) soumises au propriétaire avant la fusion, puis verdict sur la page réelle (plan détaillé, points 12 sexies et 12 septies) |
-| Une figure illisible dans un des deux thèmes | texte ou grille invisibles | gris neutre lisible sur les deux fonds (4,0:1 et 4,39:1), recoloré par la feuille de style selon le thème ; les deux thèmes sont regardés aux verdicts |
+| Une figure illisible dans un des deux thèmes | texte ou grille invisibles | gris neutre de 4,0:1 et 4,39:1 sur les deux fonds, recoloré par la feuille de style selon le thème ; les deux thèmes sont regardés aux verdicts |
 | Le chiffre en tête d'une carte (sur la partie entière) diffère du dernier point de la courbe | lecture faussée : 111 ‰ à côté d'une courbe de vitesse qui finit à 7 ‰ ; une émission de 4 249 140 sur la partie au-dessus d'une bande par fenêtre de 1 à 900 000 | libellé qui dit sur quoi porte le chiffre (choix du propriétaire, alternative AP) ; verdicts du propriétaire |
 | Un titre de pull request entre dans une bulle sans échappement | du HTML interprété par Plotly (gras, liens), ou `%{…}` interprété | titres par `customdata`, échappés, jamais collés au gabarit ; test de l'objectif 15 |
 | Plotly sans annotations de types | `mypy --strict` refuse l'import, et la pull request de fonctionnalité ne peut pas toucher `mypy.ini` | exception `[mypy-plotly.*]` dans la pull request protégée de la dépendance (plan détaillé, point 12 quater) |
 | Le contrôle `mutation` échoue sur `homepage.py` | des textes de présentation non testés font survivre des mutants | figures dans `tools/figures.py` ; textes de présentation en constantes de module ; tests de la mise en page et de la configuration des figures ; scores notés dans la pull request |
-| Une mise à jour de Plotly change le rendu, l'API ou les classes que recolore la feuille de style | page cassée ou différente | version fixée (`plotly==7.1.0`) ; une mise à jour passe par une pull request protégée (`pyproject.toml`, `uv.lock`) et par la construction réelle ; le gris des figures reste lisible sans la feuille de style |
+| Une mise à jour de Plotly change le rendu, l'API ou les classes que recolore la feuille de style | figures absentes, déformées ou mal colorées | version fixée (`plotly==7.1.0`) ; une mise à jour passe par une pull request protégée (`pyproject.toml`, `uv.lock`) et par la construction réelle ; le gris des figures garde ses contrastes sans la feuille de style |
 | Navigateur qui bloque les scripts (graphiques) | pas de graphiques ni de bulles | les valeurs, les mentions de fourchette, les tableaux des chiffres et la liste des fusions restent écrits en HTML ; complète la ligne du tableau d'origine (bandeau) |
 | Le chiffre affiché diffère de la valeur lue par les tests | un chiffre faux à l'écran, tests verts | un seul élément porte le texte et `data-valeur` ; un test vérifie que le texte est la forme lisible de `data-valeur` |
-| La construction (03 h 00, heure de Paris) passe avant l'exécution de `nuit.yml` qui la suit (03 h 00 UTC) | le repère du jour serait vide chaque matin, ou contredirait le statut | le jour de lecture sans exécution terminée est « pas encore passée », neutre ; il prend son résultat dès qu'une exécution de ce jour existe (rattrapage au démarrage, lancement à la main) |
-| `github_status` ne lit que 50 pull requests fermées | des jours à zéro faux dans la figure des fusions | la page écrit « liste tronquée » quand les 50 sont atteintes |
-| Une modification future de `figures.py` ou de la feuille de style casse le rendu sans qu'aucun test le voie | page illisible jusqu'à la prochaine ouverture | Plotly valide les propriétés des figures en Python ; une pull request qui touche `figures.py` ou la feuille de style de la page joint une page construite, que le propriétaire regarde avant de fusionner |
+| La construction (03 h 00, heure de Paris) passe avant l'exécution de `nuit.yml` qui la suit (03 h 00 UTC) | le repère du jour serait vide chaque matin, ou contredirait le statut | le jour de lecture sans exécution terminée est « pas encore passé », neutre ; il prend son résultat dès qu'une exécution de ce jour existe (rattrapage au démarrage, lancement à la main) |
+| `github_status` ne lit que 50 pull requests fermées | des jours à zéro faux dans la figure des fusions | `merged_truncated` ; la page écrit « liste tronquée » |
+| Le jour de lecture ne couvre que les heures qui précèdent la construction (03 h 00) | une barre du jour presque vide, lue comme une baisse | barre du jour à part, distinguée et libellée « aujourd'hui, en cours » (alternative AR) |
+| Une modification future de `figures.py` ou de la feuille de style casse le rendu sans qu'aucun test le voie | page illisible, découverte seulement quand le propriétaire l'ouvre | Plotly valide les propriétés des figures en Python ; une pull request qui touche `figures.py` ou la feuille de style de la page joint une page construite, que le propriétaire regarde avant de fusionner |
 
 ## Additional Resources
 
@@ -996,9 +1013,11 @@ Chaque choix du Technical Plan, point 1, qui a des options pesées a été prés
 - Essai du 2026-11-29 avec les versions fixées par `uv.lock` (DuckDB 2.0.0, marimo 0.25.2, Python 3.15.2, pyarrow absent) : écriture par `COPY … TO '….parquet.tmp' (FORMAT PARQUET)` puis renommage, relue avec ses valeurs nulles ; fichier vide avec colonnes relu (0 ligne) ; un notebook reçoit ses paramètres par `mo.cli_args()`, et `marimo export html carnet.py -- --partie runs/test-123` donne un HTML qui contient la sortie calculée (« dossier recu : runs/test-123 ; valeur-test : 2468 »).
 - Essais du 2026-11-30 sur le portable (Python 3.15.2 du projet, SQLite 3.53.1), sur des bases en mode WAL écrites ligne à ligne avec un `commit` par ligne, fichiers et dossier rendus non inscriptibles par `chmod` : base fermée normalement, lue par `immutable=1` (300 lignes) et refusée par `mode=ro` (« attempt to write a readonly database ») ; base d'un processus arrêté par `os._exit`, refusée par `immutable=1` (« no such table ») et lue par `mode=ro` (500 lignes) ; base écrite par un processus encore ouvert, refusée par `immutable=1` et lue par `mode=ro` depuis un autre processus (700 lignes) ; `-wal` sans `-shm`, refusé par `mode=ro` (« unable to open database file »).
 - Emplacements relevés sur le portable le 2026-11-29 : `uv` dans `~/.local/bin/uv`, ses Python dans `~/.local/share/uv/python`, son cache dans `~/.cache/uv` ; Python 3.15.2 du projet installé par `mise` ; dépôt distant habituel en SSH (`git@github.com:EZPK/4X.git`).
-- **(amendement 1)** Maquette du 2026-12-01 ([accueil-m2.html](./maquettes/accueil-m2.html)), faite avec les chiffres de la construction réelle du même jour (partie générée 20261201-084203, 11 parties jouées, 24 fusions sur sept jours), validée par le propriétaire.
-- **(amendement 1)** Essai du 2026-12-01 avec Plotly 7.1.0 (Python 3.15, environnement séparé) : `plotly.io.to_html(…, include_plotlyjs="directory", full_html=False)` référence `plotly.min.js` par un chemin relatif ; un texte `</script><img …>` placé dans une figure est écrit en `\u003c\u002fscript\u003e…` dans le JSON de la page ; `plotly.min.js` pèse 4 815 814 octets. Résolution des dépendances par `uv` : `plotly==7.1.0` est la plus récente version que permet `exclude-newer = "2026-10-28"` ; ses dépendances, `narwhals` 2.28.0 et `packaging` 26.3, sont déjà dans `uv.lock`. Vérifié le 2026-12-02 : Plotly 7.1.0 ne livre pas de fichier `py.typed` ; `plotly.io.to_html(figure, full_html=False, include_plotlyjs=False, div_id=…, config={"displayModeBar": False})` n'écrit aucune adresse `http` (recherche de `https?://` dans la sortie : aucune).
-- **(amendement 1)** Validation des couleurs du 2026-12-01, par le validateur de palette du skill `dataviz` de Claude Code (hors du dépôt) : `#2f84e4` et `#ee6b2a` passent ses cinq vérifications sur `#ffffff` et sur `#191919` (luminance OKLCH dans la bande du mode, saturation minimale, séparation de ΔE 26,4 sous simulation de daltonisme pour 8 visé, ΔE 33,8 en vision normale pour 15 au moins, contraste d'au moins 3:1). Calcul du 2026-12-02 (formule de contraste du WCAG) : le gris `#7f7f7f` fait 4,0:1 sur `#ffffff` et 4,39:1 sur `#191919` ; aucun gris n'atteint 4,5:1 sur les deux fonds ; `#fbb315` fait environ 1,8:1 sur `#ffffff`.
+
+**Ajoutés par l'amendement 1 :**
+- Maquette du 2026-12-01 ([accueil-m2.html](./maquettes/accueil-m2.html)), faite avec les chiffres de la construction réelle du même jour (partie générée 20261201-084203, 11 parties jouées, 24 fusions sur sept jours), validée par le propriétaire.
+- Essai du 2026-12-01 avec Plotly 7.1.0 (Python 3.15, environnement séparé) : `plotly.io.to_html(…, include_plotlyjs="directory", full_html=False)` référence `plotly.min.js` par un chemin relatif ; un texte `</script><img …>` placé dans une figure est écrit en `\u003c\u002fscript\u003e…` dans le JSON de la page ; `plotly.min.js` pèse 4 815 814 octets. Résolution des dépendances par `uv` : `plotly==7.1.0` est la plus récente version que permet `exclude-newer = "2026-10-28"` ; ses dépendances, `narwhals` 2.28.0 et `packaging` 26.3, sont déjà dans `uv.lock`. Vérifié le 2026-12-02 : Plotly 7.1.0 ne livre pas de fichier `py.typed` ; `plotly.io.to_html(figure, full_html=False, include_plotlyjs=False, div_id=…, config={"displayModeBar": False})` n'écrit aucune adresse `http` (recherche de `https?://` dans la sortie : aucune).
+- Validation des couleurs du 2026-12-01, par le validateur de palette du skill `dataviz` de Claude Code (hors du dépôt) : `#2f84e4` et `#ee6b2a` passent ses cinq vérifications sur `#ffffff` et sur `#191919` (luminance adaptée au fond, saturation suffisante, écart de couleur ΔE de 26,4 sous simulation de daltonisme (seuil : 8) et de 33,8 en vision normale (seuil : 15), contraste d'au moins 3:1). Calcul du 2026-12-02 (formule de contraste du WCAG) : le gris `#7f7f7f` fait 4,0:1 sur `#ffffff` et 4,39:1 sur `#191919` ; aucun gris n'atteint 4,5:1 sur les deux fonds ; `#fbb315` fait environ 1,8:1 sur `#ffffff`.
 
 ## Future Improvements
 
@@ -1007,7 +1026,9 @@ Chaque choix du Technical Plan, point 1, qui a des options pesées a été prés
 - **Une grandeur « PNJ sans vente sur la fenêtre »**, si un PNJ qui ne vend jamais doit être détecté directement.
 - **Plusieurs graines pour les parties générées**, si un écart propre à d'autres mondes est trouvé.
 - **Les domaines « joueurs IA » (M4) et « santé technique » (M5)** sur la même page.
-- **(amendement 1) Des causes écrites avec des nombres lisibles** (séparateur de milliers, unités), en changeant `status.py` et en vérifiant les sous-chaînes que cherchent les scénarios.
+
+**Ajoutés par l'amendement 1 :**
+- **Des causes écrites avec des nombres lisibles** (séparateur de milliers, unités), en changeant `status.py` et en vérifiant les sous-chaînes que cherchent les scénarios.
 
 ## Detailed Implementation Plan
 
@@ -1252,7 +1273,7 @@ L'amendement insère les points 12 ter à 12 septies entre le point 12 bis (livr
 *   **Type / Scope :** documents.
 *   **Proposed Changes :**
     - `docs/designs/niveau-2-m2-observabilite.md` (Modify) : le texte de l'amendement, rédigé dans un brouillon puis reporté passage par passage avec les marques d'amendement ; en tête, un paragraphe « Amendements » qui reprend la convention et la légende des marques du [niveau 2 de M1](./niveau-2-m1-noyau.md) (préséance, marques, pas de renumérotation) et le tableau des amendements (numéro, date, objet, passages touchés, dossier de revue) ; statut et date mis à jour. Le statut reste Approved pour le texte d'origine ; l'amendement est marqué « proposé » jusqu'à son approbation par le propriétaire.
-    - `docs/designs/maquettes/accueil-m2.html` (Create) : la maquette validée, référence visuelle de l'amendement. Elle ne contient ni graine ni donnée du monde en ligne (vérifié le 2026-12-01).
+    - `docs/designs/maquettes/accueil-m2.html` (Create) : la maquette validée, référence visuelle de l'amendement. Elle ne contient aucune donnée du monde en ligne ; sa seule graine est la graine publique de la partie générée (graine 1) (vérifié le 2026-12-01).
     - `docs/revues/2026-12-01-niveau-2-m2-observabilite-amendement-1/` (Create) : le brouillon de l'amendement (`design_draft.md`) et les rapports de la revue EGM (étapes 5 à 9).
     - `docs/feuille-de-route.md` : inchangé ; M2 reste « approuvé ». Le propriétaire décide s'il veut le faire passer à « en revue » pendant la revue de l'amendement.
 *   **Pourquoi :** le circuit des documents de niveau 2 (`CLAUDE.md`) : tout changement d'un document approuvé passe par une revue EGM et une pull request protégée, et le propriétaire approuve.
@@ -1264,7 +1285,7 @@ L'amendement insère les points 12 ter à 12 septies entre le point 12 bis (livr
     - `pyproject.toml` (Modify) : `plotly==7.1.0` dans le groupe `notebooks`, à côté de `marimo==0.25.2`.
     - `uv.lock` (Modify) : régénéré par `uv lock` ; seul `plotly` 7.1.0 s'ajoute (`narwhals` 2.28.0 et `packaging` 26.3 y sont déjà).
     - `mypy.ini` (Modify) : une section `[mypy-plotly.*]` avec `ignore_missing_imports = True`, parce que Plotly 7.1.0 ne livre pas `py.typed` (vérifié le 2026-12-02). `homepage` et `figures` typent explicitement ce qu'ils reçoivent de Plotly (`go.Figure`, chaînes).
-*   **Pourquoi :** ces trois fichiers sont des chemins protégés ; une pull request de fonctionnalité ne peut pas les toucher. L'agent de code vérifie dans la CI de cette pull request que `uv sync --locked` installe Plotly 7.1.0 et que `mypy` passe avec un module d'essai qui importe `plotly.graph_objects`, retiré avant la fusion ; il cite les contrôles.
+*   **Pourquoi :** ces trois fichiers sont des chemins protégés ; une pull request de fonctionnalité ne peut pas les toucher. L'agent de code vérifie dans la CI de cette pull request que `uv sync --locked` installe Plotly 7.1.0 et que `mypy` passe avec un module d'essai qui importe `plotly.graph_objects`, retiré avant la fusion ; il cite les contrôles, et note la durée de la tâche `panneau`, qui installe désormais Plotly (mesurée à 40 à 46 s avant l'amendement).
 
 #### 12 quinquies. Action : les étapes lisent `data-valeur` (pull request de scénarios)
 
@@ -1278,9 +1299,9 @@ L'amendement insère les points 12 ter à 12 septies entre le point 12 bis (livr
 
 *   **Type / Scope :** modules `tools`, tests.
 *   **Proposed Changes :**
-    - `src/fourx/tools/status.py` (Modify) : `windows_out_of_range(metrics, ranges)` (Technical Plan, point 13), que `hors_fourchette` appelle en gardant exactement sa cause ; `GithubState` gagne `nights` (tuple de `NightState` : `date`, `result`) et `milestones` (tuple de `MilestoneState` : `id`, `status`), avec des valeurs par défaut vides, pour qu'un `github.json` écrit avant l'amendement, dont ceux des tests protégés, se lise encore. Aucune règle de statut ne change.
-    - `src/fourx/tools/github_status.py` (Modify) : à partir des 50 exécutions de `nuit.yml` déjà lues, calcule `nights` selon la règle du Technical Plan, point 13 (le jour local de `read_at` et les six jours précédents, datés par `run_started_at` ; `failure`, `success`, `pending`, `none`) ; lit `milestones` dans le tableau de `docs/feuille-de-route.md` du clone, à côté de la ligne « Jalon en cours », et laisse `milestones` vide, sans remplir `error`, si la lecture échoue ; filtre les fusions sur le jour local de `read_at` et les six jours précédents, et note si les 50 pull requests fermées lues sont atteintes. Aucun appel réseau supplémentaire.
-    - `src/fourx/tools/figures.py` (Create) : `economy_figures(metrics, ranges)` et `progress_figure(github)` (Technical Plan, point 13). Configuration : `displayModeBar=False`, `scrollZoom=False`, `doubleClick=False`, `responsive=True` ; mise en page : `template="none"`, `dragmode=False`, axes à `fixedrange=True`, fond transparent, texte, grille et axes en `#7f7f7f`, légende seulement à partir de deux séries, avec `legend.itemclick=False` et `legend.itemdoubleclick=False` ; trous aux fenêtres non mesurables ; bande de fourchette ; croix sur les fenêtres hors fourchette ; bulles par `hovertemplate` qui ne lit que `customdata` et les valeurs, titres de pull request échappés par `html.escape(…, quote=False)`. Les couleurs, les libellés et la configuration sont des constantes du module.
+    - `src/fourx/tools/status.py` (Modify) : `windows_out_of_range(metrics, ranges)` (Technical Plan, point 13), que `hors_fourchette` appelle en gardant exactement sa cause ; `GithubState` gagne `nights` (tuple de `NightState` : `date`, `result`), `milestones` (tuple de `MilestoneState` : `id`, `status`) et `merged_truncated` (booléen), avec des valeurs par défaut vides ou fausses, pour qu'un `github.json` écrit avant l'amendement, dont ceux des tests protégés, se lise encore. Aucune règle de statut ne change.
+    - `src/fourx/tools/github_status.py` (Modify) : à partir des 50 exécutions de `nuit.yml` déjà lues, calcule `nights` selon la règle du Technical Plan, point 13 (le jour local de `read_at` et les six jours précédents, datés par `run_started_at` ; `failure`, `success`, `pending`, `none`) ; lit `milestones` dans le tableau de `docs/feuille-de-route.md` du clone, à côté de la ligne « Jalon en cours », et, si la feuille de route est illisible (Technical Plan, point 13), laisse `milestones` vide et `milestone` à `None` sans remplir `error` ni lever d'exception (la lecture actuelle de `jalon()`, hors du `try` d'`etat()`, est corrigée) ; filtre les fusions sur les sept jours complets qui précèdent le jour local de `read_at` et sur ce jour ; écrit `merged_truncated`. Aucun appel réseau supplémentaire.
+    - `src/fourx/tools/figures.py` (Create) : `economy_figures(metrics, ranges)` et `progress_figure(github)` (Technical Plan, point 13). Configuration : `displayModeBar=False`, `scrollZoom=False`, `doubleClick=False`, `responsive=True` ; mise en page : `template="none"`, `dragmode=False`, axes à `fixedrange=True`, fond transparent, texte, grille et axes en `#7f7f7f`, légende seulement à partir de deux séries, avec `legend.itemclick=False` et `legend.itemdoubleclick=False` ; hauteur fixée (environ 200 px) ; trous aux fenêtres non mesurables ; bande de fourchette ; croix sur les fenêtres hors fourchette ; bulles par `hovertemplate` qui ne lit que `customdata` et les valeurs, titres de pull request échappés par `html.escape(…, quote=False)`. Les couleurs, les libellés et la configuration sont des constantes du module.
     - `src/fourx/tools/homepage.py` (Modify) :
       - `readable_text(cle, valeur)` et `valeur_affichee_html(cle, valeur)` (Technical Plan, point 13), `LIBELLES_DE_STATUT`, table fixe des noms de jours et de mois ; `valeur_html` et `values_html` restent inchangés ;
       - l'écriture de `index.html` suit le Technical Plan, point 8 bis : en-tête avec une seule balise `<script src="plotly.min.js">`, bandeau, tuiles, en-têtes de section, nom de la partie générée, cartes, mentions tirées de `windows_out_of_range`, tableaux par fenêtre avec leurs clés, avancement, parties jouées, états dégradés ; la fonction qui écrit la page importe `figures`, que le reste du module n'importe pas ; chaque figure insérée par `plotly.io.to_html(figure, full_html=False, include_plotlyjs=False, div_id="figure-<section>-<clé>", config=…)` ;
@@ -1295,7 +1316,7 @@ L'amendement insère les points 12 ter à 12 septies entre le point 12 bis (livr
     - `tests/tools/test_homepage.py` (Modify) :
       - libellé et pastille de chacun des trois statuts dans chaque section qui en a un ; les tuiles ne portent ni `data-domaine`, ni `data-cause`, ni `data-cle` (objectif 11) ;
       - chaque élément `data-cle` de `index.html` porte un `data-valeur` ; pour les clés de `page_values`, il vaut la valeur de `page_values` ; pour les clés par fenêtre, la valeur de `compute` ; son texte vaut `readable_text(cle, data-valeur)` (objectifs 12 et 14) ;
-      - `readable_text` sur des valeurs choisies : 0, 999, 1 000, 3 824 217, `None`, une fraîcheur de 100 964 s (« 28 h 02 ») ;
+      - `readable_text` sur des valeurs choisies : 0, 999, 1 000, 3 824 217, −5 (écart négatif), `None`, une fraîcheur de 100 964 s (« 28 h 02 »), 103 130 226 octets (« 103,1 Mo ») ;
       - mention de fourchette : section verte, aucune mention hors fourchette ; section orange, au moins une, avec la fenêtre écrite comme dans la cause ; cas mixte de l'indice de prix (trous, mention sur les fenêtres mesurables) (objectif 12) ;
       - états dégradés : partie générée incomplète, état GitHub illisible, `nights` vide sans erreur, feuille de route illisible, liste des fusions tronquée ;
       - échappement (objectif 15) : un titre de pull request `</script><img src=x onerror=alert(1)>` avec une apostrophe et `%{`, et une cause d'échec qui contient une balise, ne produisent aucune balise `img` ni aucun `</script>` en dehors des scripts attendus, et l'apostrophe s'affiche telle quelle ;
@@ -1303,7 +1324,7 @@ L'amendement insère les points 12 ter à 12 septies entre le point 12 bis (livr
       - `plotly.min.js` est écrit dans le dossier de sortie, `index.html` le référence une seule fois et ne référence aucune adresse `http` ;
       - le bandeau commence par « Données de plus de 48 h » ; les dates s'écrivent en français sous la locale `C` ; les tests fixent le fuseau à Europe/Paris ;
       - importer `homepage` ne charge pas Plotly.
-    - `tests/tools/test_github_status.py` (Modify) : `nights` sur des réponses enregistrées, fuseau fixé (une nuit réussie, une en échec, une `timed_out`, une annulée, une sans passage, deux exécutions le même jour, le jour de lecture avant et après son exécution) ; `nights` vide si `error` est rempli ; `milestones` sur une feuille de route de test, et vide sans `error` sur une feuille de route illisible ; fusions sur sept jours calendaires ; un `github.json` sans ces champs se lit encore.
+    - `tests/tools/test_github_status.py` (Modify) : `nights` sur des réponses enregistrées, fuseau fixé (une nuit réussie, une en échec, une `timed_out`, une annulée, une sans passage, deux exécutions le même jour, le jour de lecture avant et après son exécution) ; `nights` vide si `error` est rempli ; `milestones` sur une feuille de route de test, et vide sans `error` sur une feuille de route illisible ; fusions sur les sept jours complets qui précèdent le jour de lecture et sur ce jour ; `merged_truncated` vrai pour une réponse de 50 pull requests fermées ; un `github.json` sans ces champs se lit encore.
     - `tests/scenarios/en_attente.txt` (Modify) : retire S4.
     - Avant de demander la fusion, l'agent de code construit deux pages avec le code de la branche : l'une sur les données réelles du portable, après la régénération d'au moins une partie jouée ; l'autre sur des entrées de test qui donnent un orange (une fenêtre hors fourchette), un rouge (un invariant violé, une nuit en échec) et une partie générée incomplète. Le propriétaire les ouvre, dans les deux thèmes, et rend un premier verdict, noté dans la description de la pull request avec les scores de mutation de `homepage.py` (base et branche) et de `figures.py`.
 *   **Pourquoi :** les objectifs 11 à 15, et un verdict du propriétaire avant la fusion, sur des cas qui ne vont pas bien. La pull request ne touche aucun chemin protégé.
@@ -1339,7 +1360,7 @@ L'amendement insère les points 12 ter à 12 septies entre le point 12 bis (livr
 
 **(amendement 1, précisé)**
 - **Contrôles de CI :** les 13 contrôles restent verts à chaque pull request de l'amendement.
-- **Tests nouveaux :** `tests/tools/test_figures.py`, `tests/tools/test_homepage.py` et `tests/tools/test_github_status.py` (point 12 sexies).
+- **Tests nouveaux ou étendus :** `tests/tools/test_figures.py` (nouveau), `tests/tools/test_homepage.py`, `tests/tools/test_github_status.py` et `tests/tools/test_status.py` (point 12 sexies).
 - **Scénarios :** S4 lit `data-valeur` (point 12 quinquies) ; S1 à S8 passent, et `tests/scenarios/en_attente.txt` est vide à la fusion du point 12 sexies.
 - **Tests protégés inchangés :** `tests/observabilite/test_recalcul.py` et `test_notebooks.py` passent sans modification.
 - **Manuel :** un premier verdict du propriétaire, avant la fusion, sur deux pages construites par la branche (données réelles ; cas orange et rouge), dans les deux thèmes (point 12 sexies) ; puis son verdict sur la page réelle et sur le bandeau (point 12 septies).
