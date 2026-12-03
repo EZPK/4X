@@ -1,7 +1,8 @@
 """Définitions d'étapes de M2 : segments d'événements, métriques et page d'accueil.
 
 Document : docs/designs/niveau-2-m2-observabilite.md, plan détaillé, point 4 ; Technical Plan,
-points 3 (segments), 4 (métriques), 5 (invariants), 6 (fourchettes), 8 (page) et 13 (identifiants).
+points 3 (segments), 4 (métriques), 5 (invariants), 6 (fourchettes), 8 (page), 8 bis
+(présentation de la page, amendement 1) et 13 (identifiants).
 
 Chemin protégé. Les étapes sont écrites avant le code : elles n'importent le code de `fourx`
 qu'à l'intérieur des fonctions, par `importlib`, et n'appellent que les interfaces du Technical
@@ -32,8 +33,10 @@ Conventions que ces étapes figent :
   pour « économie et jeu », `avancement` pour « avancement du projet ») et l'attribut
   `data-statut` (`green`, `orange` ou `red`, le `level` de `Status`) ; la cause du statut est le
   texte d'un élément d'attribut `data-cause`, à l'intérieur de celui du domaine ; chaque métrique
-  de `page_values` est affichée par un élément d'attribut `data-cle` égal à sa clé, dont le texte
-  est sa valeur, un entier sans séparateur de milliers, ou « non mesurable » ;
+  de `page_values` est affichée par un élément d'attribut `data-cle` égal à sa clé, dont
+  l'attribut `data-valeur` porte la valeur, un entier écrit par `str()` (signe moins ASCII),
+  sans séparateur de milliers, ou « non mesurable » (le texte de l'élément est une forme
+  lisible, que les étapes ne lisent pas) ;
 - dans un `github.json` de test illisible, `error` porte la cause et `workflows` est vide ; le
   `construction.json` de test marque alors l'étape `github` en échec (Technical Plan, point 9) ;
 - chaque commande rend la main en moins de 300 secondes.
@@ -128,17 +131,18 @@ def iso(moment: datetime) -> str:
 
 
 class LecteurDePage(HTMLParser):
-    """Lit dans `index.html` le statut et la cause de chaque domaine, et le texte de chaque
-    élément `data-cle`. Une balise vide ou auto-fermante n'ouvre rien ; une balise fermante
-    sans ouvrante correspondante est ignorée."""
+    """Lit dans `index.html` le statut et la cause de chaque domaine, et l'attribut
+    `data-valeur` de chaque élément `data-cle` (`None` quand l'attribut manque, sans erreur).
+    Une balise vide ou auto-fermante n'ouvre rien ; une balise fermante sans ouvrante
+    correspondante est ignorée."""
 
     def __init__(self) -> None:
         super().__init__()
         self.statuts: dict[str, str] = {}
         self.causes: dict[str, list[str]] = {}
-        self.valeurs: dict[str, list[str]] = {}
+        self.valeurs: dict[str, str | None] = {}
         # Une entrée par élément ouvert : sa balise et ses rôles, (nature, nom) avec nature parmi
-        # "domaine" (le domaine), "cause" (le domaine englobant) et "cle" (la clé).
+        # "domaine" (le domaine) et "cause" (le domaine englobant).
         self._pile: list[tuple[str, list[tuple[str, str]]]] = []
 
     def _roles(self, attrs: list[tuple[str, str | None]]) -> list[tuple[str, str]]:
@@ -158,8 +162,7 @@ class LecteurDePage(HTMLParser):
         cle = attributs.get("data-cle")
         if cle is not None:
             assert cle not in self.valeurs, f"clé en double dans index.html : {cle}"
-            self.valeurs[cle] = []
-            roles.append(("cle", cle))
+            self.valeurs[cle] = attributs.get("data-valeur")
         return roles
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -183,8 +186,6 @@ class LecteurDePage(HTMLParser):
             for nature, nom in roles:
                 if nature == "cause":
                     self.causes[nom].append(data)
-                elif nature == "cle":
-                    self.valeurs[nom].append(data)
 
 
 @dataclass
@@ -195,7 +196,7 @@ class Page:
     construction: Path
     statuts: dict[str, str]
     causes: dict[str, str]
-    valeurs: dict[str, str]
+    valeurs: dict[str, str | None]
 
 
 @dataclass
@@ -350,7 +351,7 @@ def construire_page(observabilite: Observabilite, generees: Path, jouees: Path) 
         construction=construction,
         statuts=lecteur.statuts,
         causes={d: " ".join("".join(t).split()) for d, t in lecteur.causes.items()},
-        valeurs={c: " ".join("".join(t).split()) for c, t in lecteur.valeurs.items()},
+        valeurs=lecteur.valeurs,
     )
     observabilite.pages.append(page)
     return page
@@ -716,13 +717,18 @@ def memes_valeurs(observabilite: Observabilite) -> None:
         )
 
 
-@then("l'index.html de chaque page affiche chacune de ces métriques dans un élément data-cle")
+@then(
+    "l'index.html de chaque page affiche chacune de ces métriques dans l'attribut data-valeur "
+    "d'un élément data-cle"
+)
 def cles_dans_la_page(observabilite: Observabilite) -> None:
     for page in observabilite.pages[-2:]:
         for cle, valeur in recalculees(page).items():
             assert cle in page.valeurs, f"clé absente de index.html : {cle}"
+            lue = page.valeurs[cle]
+            assert lue is not None, f"attribut data-valeur absent pour la clé {cle}"
             attendu = "non mesurable" if valeur is None else str(valeur)
-            assert page.valeurs[cle] == attendu, (cle, page.valeurs[cle], attendu)
+            assert lue == attendu, (cle, lue, attendu)
 
 
 @then(

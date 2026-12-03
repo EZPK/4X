@@ -1,6 +1,6 @@
 # language: fr
 # M2 (docs/designs/niveau-2-m2-observabilite.md, plan détaillé, point 4 ; Technical Plan, points 3,
-# 4, 5, 6, 8 et 13 ; CUJ 5 du niveau 1). Les étapes n'appellent que les interfaces du Technical
+# 4, 5, 6, 8, 8 bis et 13 ; CUJ 5 du niveau 1). Les étapes n'appellent que les interfaces du Technical
 # Plan, point 13. Les scénarios marqués @lent construisent la page d'accueil (notebooks exportés
 # compris) : ils tournent avec les tests longs, dans la tâche rejeu, et hors de la mutation.
 
@@ -46,7 +46,7 @@ Fonctionnalité: Les segments d'événements, les métriques et la page d'accuei
     Quand on construit la page avec la partie générée de 10000 ticks
     Et on construit une seconde page avec des copies des mêmes dossiers, qui ne contiennent que leur dossier events
     Alors page_values rend les mêmes métriques pour les deux pages, dans les sections économie et jeu et parties jouées, dont au moins une mesurable dans chacune
-    Et l'index.html de chaque page affiche chacune de ces métriques dans un élément data-cle
+    Et l'index.html de chaque page affiche chacune de ces métriques dans l'attribut data-valeur d'un élément data-cle
 
   @lent
   Scénario: Le domaine économie et jeu passe au rouge quand la partie générée viole un invariant, quand elle est incomplète, ou quand la construction a échoué en la jouant
