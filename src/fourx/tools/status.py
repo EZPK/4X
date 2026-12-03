@@ -15,9 +15,10 @@ Technical Plan, points 5, 8 et 13 ; plan détaillé, point 8).
 - vert sinon.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 import msgspec
 import msgspec.json
@@ -35,6 +36,7 @@ Level = Literal["green", "orange", "red"]
 GRAINE_DE_LA_PARTIE_GENEREE = 1
 ETAPE_PARTIE_GENEREE = "partie_generee"
 VENTE = MOTIFS.index(Reason.ORE_SALE)
+FUSEAU = ZoneInfo("Europe/Paris")
 LIBELLES = {
     "money_supply_growth": "croissance de la masse monétaire",
     "issued_by_reason": "émission de la vente de minerai",
@@ -77,9 +79,26 @@ class MergedPull(msgspec.Struct, frozen=True):
     merged_at: str
 
 
+class NightState(msgspec.Struct, frozen=True):
+    """Le résultat des contrôles de nuit d'un jour local : `success`, `failure`, `pending` ou
+    `none` (Technical Plan, point 13)."""
+
+    date: str
+    result: str
+
+
+class MilestoneState(msgspec.Struct, frozen=True):
+    """Une ligne du tableau de la feuille de route : le jalon, et sa dernière cellule telle
+    quelle."""
+
+    id: str
+    status: str
+
+
 class GithubState(msgspec.Struct, frozen=True):
     """Le contenu de `github.json` (Technical Plan, point 13) ; `error` porte la cause quand
-    l'état des contrôles après fusion ne peut pas être lu."""
+    l'état des contrôles après fusion ne peut pas être lu. Les trois derniers champs viennent de
+    l'amendement 1 ; leurs valeurs par défaut gardent lisible un `github.json` plus ancien."""
 
     read_at: str
     error: str | None
@@ -87,6 +106,9 @@ class GithubState(msgspec.Struct, frozen=True):
     milestone: str | None
     open_pulls: tuple[OpenPull, ...]
     merged: tuple[MergedPull, ...]
+    nights: tuple[NightState, ...] = ()
+    milestones: tuple[MilestoneState, ...] = ()
+    merged_truncated: bool = False
 
 
 class BuildState(msgspec.Struct, frozen=True):
@@ -117,19 +139,54 @@ def valeurs(fenetre: WindowMetrics) -> dict[str, int | None]:
     }
 
 
-def hors_fourchette(metrics: Metrics, ranges: Ranges) -> str | None:
-    """La première métrique mesurable hors de sa fourchette, par fenêtre puis dans l'ordre de
-    `LIBELLES`, décrite en français ; `None` si toutes y sont."""
+class OutOfRange(msgspec.Struct, frozen=True):
+    """Une fenêtre où une métrique mesurable sort de sa fourchette."""
+
+    first_tick: int
+    last_tick: int
+    value: int
+    minimum: int
+    maximum: int
+
+
+def windows_out_of_range(metrics: Metrics, ranges: Ranges) -> dict[str, tuple[OutOfRange, ...]]:
+    """Pour chaque métrique de `valeurs()`, les fenêtres où elle sort de sa fourchette, dans leur
+    ordre (tuple vide si aucune) ; une fenêtre non mesurable n'en sort jamais."""
+    hors: dict[str, list[OutOfRange]] = {nom: [] for nom in LIBELLES}
     for fenetre in metrics.windows:
         for nom, valeur in valeurs(fenetre).items():
             minimum, maximum = getattr(ranges, nom)
             if valeur is not None and not minimum <= valeur <= maximum:
-                return (
-                    f"{LIBELLES[nom]} hors de sa fourchette sur la fenêtre "
-                    f"{fenetre.first_tick}-{fenetre.first_tick + FENETRE - 1} : "
-                    f"{valeur} hors de [{minimum}, {maximum}]"
+                hors[nom].append(
+                    OutOfRange(
+                        first_tick=fenetre.first_tick,
+                        last_tick=fenetre.first_tick + FENETRE - 1,
+                        value=valeur,
+                        minimum=minimum,
+                        maximum=maximum,
+                    )
                 )
-    return None
+    return {nom: tuple(liste) for nom, liste in hors.items()}
+
+
+def hors_fourchette(metrics: Metrics, ranges: Ranges) -> str | None:
+    """La première métrique mesurable hors de sa fourchette, par fenêtre puis dans l'ordre de
+    `LIBELLES`, décrite en français ; `None` si toutes y sont."""
+    par_metrique = windows_out_of_range(metrics, ranges)
+    premieres = [
+        (liste[0].first_tick, rang, nom)
+        for rang, (nom, liste) in enumerate(par_metrique.items())
+        if liste
+    ]
+    if not premieres:
+        return None
+    _, _, nom = min(premieres)
+    hors = par_metrique[nom][0]
+    return (
+        f"{LIBELLES[nom]} hors de sa fourchette sur la fenêtre "
+        f"{hors.first_tick}-{hors.last_tick} : "
+        f"{hors.value} hors de [{hors.minimum}, {hors.maximum}]"
+    )
 
 
 def economy_status(
@@ -171,6 +228,17 @@ ECHECS = ("failure", "timed_out", "startup_failure")
 def instant(texte: str) -> datetime:
     """Une heure ISO 8601 de GitHub (`2026-12-01T03:00:00Z`)."""
     return datetime.fromisoformat(texte)
+
+
+def local_time(moment: datetime) -> datetime:
+    """Le moment à l'heure de Paris, quel que soit le fuseau du système ; seule fonction qui
+    nomme ce fuseau (Technical Plan, point 8 bis, « Dates »)."""
+    return moment.astimezone(FUSEAU)
+
+
+def local_day(moment: datetime) -> date:
+    """Le jour local du moment : seule source du jour local pour la page et ses données."""
+    return local_time(moment).date()
 
 
 def freshness(github: GithubState, now: datetime) -> int | None:
