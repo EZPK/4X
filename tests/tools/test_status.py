@@ -1,7 +1,7 @@
 """Tests du statut du domaine « économie et jeu » (docs/designs/niveau-2-m2-observabilite.md,
 Technical Plan, points 5 et 8 ; plan détaillé, point 8)."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import msgspec
@@ -18,15 +18,19 @@ from fourx.tools.status import (
     BuildState,
     BuildStep,
     GithubState,
+    OutOfRange,
     Status,
     WorkflowState,
     economy_status,
     freshness,
     generated_game_ranges,
     instant,
+    local_day,
+    local_time,
     progress_status,
     read_build,
     read_github,
+    windows_out_of_range,
 )
 
 LUE = "2026-12-01T03:00:00Z"
@@ -225,3 +229,83 @@ def test_read_github_et_read_build(tmp_path: Path) -> None:
     build = tmp_path / "construction.json"
     build.write_bytes(msgspec.json.encode(construction("github", "x")))
     assert read_build(build) == construction("github", "x")
+
+
+# --- Amendement 1 : fenêtres hors fourchette, heure et jour locaux
+
+
+def test_windows_out_of_range_une_cle_par_metrique_dans_l_ordre_des_fenetres() -> None:
+    hors = windows_out_of_range(
+        metriques(
+            fenetre(velocity=300, price_index=None),
+            fenetre(10_001, velocity=201, inequality=100),
+            fenetre(20_001, velocity=200),
+        ),
+        FOURCHETTES,
+    )
+    assert list(hors) == [
+        "money_supply_growth",
+        "issued_by_reason",
+        "destruction_tax_gap",
+        "price_index",
+        "velocity",
+        "idle_share",
+        "inequality",
+    ]
+    assert hors["velocity"] == (
+        OutOfRange(first_tick=1, last_tick=10_000, value=300, minimum=0, maximum=200),
+        OutOfRange(first_tick=10_001, last_tick=20_000, value=201, minimum=0, maximum=200),
+    )
+    assert all(hors[nom] == () for nom in hors if nom != "velocity")
+
+
+def test_windows_out_of_range_sous_le_minimum_et_sans_fenetre() -> None:
+    hors = windows_out_of_range(metriques(fenetre(issued_by_reason=(0, 0))), FOURCHETTES)
+    assert hors["issued_by_reason"] == (
+        OutOfRange(first_tick=1, last_tick=10_000, value=0, minimum=1, maximum=1000),
+    )
+    vide = windows_out_of_range(Metrics(windows=(), whole=fenetre()), FOURCHETTES)
+    assert vide == {nom: () for nom in vide} and len(vide) == 7
+    assert "freshness" not in vide
+
+
+def test_cause_hors_fourchette_inchangee() -> None:
+    statut = economy_status(
+        metriques(fenetre(), fenetre(10_001, inequality=101, velocity=250)),
+        (),
+        construction(),
+        FOURCHETTES,
+    )
+    assert statut == Status(
+        level="orange",
+        cause="vitesse de circulation hors de sa fourchette sur la fenêtre 10001-20000 : "
+        "250 hors de [0, 200]",
+    )
+
+
+@pytest.mark.usefixtures("fuseau_new_york")
+@pytest.mark.parametrize(
+    ("utc", "heure_de_paris"),
+    [
+        ("2026-12-01T23:30:00Z", datetime(2026, 12, 2, 0, 30)),
+        ("2026-10-24T22:30:00Z", datetime(2026, 10, 25, 0, 30)),
+        ("2026-10-25T22:30:00Z", datetime(2026, 10, 25, 23, 30)),
+    ],
+)
+def test_heure_et_jour_de_paris(utc: str, heure_de_paris: datetime) -> None:
+    locale = local_time(instant(utc))
+    assert locale.replace(tzinfo=None) == heure_de_paris
+    ete = heure_de_paris.month == 10 and heure_de_paris.hour < 3
+    assert locale.tzname() == ("CEST" if ete else "CET")
+    assert local_day(instant(utc)) == heure_de_paris.date()
+
+
+def test_github_json_d_avant_l_amendement_se_lit_encore(tmp_path: Path) -> None:
+    chemin = tmp_path / "github.json"
+    chemin.write_text(
+        '{"read_at": "2026-12-01T03:00:00Z", "error": null, "workflows": {}, '
+        '"milestone": "M2", "open_pulls": [], "merged": []}',
+        encoding="utf-8",
+    )
+    lu = read_github(chemin)
+    assert lu.nights == () and lu.milestones == () and lu.merged_truncated is False
