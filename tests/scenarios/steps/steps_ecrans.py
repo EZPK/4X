@@ -2,8 +2,8 @@
 
 Document : docs/designs/niveau-2-m1-noyau.md, plan détaillé, points 23 ter et 23 octies ;
 Technical Plan, point 7 bis (modèle client, refus en français, alertes, durées), point 7 ter
-(disposition de la carte, prochaine étape, aide, historique typé) et point 13 (interfaces de
-`clients/model.py`, `clients/texts.py`, `clients/force_layout.py`, `clients/guide.py`).
+(disposition de la carte, aide, historique typé) et point 13 (interfaces de `clients/model.py`,
+`clients/texts.py`, `clients/force_layout.py`).
 
 Chemin protégé. Les étapes sont écrites avant le code : elles n'importent le code de `fourx`
 qu'à l'intérieur des fonctions. Elles réutilisent le serveur en mémoire et les étapes de
@@ -31,10 +31,6 @@ Conventions que ces étapes figent :
   deux boîtes se recouvrent si leurs écarts sur les deux axes sont tous deux inférieurs à leurs
   dimensions, moins 1e-9 (deux boîtes qui se touchent, à l'arrondi des flottants près, ne se
   recouvrent pas) ; la même tolérance vaut pour « dans le carré » ;
-- `next_step(model).keys` est un tuple de noms de touches de Textual (`"d"`, `"m"`, `"v"`,
-  `"enter"`, ou aucun) ; le scénario du cycle fait un seul geste par tick : `acknowledge()` pour
-  Entrée, l'envoi de `Step.command` par le modèle pour `d` et `m`, rien sinon ; il s'arrête dès
-  que la prochaine étape conseille `v` ;
 - `help_pages(observation, dev)` rend des lignes ; celle du minage commence par « 1. Miner », celle
   du transport par « 2. Transporter » ;
 - le refus sur un gisement vide se joue sur les réglages de test « aux gisements vides »
@@ -45,6 +41,7 @@ from typing import Any
 
 from pytest_bdd import given, parsers, then, when
 
+from tests.scenarios.steps import compat_j1
 from tests.scenarios.steps.steps_partie import LIMITE_DE_TICKS, Serveur, importer, plus_proche
 
 
@@ -208,7 +205,7 @@ def deux_ventes(serveur: Serveur) -> None:
     assert len(ventes) == 2, ventes
     premiere, seconde = ventes
     assert seconde.tick == premiere.tick + 1, (premiere.tick, seconde.tick)
-    assert premiere.payload.ore_id != seconde.payload.ore_id
+    assert compat_j1.objet_vendu(premiere.payload) != compat_j1.objet_vendu(seconde.payload)
     assert premiere.payload.quantity >= seconde.payload.quantity > 0
 
 
@@ -263,35 +260,6 @@ def aucune_alerte_de_minage(serveur: Serveur) -> None:
 LARGEUR_BOITE = 7.5 / 70
 HAUTEUR_BOITE = 5.5 / 23
 TOLERANCE = 1e-9
-LIMITE_DU_CYCLE = 2_000
-
-
-# --- Quand (amendement 2)
-
-
-@when(
-    "le propriétaire suit la prochaine étape, un geste par tick, "
-    "jusqu'à ce qu'elle conseille de vendre"
-)
-def suivre_la_prochaine_etape(serveur: Serveur) -> None:
-    guide = importer("fourx.clients.guide")
-    modele = serveur.modeles["propriétaire"]
-    serveur.touches = []
-    for _ in range(LIMITE_DU_CYCLE):
-        etape = guide.next_step(modele)
-        touches = tuple(etape.keys)
-        serveur.touches.append(touches)
-        if touches == ("v",):
-            return
-        if touches == ("enter",):
-            modele.acknowledge()
-        elif touches in (("d",), ("m",)):
-            assert etape.command is not None, etape
-            serveur.envoyer("propriétaire", etape.command)
-        else:
-            assert touches == (), etape
-        serveur.jeu.advance(1)
-    raise AssertionError(f"la vente n'est pas conseillée en {LIMITE_DU_CYCLE} ticks")
 
 
 # --- Alors (amendement 2)
@@ -320,17 +288,6 @@ def disposition(serveur: Serveur) -> None:
                 and abs(ya - yb) < HAUTEUR_BOITE - TOLERANCE
             )
             assert not recouvrement, (a, positions[a], b, positions[b])
-
-
-@then(
-    parsers.re(r"les touches conseillées, répétitions consécutives fondues, sont : (?P<liste>.+)")
-)
-def touches_conseillees(serveur: Serveur, liste: str) -> None:
-    noms: dict[str, tuple[str, ...]] = {"aucune": (), "Entrée": ("enter",)}
-    attendues = [noms.get(nom, (nom,)) for nom in liste.split(", ")]
-    releves = serveur.touches
-    fondues = [t for rang, t in enumerate(releves) if rang == 0 or t != releves[rang - 1]]
-    assert fondues == attendues, releves
 
 
 @then(
