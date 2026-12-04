@@ -76,7 +76,6 @@ Chaque objectif est vérifiable par un contrôle automatique, ou validé explici
 *   **Les règles du jeu et leurs chiffres.** Ce document ne fixe ni vaisseaux, ni minerais, ni prix, ni rendements, ni taux de taxe. Il fixe seulement l'endroit où ils vivent (le fichier de réglages `tunables.toml`) et comment ils entrent dans `rules_version`.
 *   **Les plans fichier par fichier.** Ils appartiennent aux documents de niveau 2, un par jalon.
 *   **La conception détaillée du gouvernement, des banques, des élections, de l'assurance et des institutions.** L'architecture prévoit seulement que les bornes du gouvernement seront fixées dans le code.
-*   **Le lore**, les noms et l'univers. Seule la liste des noms validés par le propriétaire est prévue, comme garde-fou.
 *   **Les modèles de langage et les PNJ conversationnels.**
 *   **Les clients tiers, le client navigateur et l'hébergement public.** Le protocole les rend possibles, mais rien n'est construit pour eux.
 *   **Rust.** Le passage n'est envisagé que si le déclencheur chiffré de [§2](#2-le-noyau-de-simulation) est atteint.
@@ -124,7 +123,7 @@ La *tranche 0* est la première version jouable : un petit monde hors ligne avec
 *   **Given** : un ticket, et une pull request de scénarios fusionnée par le propriétaire ([§10](#10-les-garde-fous-sur-le-code-écrit-par-lia)).
 *   **When** : l'agent de code ouvre la pull request de fonctionnalité.
 *   **Then** :
-    - la CI exécute les contrôles obligatoires du jalon en cours et produit les preuves prévues en [§9bis](#9bis-où-tourne-quoi) ;
+    - la CI exécute les contrôles obligatoires de tous les jalons livrés ou en cours, toutes voies confondues, et produit les preuves prévues en [§9bis](#9bis-où-tourne-quoi) ;
     - si un chemin protégé est modifié, la pull request est étiquetée, et la liste des fichiers apparaît en tête de son résumé ;
     - une pull request aux contrôles rouges ne peut pas être fusionnée, même par un administrateur ;
     - le propriétaire fusionne lui-même.
@@ -238,7 +237,7 @@ Les objets traitent environ 3,5 millions de mises à jour d'entité par seconde,
 - La question Rust est rouverte si l'une de ces deux conditions est vraie :
   - à partir de M4 : un verdict, soit 5 entraînements de 10 millions de pas, ne tient plus en une nuit de 8 heures. Cela demande au moins 1 736 pas par seconde au total (50 000 000 / 28 800) ;
   - à partir de M5 : le p99 de la durée du tick en direct dépasse la période du tick.
-- **Indicateur avancé, de M1 à M3 :** les ticks par seconde du paquet `core` seul, sur un scénario de la taille de ceux de l'entraînement. Il ne déclenche rien, il sert à voir venir.
+- **Indicateur avancé, de M1 au démarrage de M4 :** les ticks par seconde du paquet `core` seul, sur un scénario de la taille de ceux de l'entraînement. Il ne déclenche rien, il sert à voir venir.
 - Le portage ne concernerait que le paquet `core`, et sa justesse serait vérifiée en rejouant les journaux et en comparant les empreintes.
 
 **Chronologie d'un tick :**
@@ -444,7 +443,7 @@ Une seule pull request de chaque type peut être ouverte à la fois.
 | 1. Rédaction | l'agent de code, à la demande du propriétaire | `/egm:egm-draft`, dans `docs/designs/niveau-2-<jalon>-<sujet>.md` | à écrire → en revue | Proposed |
 | 2. Revue | l'agent de code | `/egm:egm-review` complet (étapes 5 à 9). Les rapports vont dans `docs/revues/<date>-<nom-du-document>/` | en revue | Proposed |
 | 3. Approbation | le propriétaire | il valide le document et ses rapports de revue | approuvé | Approved |
-| 4. Livraison | le propriétaire | le critère de sortie de §11 est atteint, preuves à l'appui ; « Jalon en cours » passe au jalon suivant | livré | Approved |
+| 4. Livraison | le propriétaire | le critère de sortie de §11 est atteint, preuves à l'appui ; le propriétaire désigne le ou les jalons en cours suivants, selon les voies et les dépendances de §11 | livré | Approved |
 
 - Le propriétaire décide de chaque changement de statut. L'agent de code ne l'applique que sur sa demande explicite.
 - Une fois approuvé, un document de niveau 2 ne change que par une nouvelle revue, ou par une ADR acceptée s'il touche au niveau 1.
@@ -494,15 +493,23 @@ Les preuves sont produites par la CI ou par les scripts de [§9bis](#9bis-où-to
 
 ### 11. Le découpage en documents de niveau 2
 
-| Jalon | Document de niveau 2 | Critère de sortie |
-| :-- | :-- | :-- |
-| M0 | Garde-fous et squelette du dépôt | Une pull request qui touche un chemin protégé est étiquetée et signalée. Une pull request rouge ne peut pas être fusionnée, même par une tentative en administrateur. `gh pr merge` est refusé par les permissions de Claude Code. Un faux secret est refusé par le hook pre-commit et en CI. La CI tourne sur un projet vide. |
-| M1 | Noyau déterministe et tranche 0, protocole en mémoire, client Textual minimal, événements v0 | Le CUJ 1 et le CUJ 4 passent. Sur 100 000 ticks, la masse monétaire, l'émission et la destruction par motif restent dans des fourchettes fixées au niveau 2 de M1 (les prix sont fixes à ce jalon). Le rejeu est identique sur les deux machines. Le propriétaire valide la boucle de jeu (validation subjective assumée). |
-| M2 | Événements en segments Parquet ([ADR 0009](../adr/0009-evenements-parquet-en-version-0.md)), page d'accueil | Le CUJ 5 passe, et chaque chiffre de jeu ou d'économie se recalcule à partir des événements. |
-| M3 | Transport WebSocket | Le scénario « dix premières minutes d'un joueur » se joue par WebSocket. |
-| M4 | Environnement d'entraînement, mineur entraîné, MLflow | Le CUJ 2 passe. Le critère de M4 de [§8](#8-lentraînement) est atteint (gain d'au moins 10 % sur la référence scriptée). La mémoire maximale et le débit d'inférence de la carte graphique sont mesurés. |
-| M5 | Serveur persistant, migrations, déploiement des joueurs IA | Après un plantage simulé, aucun ordre confirmé n'est perdu. Le CUJ 6 passe. |
-| M6 | Marché entre joueurs, corporations et permissions, pirates scriptés | Le scénario nommé « corporation à deux membres », écrit au niveau 2 de M6 (un humain, un joueur IA), passe. |
+| Jalon | Voie | Document de niveau 2 | Critère de sortie |
+| :-- | :-- | :-- | :-- |
+| M0 | — | Garde-fous et squelette du dépôt | Une pull request qui touche un chemin protégé est étiquetée et signalée. Une pull request rouge ne peut pas être fusionnée, même par une tentative en administrateur. `gh pr merge` est refusé par les permissions de Claude Code. Un faux secret est refusé par le hook pre-commit et en CI. La CI tourne sur un projet vide. |
+| M1 | — | Noyau déterministe et tranche 0, protocole en mémoire, client Textual minimal, événements v0 | Le CUJ 1 et le CUJ 4 passent. Sur 100 000 ticks, la masse monétaire, l'émission et la destruction par motif restent dans des fourchettes fixées au niveau 2 de M1 (les prix sont fixes à ce jalon). Le rejeu est identique sur les deux machines. Le propriétaire valide la boucle de jeu (validation subjective assumée). |
+| M2 | — | Événements en segments Parquet ([ADR 0009](../adr/0009-evenements-parquet-en-version-0.md)), page d'accueil | Le CUJ 5 passe, et chaque chiffre de jeu ou d'économie se recalcule à partir des événements. |
+| J1 | jeu | Commerce : des prix qui changent selon les ventes, le choix du lieu de vente et de ce qu'on garde en soute | Le propriétaire joue une partie et dit savoir où vendre, et pourquoi (validation explicite). |
+| U1 | univers | Le cadre du monde et les noms | Le propriétaire valide la présentation du monde et les noms des systèmes, des stations et des minerais, versés dans `docs/noms-valides.md`. |
+| M3 | infrastructure | Transport WebSocket | Le scénario « dix premières minutes d'un joueur » se joue par WebSocket. |
+| M4 | entraînement | Environnement d'entraînement, mineur entraîné, MLflow | Le CUJ 2 passe. Le critère de M4 de [§8](#8-lentraînement) est atteint (gain d'au moins 10 % sur la référence scriptée). La mémoire maximale et le débit d'inférence de la carte graphique sont mesurés. |
+| M5 | infrastructure | Serveur persistant, migrations, déploiement des joueurs IA | Après un plantage simulé, aucun ordre confirmé n'est perdu. Le CUJ 6 passe. |
+| M6 | jeu | Marché entre joueurs, corporations et permissions, pirates scriptés | Le scénario nommé « corporation à deux membres », écrit au niveau 2 de M6 (un humain, un joueur IA), passe. |
+
+**Les voies** ([ADR 0010](../adr/0010-voies-paralleles.md)). À partir de la livraison de M2, les jalons avancent dans quatre voies parallèles : infrastructure, jeu, entraînement, univers. Chaque voie a au plus un jalon en cours. Les voies jeu et univers reçoivent d'autres jalons (J2, U2…) au fur et à mesure, chacun avec son critère de sortie dans ce tableau.
+- J1 et U1 démarrent après la livraison de M2. M3 démarre une fois J1 et U1 démarrés, sans attendre leur livraison.
+- M4 démarre après la livraison de J1. Il fixe la `rules_version` sur laquelle il entraîne.
+- M5 vient après M4. Si les règles ont changé depuis l'entraînement, le mineur est réentraîné et jugé de nouveau avant son déploiement. Le propriétaire fixe les jalons J à livrer avant M5 quand il approuve le document de niveau 2 de M5.
+- M6 vient après M5.
 
 ## Alternatives Considered
 
@@ -638,7 +645,7 @@ Cette section reprend les alternatives d'architecture. Les autres alternatives �
 | Un runner auto-hébergé exécute du code de pull request sur le réseau local | Compromission d'une machine locale | Liste des runners du dépôt | Interdiction ([§9bis](#9bis-où-tourne-quoi)) | M0 |
 | Fuite d'un champ caché par `observe` | Avantage injuste, ou joueur IA entraîné sur une information invisible | Tests de propriétés sur la visibilité | Visibilité par champ et par événement ([§5](#5-acteurs-égalité-daccès-et-visibilité)) | M1 |
 | Une mise à jour de Python ou de `msgspec` change les empreintes | Faux échecs de rejeu, ou références recalculées à tort | Rejeu en CI | Versions figées par `uv.lock` ; une montée de version de `msgspec` est un changement d'encodage explicite ([§2](#2-le-noyau-de-simulation)) | M1 |
-| La simulation est trop lente pour entraîner | Verdicts de plusieurs nuits | Indicateur avancé de M1 à M3, débit de bout en bout à partir de M4 | Déclencheur Rust ([§2](#2-le-noyau-de-simulation)) | M4 |
+| La simulation est trop lente pour entraîner | Verdicts de plusieurs nuits | Indicateur avancé de M1 au démarrage de M4, débit de bout en bout à partir de M4 | Déclencheur Rust ([§2](#2-le-noyau-de-simulation)) | M4 |
 | PC d'entraînement ou MLflow injoignable | Pas de verdict | Échec du script de publication | Les entraînements reprennent depuis le commit enregistré. Rien ne dépend du PC en CI | M4 |
 | Un joueur IA déployé exploite un bug | Émission d'argent anormale, économie faussée | Disjoncteur, métriques d'émission par acteur | Mode observation, déploiement progressif, arrêt d'urgence ([CUJ 6](#cuj-6--un-joueur-ia-est-déployé-dans-le-monde-jalon-m5)) | M5 |
 | Divergence de rejeu découverte en production | Reprise après plantage impossible ou fausse | Empreintes tous les `N_empreinte` ticks | Outil de divergence ([CUJ 4](#cuj-4--un-rejeu-diverge-jalon-m1)), arrêt du monde | M5 |
@@ -740,7 +747,7 @@ Ce document est de niveau 1. Son implémentation ne produit **que de la document
 
 *   **Type / Scope :** liste des noms propres du jeu validés par le propriétaire. Chemin protégé ([§10](#10-les-garde-fous-sur-le-code-écrit-par-lia)).
 *   **Proposed Changes :**
-    - Une phrase : « Liste à remplir par le propriétaire. Tant qu'un nom n'y figure pas, l'agent de code n'invente aucun nom propre et s'en tient au glossaire. »
+    - Une phrase : « Liste à remplir par le propriétaire. Tant qu'un nom n'y figure pas, l'agent de code n'invente aucun nom propre et s'en tient au glossaire, sauf pour proposer des noms au propriétaire dans un jalon de la voie univers. »
     - Un titre « ## Noms », suivi de « Aucun nom validé pour l'instant. »
 
 #### 4. `docs/termes-interdits.md` (Create)
@@ -779,7 +786,7 @@ Ce document est de niveau 1. Son implémentation ne produit **que de la document
     > **Ordre de lecture**
     > 1. Ce fichier.
     > 2. `docs/glossaire.md`, y compris la convention de langue en tête.
-    > 3. `docs/feuille-de-route.md` : jalon en cours, et chemin de son document de niveau 2.
+    > 3. `docs/feuille-de-route.md` : jalon en cours (celui de la voie concernée par la tâche, s'il y en a plusieurs), et chemin de son document de niveau 2.
     > 4. Le document de niveau 2 désigné à l'étape 3. S'il n'existe pas, ou s'il n'a pas le statut « approuvé » dans `docs/feuille-de-route.md`, s'arrêter et demander au propriétaire, sauf si la tâche demandée est justement de rédiger ce document.
     >
     > **Ne jamais**
@@ -814,7 +821,7 @@ Ce document est de niveau 1. Son implémentation ne produit **que de la document
     > 1. **Rédaction :** à la demande du propriétaire, l'agent de code rédige le document avec `/egm:egm-draft`, dans `docs/designs/niveau-2-<jalon>-<sujet>.md`, au statut Proposed. Dans la feuille de route, le jalon passe à « en revue ».
     > 2. **Revue :** l'agent de code lance `/egm:egm-review` complet (étapes 5 à 9) et range les rapports dans `docs/revues/<date>-<nom-du-document>/`.
     > 3. **Approbation :** le propriétaire valide. Le document passe à Approved, et le jalon à « approuvé ».
-    > 4. **Livraison :** quand le critère de sortie de §11 est atteint, preuves à l'appui, le propriétaire déclare le jalon « livré », et « Jalon en cours » passe au suivant.
+    > 4. **Livraison :** quand le critère de sortie de §11 est atteint, preuves à l'appui, le propriétaire déclare le jalon « livré » et désigne le ou les jalons en cours suivants, selon les voies et les dépendances du §11.
     > - Le propriétaire décide de chaque changement de statut. L'agent de code ne l'applique que sur sa demande explicite.
     > - Tant que le dépôt GitHub n'existe pas, les documents sont écrits directement dans le dossier de travail, sans pull request. C'est le cas du document de niveau 2 de M0.
     > - Le dépôt est créé au début de M0. Le commit initial contient tous les documents existants. L'agent de code applique les trois commandes d'amorçage de M0 (blocage des secrets, push initial, protection de `main`), chacune à la demande explicite du propriétaire et une seule fois. Ce sont les seules exceptions aux interdictions de pousser vers `main` et de modifier les réglages.
@@ -833,7 +840,7 @@ Ce document est de niveau 1. Son implémentation ne produit **que de la document
     >   Ces invariants ne s'appliquent pas aux autres paquets : `training` et `policies` utilisent des réseaux de neurones.
     > - Partout : seul `step` produit un nouvel état, et aucun état n'est modifié en place. Les contrats d'imports sont respectés (section « Paquets » du glossaire, [§1](docs/designs/architecture-niveau-1.md#1-les-composants-et-les-paquets)). Un client n'appelle jamais `step`.
     > - Employer le vocabulaire de `docs/glossaire.md`. Si un identifiant nécessaire n'est pas encore fixé, s'arrêter et demander au propriétaire.
-    > - N'inventer aucun nom propre (nom de lieu, d'objet, de vaisseau ou de personnage du jeu) absent de `docs/noms-valides.md`. Dans les tests, employer des noms neutres (`station_a`, `ore_1`).
+    > - N'inventer aucun nom propre (nom de lieu, d'objet, de vaisseau ou de personnage du jeu) absent de `docs/noms-valides.md`, sauf pour proposer des noms au propriétaire dans un jalon de la voie univers. Dans les tests, employer des noms neutres (`station_a`, `ore_1`).
     > - Ne jamais employer un terme de `docs/termes-interdits.md` dans le dépôt, ni dans un message de commit, un nom de branche ou une pull request. Seuls les termes de cette liste sont interdits : en cas de doute sur un autre terme, demander.
 
 ### Phase 3 : renvois et nettoyage
