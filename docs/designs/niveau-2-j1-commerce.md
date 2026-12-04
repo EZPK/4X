@@ -334,9 +334,9 @@ Le coût d'un achat est arrondi au-dessus pour que l'objectif 3 tienne aussi sur
 #### 2. Action : approbation, dans la même pull request (décision du propriétaire, 2026-12-04)
 
 - `docs/designs/niveau-2-j1-commerce.md`, les trois ADR, `docs/adr/README.md` et `docs/feuille-de-route.md` (Modify) : « Approved », « acceptée » et « approuvé ».
-- `docs/designs/architecture-niveau-1.md` (Modify) : §1 (ADR 0013), et l'invariant 3 du §4 (ADR 0011).
-- `docs/designs/niveau-2-m1-noyau.md` (Modify) : un renvoi vers J1 à l'objectif 18.
-- `docs/designs/niveau-2-m2-observabilite.md` (Modify) : l'écart entre la destruction et les taxes devient « destruction − taxes − achats ».
+- `docs/designs/architecture-niveau-1.md` (Modify) : §1 (ADR 0013), et, au §4, l'invariant 3 et les types de comptes (ADR 0011).
+- `docs/designs/niveau-2-m1-noyau.md` (Modify) : un renvoi vers J1 à l'objectif 18, et un vers l'ADR 0011 à l'invariant 3.
+- `docs/designs/niveau-2-m2-observabilite.md` (Modify) : l'écart entre la destruction et les taxes devient « destruction − taxes − achats » ; des renvois pour l'invariant 3 et le nombre de segments.
 - `docs/glossaire.md` (Modify) :
   - ajoute les noms de la partie « Interfaces », et les termes objet, liste des objets, stock de station, consommation et fenêtre d'analyse ;
   - corrige référence scriptée, réglages publics, motif, écart entre la destruction et les taxes, indice de prix, et les mentions de « neuf » segments.

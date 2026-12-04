@@ -423,7 +423,7 @@ Le décodage de `tunables.toml` en `Tunables` vérifie en plus : chaque minimum 
 - **Les trois invariants du niveau 1, §4,** vérifiés à chaque tick dans les tests :
   1. la somme de tous les comptes vaut zéro (partie double) ;
   2. la masse monétaire = sa valeur au tick précédent + l'émission du tick − la destruction du tick ;
-  3. les biens se conservent : aucune quantité n'est négative, et le minerai extrait = le minerai stocké + transporté + vendu. À M1, aucun minerai n'est entreposé, donc : minerai extrait = minerai en cargaison + minerai vendu. Le stock d'un gisement n'y entre pas : le minerai n'est compté qu'une fois extrait, et la régénération d'un gisement ne le touche pas.
+  3. les biens se conservent : aucune quantité n'est négative, et le minerai extrait = le minerai stocké + transporté + vendu. À M1, aucun minerai n'est entreposé, donc : minerai extrait = minerai en cargaison + minerai vendu. Le stock d'un gisement n'y entre pas : le minerai n'est compté qu'une fois extrait, et la régénération d'un gisement ne le touche pas. *(Remplacé à partir de J1 : voir l'[ADR 0011](../adr/0011-conservation-des-biens.md).)*
 
 ### 4. Le noyau et le déterminisme
 

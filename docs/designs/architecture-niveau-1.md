@@ -290,7 +290,7 @@ Si le serveur ne termine pas un tick dans sa période, le temps du jeu ralentit.
 
 - Toute somme d'argent est un entier en unités minimales.
 - Chaque mouvement est une écriture : compte débité, compte crédité, montant, code de motif, ordre qui l'a causé.
-- Types de comptes : émission (gouvernement), destruction (taxes et frais), séquestre, portefeuille personnel, portefeuille de corporation. D'autres types (assurance, banque) s'ajouteront sans rupture.
+- Types de comptes : émission (gouvernement), destruction (taxes, frais et achats aux stations), séquestre, portefeuille personnel, portefeuille de corporation. D'autres types (assurance, banque) s'ajouteront sans rupture.
 - **Vocabulaire unique :** l'*émission* est l'argent créé par le compte d'émission. La *destruction* est l'argent qui part vers le compte de destruction. La *masse monétaire* est la somme des comptes de portefeuille, de corporation et de séquestre.
 
 Trois invariants, vérifiés à chaque tick :

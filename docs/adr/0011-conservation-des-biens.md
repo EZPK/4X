@@ -9,9 +9,9 @@
 - **Options :**
   - **(a) Compter les stocks des stations et la consommation :** l'égalité couvre toute la vie d'un objet, revente comprise. L'état garde un stock par station et par objet.
   - **(b) Garder la règle, et compter chaque revente comme une extraction :** le niveau 1 ne change pas, mais le décompte ne prouve plus qu'une station ne crée aucun objet.
-- **Décision :** l'option (a). L'invariant 3 devient : « les biens se conservent : aucune quantité n'est négative, et pour chaque objet, stock de départ + extrait = en soute + en stock dans les stations + consommé ».
+- **Décision :** l'option (a). L'invariant 3 devient : « les biens se conservent : aucune quantité n'est négative, et pour chaque objet, stock de départ + extrait = en soute + en stock dans les stations + consommé ». L'argent d'un achat à une station est détruit, car une station n'a pas de portefeuille : le compte de destruction reçoit donc « taxes, frais et achats aux stations ».
 - **Conséquences :**
   - `tools/invariants.py` vérifie la nouvelle égalité à chaque tick de la partie générée ;
   - la consommation d'une station produit un événement, sans lequel l'égalité ne se vérifie pas.
 - **Condition de révision :** la fabrication (J2) transforme des objets en d'autres : l'égalité devra en tenir compte.
-- **Section du niveau 1 modifiée :** §4, invariant 3, dans la pull request qui accepte cette ADR.
+- **Section du niveau 1 modifiée :** §4, invariant 3 et types de comptes, dans la pull request qui accepte cette ADR.

@@ -81,4 +81,5 @@ La faille de l'action 13 existe. Sur les prix de base actuels, acheter puis reve
 - **Décision du propriétaire :** on achète et on vend dès J1.
 - **Achat-revente mesuré (action 14) :** sur 60 mondes simulés, il rapporte 4 % du minage en médiane, et 33 % au plus. L'estimation « deux fois le minage » ne se vérifie pas.
 - **Document réécrit** pour traiter les actions 1 à 31, sauf les corrections écartées ci-dessus.
-- **Contre-relecture** par un relecteur neuf (`implementation_readiness_report_tour2.md`) : 1 point bloquant et 5 importants, tous corrigés. La faille d'arrondi qu'il a trouvée sur le prix est confirmée par le calcul (68 cas, gain de 1), et aucun cas ne reste après correction. Ces dernières corrections n'ont pas été relues.
+- **Contre-relecture** par un relecteur neuf (`implementation_readiness_report_tour2.md`) : 1 point bloquant et 5 importants, tous corrigés. La faille d'arrondi qu'il a trouvée sur le prix est confirmée par le calcul (68 cas, gain de 1), et aucun cas ne reste après correction.
+- **Relecture de la pull request** par un autre relecteur neuf : ces corrections et les changements des autres documents. Aucun point bloquant, 2 importants, corrigés : des phrases de M1 et M2 que J1 remplace, et les achats aux stations ajoutés à la destruction d'argent (décision du propriétaire).
