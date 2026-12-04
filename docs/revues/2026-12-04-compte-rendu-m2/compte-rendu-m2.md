@@ -3,7 +3,7 @@
 *   **Document suivi :** `docs/designs/niveau-2-m2-observabilite.md` (Approved, amendement 1 compris), plan détaillé, points 1 à 13.
 *   **Date du compte rendu :** 2026-12-04. Les travaux de M2 vont du 2026-11-26 (rédaction du document) au 2026-12-04.
 *   **Rédigé par :** l'agent de code, à partir des pull requests, des contrôles CI, des dossiers de partie et des décisions du propriétaire prises en session ; corrigé après une revue EGM sans contexte (exactitude technique).
-*   **Statut de M2 :** `approuvé` dans `docs/feuille-de-route.md`. Seul le propriétaire peut le déclarer `livré`.
+*   **Statut de M2 :** déclaré `livré` par le propriétaire le 2026-12-04, en session. `docs/feuille-de-route.md` est mise à jour dans la même pull request que ce compte rendu.
 
 **Conventions.**
 - « Point N » renvoie au plan détaillé du document de M2 ; « Technical Plan, point N » à sa partie technique ; « objectif N » à sa liste d'objectifs.
@@ -66,7 +66,7 @@ Le verdict du 2026-12-03 a été rendu après la fusion de la pull request n° 8
 
 ## 6. Les mesures
 
-**Métriques refaites** (Technical Plan, point 4), en local, par `python -m fourx.tools.metrics` sur la partie générée du 2026-12-04 (graine 1, 100 000 ticks) : identiques aux mesures provisoires du document. Les fourchettes ne changent pas. La partie compte 1 814 événements, dont 318 écritures et 159 ventes, toutes d'`ore_b`, à un prix de 12 à 15 par unité.
+**Métriques refaites** (Technical Plan, point 4), en local, par `python -m fourx.tools.metrics` sur la partie générée `20261204-020002-082330` (graine 1, 100 000 ticks) : identiques aux mesures provisoires du document. Les fourchettes ne changent pas. La partie compte 1 814 événements, dont 318 écritures et 159 ventes, toutes d'`ore_b`, à un prix de 12 à 15 par unité.
 
 | Métrique | Première fenêtre | Dernière fenêtre |
 | :-- | --: | --: |
@@ -85,7 +85,7 @@ Le verdict du 2026-12-03 a été rendu après la fusion de la pull request n° 8
 
 **Place occupée :** mesurée en local le 2026-12-04, après une construction lancée à la main (14 h 10, heure de Paris, sur `3d778a2` ; les quatre étapes ont réussi).
 - **Parties générées :** 240 637 194 octets pour 7 dossiers ; la page affiche « 240,6 Mo ».
-- **Règle de conservation :** il y avait déjà 7 dossiers avant cette construction. Le plus ancien (`20261201-071813-418056`) a été effacé, et il en reste 7. La place ne grandit donc plus, tant que la taille d'une partie ne change pas.
+- **Règle de conservation :** il y avait déjà 7 dossiers avant cette construction. Le plus ancien (`20261201-071813-418056`) a été effacé, et il en reste 7. La place des parties générées ne grandit donc plus, tant que la taille d'une partie ne change pas.
 - **Parties jouées :** la page affiche « 54,3 Mo ». La règle de conservation ne s'y applique pas.
 
 ## 7. La nuit et la mutation
@@ -151,4 +151,4 @@ Les tests cités passent, sur le code livré, dans [`tests`](https://github.com/
 
 ## 10. Ce qui reste à faire
 
-**Propriétaire :** décider si M2 passe à `livré`. Sur sa demande, l'agent de code met alors à jour `docs/feuille-de-route.md` dans une pull request protégée : M2 `livré`, « Jalon en cours : J1, U1 ».
+Rien pour livrer M2. Les réserves 5 et 7 de la section 9 (docstring et frise) seront traitées dans de prochaines pull requests.

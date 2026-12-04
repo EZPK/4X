@@ -1,14 +1,14 @@
 # Feuille de route
 
-Jalon en cours : M2
+Jalon en cours : J1, U1
 
-M2 n'a pas de voie. Après sa livraison, il y a au plus un jalon en cours par voie, tous écrits sur cette ligne : « Jalon en cours : J1, U1 » ([§11 du niveau 1](designs/architecture-niveau-1.md#11-le-découpage-en-documents-de-niveau-2)).
+Il y a au plus un jalon en cours par voie, tous écrits sur cette ligne. M0, M1 et M2 n'ont pas de voie ([§11 du niveau 1](designs/architecture-niveau-1.md#11-le-découpage-en-documents-de-niveau-2)).
 
 | Jalon | Critère de sortie | Document de niveau 2 | Voie | Statut |
 | :-- | :-- | :-- | :-- | :-- |
 | M0 | [§11 du niveau 1](designs/architecture-niveau-1.md#11-le-découpage-en-documents-de-niveau-2), ligne M0 | `docs/designs/niveau-2-m0-garde-fous.md` | — | livré |
 | M1 | [§11 du niveau 1](designs/architecture-niveau-1.md#11-le-découpage-en-documents-de-niveau-2), ligne M1 | `docs/designs/niveau-2-m1-noyau.md` | — | livré |
-| M2 | [§11 du niveau 1](designs/architecture-niveau-1.md#11-le-découpage-en-documents-de-niveau-2), ligne M2 | `docs/designs/niveau-2-m2-observabilite.md` | — | approuvé |
+| M2 | [§11 du niveau 1](designs/architecture-niveau-1.md#11-le-découpage-en-documents-de-niveau-2), ligne M2 | `docs/designs/niveau-2-m2-observabilite.md` | — | livré |
 | J1 | [§11 du niveau 1](designs/architecture-niveau-1.md#11-le-découpage-en-documents-de-niveau-2), ligne J1 | `docs/designs/niveau-2-j1-commerce.md` | jeu | à écrire |
 | U1 | [§11 du niveau 1](designs/architecture-niveau-1.md#11-le-découpage-en-documents-de-niveau-2), ligne U1 | `docs/designs/niveau-2-u1-cadre-et-noms.md` | univers | à écrire |
 | M3 | [§11 du niveau 1](designs/architecture-niveau-1.md#11-le-découpage-en-documents-de-niveau-2), ligne M3 | `docs/designs/niveau-2-m3-websocket.md` | infrastructure | à écrire |
