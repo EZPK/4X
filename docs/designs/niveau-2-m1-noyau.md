@@ -1362,7 +1362,7 @@ Entre les paliers 2 et 4, les nouvelles tâches ne bloquent pas la fusion : le p
 *   **Proposed Changes :** section `[mutmut]`, une valeur par ligne pour les listes :
     - `source_paths` = `src/fourx` ;
     - `pytest_add_cli_args_test_selection` = `tests` ;
-    - (ajout du 2026-12-04) `process_isolation` = `forkserver` : avec `fork`, les mutants se bloquent dans DuckDB et comptent à tort comme tués ; `tests/conftest.py` range alors les tests par durée, ce que `mutmut` ne fait plus ;
+    - (ajout du 2026-12-04) `process_isolation` = `forkserver` : avec `fork`, des mutants se bloquent dans DuckDB et comptent à tort comme tués ;
     - `pytest_add_cli_args` = `-m`, `not rejeu and not lent and not mesure`, `--ignore=tests/outillage`, `--ignore=tests/core/test_determinisme_statique.py` (le code instrumenté par `mutmut` contient des imports ajoutés et des `/` ; `tests/outillage` lit `.github/` et `.claude/`, absents de la copie de travail de `mutmut`) ;
     - `do_not_mutate` = `src/fourx/__main__.py`, `src/fourx/clients/textual_app.py` (interface, couverte par les scénarios à travers le protocole, pas par des assertions sur l'écran) ;
     - au premier lancement de `mutmut`, vérifier que `pytest.ini` (et donc `pythonpath = .`) est présent dans `mutants/` ; sinon ajouter `also_copy` = `pytest.ini`.
@@ -1379,7 +1379,7 @@ Entre les paliers 2 et 4, les nouvelles tâches ne bloquent pas la fusion : le p
 *   **Type / Scope :** configuration des tests, chemins protégés.
 *   **Proposed Changes :**
     - `pytest.ini` : déclarer les marques `rejeu` (rejeu de 100 000 ticks), `proprietes` (tests `hypothesis`), `lent` (fourchettes économiques sur 100 000 ticks) et `mesure` (indicateur avancé) ; activer `--strict-markers` (aucune étiquette Gherkin n'est donc permise dans un `.feature`) ; ajouter `pythonpath = .`, pour que les tests importent leurs modules d'aide sous le nom que leur donne `mypy` (`tests.scenarios.steps.steps_noyau`, `tests.rejeu.partie_reference`) : essayé le 2026-11-08 sur un petit projet avec la configuration `mypy` et pytest du dépôt, `mypy` strict ne signale rien et pytest collecte les tests ;
-    - `tests/conftest.py` : `settings.register_profile("ci", derandomize=True, database=None, deadline=None)` puis `settings.load_profile("ci")`. Ce conftest racine est chargé par toutes les commandes pytest, `tests/outillage` compris ; un test marqué `mesure` est sauté sauf si `FOURX_MESURE=1`.
+    - `tests/conftest.py` : `settings.register_profile("ci", derandomize=True, database=None, deadline=None)` puis `settings.load_profile("ci")`. Ce conftest racine est chargé par toutes les commandes pytest, `tests/outillage` compris ; un test marqué `mesure` est sauté sauf si `FOURX_MESURE=1`. (Ajout du 2026-12-04) Sous `mutmut`, il range les tests du plus rapide au plus lent, ce que `mutmut` ne fait pas avec `forkserver`.
 
 #### 7 bis. `tests/core/test_determinisme_statique.py` (Create)
 
