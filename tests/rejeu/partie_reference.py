@@ -101,7 +101,8 @@ def relever_epuisement(
     def espion_du_tirage(
         world_seed: int, tick: int, ident: int, motif: str, attempt: int = 0
     ) -> int:
-        tires.append(ident)
+        if motif == "minage":  # J1 tire aussi l'ordre des échanges
+            tires.append(ident)
         return tirage(world_seed, tick, ident, motif, attempt)
 
     def espion_du_minage(t: Any) -> None:
@@ -135,7 +136,7 @@ def texte_des_bornes(limites: Bornes) -> str:
     return (
         f"Bornes : N = {limites.n_pnj} PNJ, p_max = {limites.p_max}, d_min = {limites.d_min}, "
         f"C_min = {limites.duree_minimale_d_un_cycle} ticks, "
-        f"b' = {limites.cycles_max_par_fenetre} cycles par fenêtre ; émission ORE_SALE par "
+        f"b' = {limites.cycles_max_par_fenetre} cycles par fenêtre ; émission des ventes par "
         f"fenêtre dans ]0, {limites.emission_max}]"
     )
 

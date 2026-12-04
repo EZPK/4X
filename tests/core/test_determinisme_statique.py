@@ -2,7 +2,8 @@
 Technical Plan, point 4 ; plan détaillé, point 7 bis).
 
 Chemin protégé. L'analyse porte sur les sources de src/fourx/core/ trouvées depuis la racine
-du dépôt, jamais sur une copie instrumentée (mutmut l'exclut, setup.cfg).
+du dépôt, jamais sur une copie instrumentée (mutmut l'exclut, setup.cfg). Elle porte aussi sur
+src/fourx/schema/market.py, que le noyau emploie (ADR 0013) : la division entière y est permise.
 """
 
 import ast
@@ -10,6 +11,7 @@ from pathlib import Path
 
 RACINE = Path(__file__).resolve().parents[2]
 NOYAU = RACINE / "src" / "fourx" / "core"
+MARCHE = RACINE / "src" / "fourx" / "schema" / "market.py"
 
 IMPORTS_PERMIS = frozenset(
     {
@@ -45,7 +47,11 @@ FONCTIONS_INTERDITES = frozenset(
     }
 )
 OPERATEURS_DIVISION = {ast.Div: "/", ast.FloorDiv: "//", ast.Mod: "%"}
-EXEMPTION_ARITH = frozenset({ast.FloorDiv, ast.Mod})
+# Par dossier et nom de fichier : les opérateurs permis.
+EXEMPTIONS: dict[tuple[str, str], frozenset[type[ast.operator]]] = {
+    ("core", "arith.py"): frozenset({ast.FloorDiv, ast.Mod}),
+    ("schema", "market.py"): frozenset({ast.FloorDiv}),
+}
 
 
 def _import_permis(nom: str) -> bool:
@@ -57,6 +63,8 @@ def _import_permis(nom: str) -> bool:
 def _paquet(nom_fichier: str) -> str:
     """Paquet d'un fichier du noyau : src/fourx/core/a/b.py → fourx.core.a."""
     parties = Path(nom_fichier).parent.parts
+    if parties[-1:] == ("schema",):
+        return "fourx.schema"
     if "core" not in parties:
         return "fourx.core"
     return ".".join(("fourx", *parties[parties.index("core") :]))
@@ -74,7 +82,8 @@ def _absolu(noeud: ast.ImportFrom, paquet: str) -> str:
 def violations(source: str, nom_fichier: str) -> list[str]:
     """Liste les violations des invariants de déterminisme dans une source du noyau."""
     arbre = ast.parse(source, filename=nom_fichier)
-    exempte = Path(nom_fichier).name == "arith.py" and Path(nom_fichier).parent.name == "core"
+    chemin = Path(nom_fichier)
+    permis = EXEMPTIONS.get((chemin.parent.name, chemin.name), frozenset())
     paquet = _paquet(nom_fichier)
     appelees = {
         id(n.func)
@@ -94,7 +103,7 @@ def violations(source: str, nom_fichier: str) -> list[str]:
             signaler(noeud, "nombre flottant")
         elif isinstance(noeud, (ast.BinOp, ast.AugAssign)):
             operateur = type(noeud.op)
-            if operateur in OPERATEURS_DIVISION and not (exempte and operateur in EXEMPTION_ARITH):
+            if operateur in OPERATEURS_DIVISION and operateur not in permis:
                 signaler(noeud, f"opérateur {OPERATEURS_DIVISION[operateur]}")
             elif operateur is ast.Pow:
                 exposant = noeud.right if isinstance(noeud, ast.BinOp) else noeud.value
@@ -128,6 +137,7 @@ def violations(source: str, nom_fichier: str) -> list[str]:
 def test_le_noyau_respecte_les_invariants() -> None:
     sources = sorted(NOYAU.rglob("*.py"))
     assert sources, "src/fourx/core/ est introuvable"
+    sources += [MARCHE] if MARCHE.is_file() else []  # créé par J1
     toutes = [
         v for chemin in sources for v in violations(chemin.read_text(encoding="utf-8"), str(chemin))
     ]
@@ -201,6 +211,12 @@ def test_imports_relatifs_resolus() -> None:
 def test_exemption_seulement_pour_core_arith() -> None:
     assert len(violations("a = 7 // 2\n", "src/fourx/core/sous/arith.py")) == 1
     assert violations("a = 7 // 2\n", "src/fourx/core/arith.py") == []
+
+
+def test_le_marche_peut_employer_la_division_entiere_seulement() -> None:
+    assert violations("a = 7 // 2\n", "src/fourx/schema/market.py") == []
+    assert len(violations("a = 7 % 2\nb = 7 / 2\n", "src/fourx/schema/market.py")) == 2
+    assert len(violations("a = 7 // 2\n", "src/fourx/schema/orders.py")) == 1
 
 
 def test_appels_detournes_refuses() -> None:
