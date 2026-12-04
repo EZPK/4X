@@ -29,3 +29,4 @@ Fichier `docs/adr/NNNN-titre-court.md` :
 0007 — Les liens de la carte en caractères Braille — acceptée
 0008 — `tools` importe `clients` et `policies` — acceptée
 0009 — Les événements passent au Parquet sans changer de version — acceptée
+0010 — Quatre voies en parallèle plutôt qu'une suite unique de jalons — proposée
