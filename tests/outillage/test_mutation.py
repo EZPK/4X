@@ -7,6 +7,7 @@ résultats, le calcul du score et la comparaison à la base.
 """
 
 import configparser
+import json
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
@@ -208,6 +209,16 @@ def test_mutants_isoles_des_fils_de_la_suite(racine: Path) -> None:
     configuration = configparser.ConfigParser()
     configuration.read_string((racine / "setup.cfg").read_text(encoding="utf-8"))
     assert configuration.get("mutmut", "process_isolation") == "forkserver"
+
+
+def test_tests_rapides_en_premier_sous_mutmut(pytester: pytest.Pytester, racine: Path) -> None:
+    pytester.makeconftest((racine / "tests" / "conftest.py").read_text(encoding="utf-8"))
+    pytester.makepyfile(test_a="def test_lent(): pass\ndef test_rapide(): pass\n")
+    ordre = ["*test_lent*", "*test_rapide*"]
+    pytester.runpytest("--collect-only", "-q").stdout.fnmatch_lines(ordre)
+    durees = {"test_a.py::test_lent": 9.0, "test_a.py::test_rapide": 0.1}
+    (pytester.path / "mutmut-stats.json").write_text(json.dumps({"duration_by_test": durees}))
+    pytester.runpytest("--collect-only", "-q").stdout.fnmatch_lines(ordre[::-1])
 
 
 def test_fichier_present_dans_la_base_sans_score_soumis_au_plancher(mutation: ModuleType) -> None:

@@ -1362,6 +1362,7 @@ Entre les paliers 2 et 4, les nouvelles tâches ne bloquent pas la fusion : le p
 *   **Proposed Changes :** section `[mutmut]`, une valeur par ligne pour les listes :
     - `source_paths` = `src/fourx` ;
     - `pytest_add_cli_args_test_selection` = `tests` ;
+    - (ajout du 2026-12-04) `process_isolation` = `forkserver` : avec `fork`, les mutants se bloquent dans DuckDB et comptent à tort comme tués ; `tests/conftest.py` range alors les tests par durée, ce que `mutmut` ne fait plus ;
     - `pytest_add_cli_args` = `-m`, `not rejeu and not lent and not mesure`, `--ignore=tests/outillage`, `--ignore=tests/core/test_determinisme_statique.py` (le code instrumenté par `mutmut` contient des imports ajoutés et des `/` ; `tests/outillage` lit `.github/` et `.claude/`, absents de la copie de travail de `mutmut`) ;
     - `do_not_mutate` = `src/fourx/__main__.py`, `src/fourx/clients/textual_app.py` (interface, couverte par les scénarios à travers le protocole, pas par des assertions sur l'écran) ;
     - au premier lancement de `mutmut`, vérifier que `pytest.ini` (et donc `pythonpath = .`) est présent dans `mutants/` ; sinon ajouter `also_copy` = `pytest.ini`.
