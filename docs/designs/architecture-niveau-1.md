@@ -161,7 +161,7 @@ La *tranche 0* est la première version jouable : un petit monde hors ligne avec
 
 | Paquet | Contenu | Peut importer |
 | :-- | :-- | :-- |
-| `schema` | types d'ordre, d'observation et d'événement ; messages du protocole ; validation sans état ; encodeur (observation → entrée du réseau) et décodeur (sortie du réseau → ordre) | rien du projet |
+| `schema` | types d'ordre, d'observation et d'événement ; messages du protocole ; validation sans état ; encodeur (observation → entrée du réseau) et décodeur (sortie du réseau → ordre) ; calcul du prix, partagé par les règles, les PNJ et l'écran ([ADR 0013](../adr/0013-calcul-du-prix-dans-schema.md)) | rien du projet |
 | `core` | état, `step`, `observe`, registre | `schema` |
 | `policies` | toute fonction `observation -> ordres` : comportements des PNJ et des références scriptées, et réseaux entraînés (architecture du réseau, chargement des poids) | `schema` |
 | `server` | boucle des ticks, transports, persistance | `core`, `schema` |
@@ -290,13 +290,13 @@ Si le serveur ne termine pas un tick dans sa période, le temps du jeu ralentit.
 
 - Toute somme d'argent est un entier en unités minimales.
 - Chaque mouvement est une écriture : compte débité, compte crédité, montant, code de motif, ordre qui l'a causé.
-- Types de comptes : émission (gouvernement), destruction (taxes et frais), séquestre, portefeuille personnel, portefeuille de corporation. D'autres types (assurance, banque) s'ajouteront sans rupture.
+- Types de comptes : émission (gouvernement), destruction (taxes, frais et achats aux stations), séquestre, portefeuille personnel, portefeuille de corporation. D'autres types (assurance, banque) s'ajouteront sans rupture.
 - **Vocabulaire unique :** l'*émission* est l'argent créé par le compte d'émission. La *destruction* est l'argent qui part vers le compte de destruction. La *masse monétaire* est la somme des comptes de portefeuille, de corporation et de séquestre.
 
 Trois invariants, vérifiés à chaque tick :
 1. la somme de tous les comptes vaut zéro (partie double) ;
 2. la masse monétaire = sa valeur au tick précédent + l'émission du tick − la destruction du tick ;
-3. les biens se conservent : aucune quantité n'est négative, et le minerai extrait = le minerai stocké + transporté + vendu.
+3. les biens se conservent : aucune quantité n'est négative, et, pour chaque objet, stock de départ + extrait = en soute + en stock dans les stations + consommé ([ADR 0011](../adr/0011-conservation-des-biens.md)).
 
 Le registre fournit aussi le journal public de chaque corporation.
 
