@@ -2,8 +2,8 @@
 
 - **Numéro :** 0010
 - **Titre :** Quatre voies en parallèle plutôt qu'une suite unique de jalons
-- **Statut :** proposée
-- **Date :** 2026-12-03
+- **Statut :** acceptée
+- **Date :** 2026-12-03 ; acceptée le 2026-12-04
 - **Décideur :** le propriétaire
 - **Contexte :**
   - *Le cadre.* Le §11 du niveau 1 découpe le projet en une suite unique de jalons, M0 à M6, chacun avec son document de niveau 2 et son critère de sortie. `docs/feuille-de-route.md` n'a qu'un « Jalon en cours ». Les Non-Goals du niveau 1 excluent « le lore, les noms et l'univers ».
@@ -14,7 +14,7 @@
   - **(a) Une suite unique, où des jalons de jeu alternent avec les autres (J1, M3, J2, M4…) :** la feuille de route reste simple, et le propriétaire relit un sujet à la fois ; mais chaque sujet attend la livraison du précédent.
   - **(b) Quatre voies, chacune avec sa suite de jalons et son jalon en cours :** un sujet bloqué n'arrête pas les autres ; mais certaines dépendances entre voies demeurent, les pull requests de même type passent toujours l'une après l'autre, et le propriétaire relit des sujets différents en même temps.
   - **(c) Une suite unique, où chaque jalon porte aussi un incrément de jeu :** aucune structure nouvelle ; mais chaque document de niveau 2 grossit, et sa revue mêle des sujets sans lien.
-- **Décision :** proposée : l'option (b). Le propriétaire a donné son accord de principe en session le 2026-12-03 ; la décision ne vaut qu'au passage de cette ADR au statut « acceptée ».
+- **Décision :** l'option (b), acceptée par le propriétaire en session le 2026-12-04.
   1. **Les voies et leurs jalons.** M3 à M6 gardent leur identifiant et leur critère de sortie. M0 à M2 n'ont pas de voie.
 
      | Voie | Jalons |
