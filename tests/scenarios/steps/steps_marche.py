@@ -138,14 +138,53 @@ def prix_affiche_vaut(partie: Partie, objet: str, s: str, prix: str) -> None:
     assert prix_affiche(observation, int(s), rang_objet(objet)) == en_centiemes(prix)
 
 
+@then(
+    parsers.re(
+        r"le registre contient une écriture d'achat de (?P<montant>\d+) "
+        r"depuis le portefeuille de (?P<acteur>actor_\d+)"
+    )
+)
+def ecriture_achat(partie: Partie, montant: str, acteur: str) -> None:
+    motif = importer("fourx.schema.ledger").Reason.ITEM_PURCHASE
+    portefeuille = partie.portefeuille(numero(acteur)).id
+    assert any(
+        e.reason == motif
+        and e.amount == int(montant)
+        and e.debit_account_id == portefeuille
+        and e.credit_account_id == 2
+        for e in partie.ecritures()
+    )
+
+
 # --- S5 : la recherche
+
+
+def observation_du_marche(serveur: Serveur) -> Any:
+    """L'observation du propriétaire, où chaque station a un stock différent et non nul, et où
+    item_c s'ajoute à la liste des objets."""
+    observation = serveur.derniere("propriétaire")
+    publics = observation.public_tunables
+    item_c = importer("fourx.schema.market").Item(key="item_c", volume=3, base_prices=(20, 30, 40))
+    stations = tuple(
+        msgspec.structs.replace(
+            s, stocks=tuple(1000 * s.id + 100 * rang for rang in range(len(s.stocks) + 1))
+        )
+        for s in observation.stations
+    )
+    navires = tuple(msgspec.structs.replace(v, cargo=(*v.cargo, 0)) for v in observation.own_ships)
+    return msgspec.structs.replace(
+        observation,
+        stations=stations,
+        own_ships=navires,
+        public_tunables=msgspec.structs.replace(publics, items=(*publics.items, item_c)),
+    )
 
 
 @then(parsers.re(r"la recherche « (?P<texte>[^»]*?) ?» (?:trouve (?P<liste>.+)|ne trouve rien)"))
 def recherche(serveur: Serveur, texte: str, liste: str | None) -> None:
     market = importer("fourx.clients.market")
-    attendus = [] if liste is None else [rang_minerai(nom) for nom in liste.split(", ")]
-    assert list(market.search(serveur.derniere("propriétaire"), texte)) == attendus
+    attendus = [] if liste is None else [rang_objet(nom) for nom in liste.split(", ")]
+    assert list(market.search(observation_du_marche(serveur), texte)) == attendus
 
 
 @then(
@@ -156,7 +195,7 @@ def recherche(serveur: Serveur, texte: str, liste: str | None) -> None:
 )
 def lignes_du_marche(serveur: Serveur, ore: str) -> None:
     market = importer("fourx.clients.market")
-    observation = serveur.derniere("propriétaire")
+    observation = observation_du_marche(serveur)
     item_id = rang_minerai(ore)
     dist = serveur.dist("propriétaire")
     saut = observation.public_tunables.jump_ticks

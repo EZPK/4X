@@ -1,8 +1,11 @@
 # language: fr
 # J1 : le marché des stations (docs/designs/niveau-2-j1-commerce.md, plan détaillé, point 3).
 # Le prix d'un objet dépend du stock de la station : 150 % du prix de base quand elle n'en a pas,
-# 50 % quand son stock est plein. Ici, un stock est plein à 500 unités.
-# Le prix de base de ore_a est 10 et celui de ore_b est 15. La taxe de vente est de 10 %.
+# 50 % quand son stock est plein. La taxe de vente est de 10 %.
+# Dans S1 à S4, un stock est plein à 500 unités ; dans la station 1, le prix de base de ore_a est
+# 10 et celui de ore_b est 15.
+# Une vente est payée unité par unité, et le prix baisse à chaque unité : vendre 100 ore_a à une
+# station vide, au prix affiché de 15,00, rapporte 1400, moins 140 de taxe.
 
 Fonctionnalité: Le marché des stations
 
@@ -29,7 +32,8 @@ Fonctionnalité: Le marché des stations
     Alors le portefeuille de actor_1 vaut 1260
     Quand actor_1 ordonne à ship_1 d'acheter 50 unités de ore_a
     Et 1 tick passe
-    Alors le portefeuille de actor_1 vaut 585
+    Alors le registre contient une écriture d'achat de 675 depuis le portefeuille de actor_1
+    Et le portefeuille de actor_1 vaut 585
     Et la cargaison de ship_1 contient 50 unités de ore_a
     Quand actor_1 ordonne à ship_1 de vendre 50 unités de ore_a
     Et 1 tick passe
@@ -51,7 +55,7 @@ Fonctionnalité: Le marché des stations
     Et le portefeuille de actor_1 vaut 1890
     Et la cargaison de ship_1 contient 0 unités de ore_a
 
-  # S4
+  # S4 : la soute a 100 de volume ; 34 unités de volume 3 en demandent 102, 30 en demandent 90.
   Scénario: Un objet ajouté aux seuls réglages s'achète, se transporte et se revend
     Étant donné un marché de test, avec une station dans system_1
     Et une seconde station dans system_3
@@ -74,16 +78,20 @@ Fonctionnalité: Le marché des stations
     Alors la station 2 a 30 unités de item_c en stock
     Et le portefeuille de actor_1 vaut 2210
 
-  # S5
+  # S5 : pour ce scénario, chaque station a un stock différent, et item_c est ajouté aux objets.
   Scénario: Le joueur cherche un objet et voit les stations de la plus proche à la plus lointaine
-    Étant donné une partie du serveur en mémoire sur les réglages de test, graine 1, sans horloge
+    Étant donné une partie du serveur en mémoire sur les réglages de tunables.toml, graine 1, sans horloge
     Et le propriétaire joué par le modèle client
     Quand le serveur joue 1 tick
     Alors la recherche « ORE_B » trouve ore_b
     Et la recherche « ore » trouve ore_a, ore_b
-    Et la recherche « » trouve ore_a, ore_b
+    Et la recherche « item » trouve item_c
+    Et la recherche « » trouve ore_a, ore_b, item_c
     Et la recherche « zzz » ne trouve rien
     Et le marché de ore_b montre chaque station une fois, de la plus proche à la plus lointaine, avec son prix, son stock et la durée du trajet
+    Quand le propriétaire envoie son vaisseau vers la station 2
+    Et le serveur joue jusqu'à l'arrivée du vaisseau du propriétaire
+    Alors le marché de ore_b montre chaque station une fois, de la plus proche à la plus lointaine, avec son prix, son stock et la durée du trajet
 
   # S6
   Scénario: Le joueur vend un minerai et garde l'autre
@@ -104,12 +112,12 @@ Fonctionnalité: Le marché des stations
     Et le serveur joue 2 ticks
     Alors la soute du propriétaire ne contient plus de ore_b, et contient autant de ore_a qu'avant la vente
 
-  # S7
+  # S7 : un jour fait 288 tranches de 5 minutes, soit 28800 ticks.
   Scénario: L'historique des prix garde un jour de prix et de livraisons
     Étant donné une partie du serveur en mémoire sur les réglages de tunables.toml, graine 1, sans horloge
     Et le propriétaire joué par le modèle client
     Quand le serveur joue 1 tick
-    Et l'historique des prix reçoit 30000 ticks d'observations, où la station 1 reçoit 500 unités de ore_a au tick 20000
+    Et l'historique des prix reçoit 30000 ticks d'observations, où la station 1 reçoit 500 unités de ore_a au tick 1500
     Alors l'historique d'un jour de ore_a dans la station 1 a 288 tranches
     Et il commence au prix d'avant la livraison, finit au prix d'après, et ne sort pas de ces deux prix
     Et il compte 500 unités livrées
