@@ -75,7 +75,9 @@ def test_ticks_pleins() -> None:
 def test_aucun_prix_ne_reste_au_plus_bas() -> None:
     tunables: Any = load_tunables()
     _, ordres = import_jsonl(dossier_de_revision() / "orders.jsonl")
-    _, evenements = replay_orders(generate(GRAINE, tunables), ordres, GRAINE, tunables)
+    initial: Any = generate(GRAINE, tunables)
+    assert not any(any(s.stocks) for s in initial.stations), "le calcul part de stocks nuls"
+    _, evenements = replay_orders(initial, ordres, GRAINE, tunables)
     charges = ((e.tick, e.payload) for e in evenements)
     pleins = ticks_pleins(charges, tunables.full_stock, TICKS)
     assert pleins, "aucun échange dans la partie de référence"

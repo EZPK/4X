@@ -23,6 +23,7 @@ from typing import Any
 from fourx.core.state import State
 from fourx.core.tunables import Tunables
 from fourx.schema.events import Event, Sale
+from fourx.schema.ledger import Reason
 from fourx.tools.economy import MOTIFS, WindowStats, window_stats
 from tests.scenarios.steps.compat_j1 import motif_de_vente
 
@@ -102,29 +103,32 @@ def ecarts(
     la masse monétaire entre 0 et `emission_max` (`window_stats` la calcule déjà comme l'émission
     moins la destruction : l'invariant 2 n'est pas revérifié ici, `step` le garde à chaque tick)."""
     fenetres = window_stats(evenements, limites.fenetre)
-    vente = MOTIFS.index(motif_de_vente())
-    attendues: dict[int, int] = {}
+    vente, taxe_de_vente = MOTIFS.index(motif_de_vente()), MOTIFS.index(Reason.SALE_TAX)
+    taxes: dict[int, int] = {}
+    achats: dict[int, int] = {}
     for e in evenements:
         rang = (e.tick - 1) // limites.fenetre
         charge: Any = e.payload
         if isinstance(charge, Sale):
-            attendues[rang] = attendues.get(rang, 0) + taxe(charge.payment, tax_rate_bp)
+            taxes[rang] = taxes.get(rang, 0) + taxe(charge.payment, tax_rate_bp)
         elif type(charge).__name__ == "Purchase":
-            attendues[rang] = attendues.get(rang, 0) + charge.payment
+            achats[rang] = achats.get(rang, 0) + charge.payment
     erreurs: list[str] = []
     if len(fenetres) != n_fenetres:
         erreurs.append(f"{len(fenetres)} fenêtres au lieu de {n_fenetres}")
     for rang, f in enumerate(fenetres):
         nom = f"fenêtre {f.first_tick}-{f.first_tick + limites.fenetre - 1}"
         emis = f.issued_by_reason[vente]
-        detruit = sum(f.destroyed_by_reason)
+        detruit = f.destroyed_by_reason[taxe_de_vente]
+        autres = sum(f.destroyed_by_reason) - detruit
         if emis <= 0:
             erreurs.append(f"{nom} : aucune vente")
         if emis > limites.emission_max:
             erreurs.append(f"{nom} : émission {emis} au-dessus de {limites.emission_max}")
-        attendu = attendues.get(rang, 0)
-        if detruit != attendu:
-            erreurs.append(f"{nom} : destruction {detruit}, taxes et achats {attendu}")
+        if detruit != taxes.get(rang, 0):
+            erreurs.append(f"{nom} : destruction {detruit}, taxes des ventes {taxes.get(rang, 0)}")
+        if autres != achats.get(rang, 0):
+            erreurs.append(f"{nom} : autre destruction {autres}, achats {achats.get(rang, 0)}")
         if not 0 <= f.money_supply_growth <= limites.emission_max:
             erreurs.append(f"{nom} : croissance {f.money_supply_growth} hors de [0, émission max]")
     return fenetres, erreurs

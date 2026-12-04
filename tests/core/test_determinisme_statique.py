@@ -63,7 +63,7 @@ def _import_permis(nom: str) -> bool:
 def _paquet(nom_fichier: str) -> str:
     """Paquet d'un fichier du noyau : src/fourx/core/a/b.py → fourx.core.a."""
     parties = Path(nom_fichier).parent.parts
-    if parties[-1:] == ("schema",):
+    if parties[-1:] == ("schema",) and "core" not in parties:
         return "fourx.schema"
     if "core" not in parties:
         return "fourx.core"
@@ -84,6 +84,8 @@ def violations(source: str, nom_fichier: str) -> list[str]:
     arbre = ast.parse(source, filename=nom_fichier)
     chemin = Path(nom_fichier)
     permis = EXEMPTIONS.get((chemin.parent.name, chemin.name), frozenset())
+    if chemin.parent.name == "schema" and "core" in chemin.parts:
+        permis = frozenset()
     paquet = _paquet(nom_fichier)
     appelees = {
         id(n.func)
@@ -217,6 +219,7 @@ def test_le_marche_peut_employer_la_division_entiere_seulement() -> None:
     assert violations("a = 7 // 2\n", "src/fourx/schema/market.py") == []
     assert len(violations("a = 7 % 2\nb = 7 / 2\n", "src/fourx/schema/market.py")) == 2
     assert len(violations("a = 7 // 2\n", "src/fourx/schema/orders.py")) == 1
+    assert len(violations("a = 7 // 2\n", "src/fourx/core/schema/market.py")) == 1
 
 
 def test_appels_detournes_refuses() -> None:

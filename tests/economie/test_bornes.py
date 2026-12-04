@@ -1,5 +1,8 @@
 """Tests des bornes de l'économie (docs/designs/niveau-2-m1-noyau.md, plan détaillé, point 27)."""
 
+from dataclasses import dataclass
+from typing import Any
+
 import msgspec
 import msgspec.structs
 import pytest
@@ -9,7 +12,7 @@ from fourx.schema.events import Event, LedgerEntryRecorded
 from fourx.schema.ledger import LedgerEntry, Reason
 from fourx.schema.visibility import Visibility
 from fourx.server.tunables_loader import load_tunables
-from tests.economie.bornes import Bornes, bornes, distances, ecarts, prix_le_plus_haut, taxe
+from tests.economie.bornes import Bornes, bornes, distances, ecarts, taxe
 from tests.scenarios.steps.compat_j1 import evenement_de_vente, motif_de_vente
 
 
@@ -111,7 +114,13 @@ def test_bornes_avec_trajet_et_minage_arrondi() -> None:
     c_min = 2 * limites.d_min * 400 + 666
     assert limites.duree_minimale_d_un_cycle == c_min
     assert limites.cycles_max_par_fenetre == -(-10_000 // c_min) + 1
-    assert limites.p_max == prix_le_plus_haut(etat, tunables)
+    variables: Any = tunables
+    if hasattr(tunables, "items"):
+        bases = [p for o in variables.items for p in o.base_prices[: len(etat.stations)]]
+        assert limites.p_max == -(-max(bases) * 3 // 2)  # 150 %, arrondi au-dessus
+    else:
+        lignes = variables.station_ore_prices[: len(etat.stations)]
+        assert limites.p_max == max(p for ligne in lignes for p in ligne)
     assert limites.emission_max == 2 * limites.cycles_max_par_fenetre * 2000 * limites.p_max
 
 
@@ -128,6 +137,19 @@ def test_aucun_ecart() -> None:
     assert [f.first_tick for f in fenetres] == [1, 11]
 
 
+@dataclass
+class Purchase:
+    """Un achat, reconnu par son nom : l'événement n'existe qu'à partir de J1."""
+
+    payment: int
+
+
+def test_un_achat_sans_destruction_est_releve() -> None:
+    evenements = [*vente(2, 150, 15), evenement(3, Purchase(payment=40))]
+    _, erreurs = ecarts(evenements, LIMITES, 1000, 1)
+    assert erreurs == ["fenêtre 1-10 : autre destruction 0, achats 40"]
+
+
 def test_ecarts_releves() -> None:
     evenements = [
         *vente(2, 1200, 120),  # au-dessus de l'émission max
@@ -139,6 +161,6 @@ def test_ecarts_releves() -> None:
         "3 fenêtres au lieu de 4",
         "fenêtre 1-10 : émission 1200 au-dessus de 1000",
         "fenêtre 1-10 : croissance 1080 hors de [0, émission max]",
-        "fenêtre 11-20 : destruction 9, taxes et achats 10",
+        "fenêtre 11-20 : destruction 9, taxes des ventes 10",
         "fenêtre 21-30 : aucune vente",
     ]

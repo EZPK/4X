@@ -407,7 +407,7 @@ Une seule pull request, pour ne régénérer les références et monter les vers
 - `scripted_miner.py`, `cargo.py` (Modify) : la version 3.
   1. En route ou en minage : aucun ordre.
   2. Soute pleine, ou soute non vide dans une station : chercher la meilleure station pour l'objet le plus abondant. Si c'est ici, vendre tout cet objet. Sinon, si la soute est pleine, y aller.
-  3. Sinon, choisir un gisement. La quantité prévue est la place libre, limitée par le stock du gisement s'il est connu. Seul ce minerai compte, pas le reste de la soute. Retenir le gisement au plus grand montant net ÷ (trajet + minage + trajet du gisement à sa meilleure station + 1). Un gisement vu vide est écarté. Y aller, ou miner si on y est.
+  3. Sinon, choisir un gisement. La quantité prévue est la place libre : le stock d'un gisement non vide ne compte pas, car il n'est visible que de près, et le vaisseau changerait d'avis à chaque arrivée sans jamais miner. Seul ce minerai compte, pas le reste de la soute. Retenir le gisement au plus grand montant net ÷ (trajet + minage + trajet du gisement à sa meilleure station + 1). Un gisement vu vide est écarté. Y aller, ou miner si on y est.
   4. Aucun gisement possible : aller vendre ce qu'on a comme au point 2, ou rester à l'arrêt.
   5. À égalité : la durée la plus courte, puis le plus petit identifiant.
 
