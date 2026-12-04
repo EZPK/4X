@@ -7,7 +7,7 @@
 **Ordre de lecture**
 1. Ce fichier.
 2. `docs/glossaire.md`, y compris la convention de langue en tête.
-3. `docs/feuille-de-route.md` : jalon en cours, et chemin de son document de niveau 2.
+3. `docs/feuille-de-route.md` : jalon en cours (celui de la voie concernée par la tâche, s'il y en a plusieurs), et chemin de son document de niveau 2.
 4. Le document de niveau 2 désigné à l'étape 3. S'il n'existe pas, ou s'il n'a pas le statut « approuvé » dans `docs/feuille-de-route.md`, s'arrêter et demander au propriétaire, sauf si la tâche demandée est justement de rédiger ce document.
 
 **Ne jamais**
@@ -42,7 +42,7 @@
 1. **Rédaction :** à la demande du propriétaire, l'agent de code rédige le document avec `/egm:egm-draft`, dans `docs/designs/niveau-2-<jalon>-<sujet>.md`, au statut Proposed. Dans la feuille de route, le jalon passe à « en revue ».
 2. **Revue :** l'agent de code lance `/egm:egm-review` complet (étapes 5 à 9) et range les rapports dans `docs/revues/<date>-<nom-du-document>/`.
 3. **Approbation :** le propriétaire valide. Le document passe à Approved, et le jalon à « approuvé ».
-4. **Livraison :** quand le critère de sortie de §11 est atteint, preuves à l'appui, le propriétaire déclare le jalon « livré », et « Jalon en cours » passe au suivant.
+4. **Livraison :** quand le critère de sortie de §11 est atteint, preuves à l'appui, le propriétaire déclare le jalon « livré » et désigne le ou les jalons en cours suivants, selon les voies et les dépendances du §11.
 - Le propriétaire décide de chaque changement de statut. L'agent de code ne l'applique que sur sa demande explicite.
 - Tant que le dépôt GitHub n'existe pas, les documents sont écrits directement dans le dossier de travail, sans pull request. C'est le cas du document de niveau 2 de M0.
 - Le dépôt est créé au début de M0. Le commit initial contient tous les documents existants. L'agent de code applique les trois commandes d'amorçage de M0 (blocage des secrets, push initial, protection de `main`), chacune à la demande explicite du propriétaire et une seule fois. Ce sont les seules exceptions aux interdictions de pousser vers `main` et de modifier les réglages.
@@ -61,5 +61,5 @@
   Ces invariants ne s'appliquent pas aux autres paquets : `training` et `policies` utilisent des réseaux de neurones.
 - Partout : seul `step` produit un nouvel état, et aucun état n'est modifié en place. Les contrats d'imports sont respectés (section « Paquets » du glossaire, [§1](docs/designs/architecture-niveau-1.md#1-les-composants-et-les-paquets)). Un client n'appelle jamais `step`.
 - Employer le vocabulaire de `docs/glossaire.md`. Si un identifiant nécessaire n'est pas encore fixé, s'arrêter et demander au propriétaire.
-- N'inventer aucun nom propre (nom de lieu, d'objet, de vaisseau ou de personnage du jeu) absent de `docs/noms-valides.md`. Dans les tests, employer des noms neutres (`station_a`, `ore_1`).
+- N'inventer aucun nom propre (nom de lieu, d'objet, de vaisseau ou de personnage du jeu) absent de `docs/noms-valides.md`, sauf pour proposer des noms au propriétaire dans un jalon de la voie univers. Dans les tests, employer des noms neutres (`station_a`, `ore_1`).
 - Ne jamais employer un terme de `docs/termes-interdits.md` dans le dépôt, ni dans un message de commit, un nom de branche ou une pull request. Seuls les termes de cette liste sont interdits : en cas de doute sur un autre terme, demander.
