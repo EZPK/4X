@@ -99,7 +99,7 @@ def texte_bulle(model: ClientModel, ident: int) -> str:
     lignes = [systeme(ident)]
     sites = [
         f"{station(st.id)} ("
-        + ", ".join(
+        + " ; ".join(
             f"{lettre} {prix}" for lettre, prix in zip("ab", prix_affiches(obs, st), strict=False)
         )
         + ")"

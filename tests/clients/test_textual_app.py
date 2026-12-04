@@ -947,7 +947,7 @@ def test_texte_bulle() -> None:
     modele = ClientModel(ACTEUR)
     assert texte_bulle(modele, 1) == ATTENTE
     modele.on_update(mise_a_jour(observation((navire(system=1),), stocks=(20000, None))))
-    assert texte_bulle(modele, 1).splitlines() == ["system_1", "S1 (a 10, b 15)", "déjà ici"]
+    assert texte_bulle(modele, 1).splitlines() == ["system_1", "S1 (a 10 ; b 15)", "déjà ici"]
     assert texte_bulle(modele, 3).splitlines() == [
         "system_3",
         "gisement de ore_b, stock ?",

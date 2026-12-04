@@ -176,12 +176,16 @@ def test_reglages_bornes_au_decodage() -> None:
 
     valides = msgspec.structs.asdict(REGLAGES)
     assert msgspec.convert(valides, Tunables) == REGLAGES
+    ore_a, ore_b = (msgspec.structs.asdict(o) for o in REGLAGES.items)
+    assert msgspec.convert({**valides, "items": (ore_a, ore_b)}, Tunables) == REGLAGES
     for champ, valeur in (
         ("regen_ticks", 0),
         ("jump_ticks", 0),
         ("mining_rate", 0),
         ("cargo_capacity", 0),
         ("items", ()),
+        ("items", ({**ore_a, "base_prices": (10, 0, 8)}, ore_b)),
+        ("items", ({**ore_a, "volume": 0}, ore_b)),
         ("price_high_bp", 0),
         ("price_low_bp", 10_001),
         ("full_stock", 0),

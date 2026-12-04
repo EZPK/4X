@@ -8,7 +8,7 @@ system_1, gisement de ore_a dans system_2, de ore_b dans system_3.
 import msgspec
 import pytest
 
-from fourx.clients.texts import duration_text, help_pages, refusal_text
+from fourx.clients.texts import duration_text, help_pages, objet, refusal_text
 from fourx.schema.actors import Activity, ActorKind
 from fourx.schema.ids import OrderId
 from fourx.schema.observation import DepositView, Observation, SystemView
@@ -219,6 +219,11 @@ def test_refus_d_un_vaisseau_absent_ou_ordre_accepte() -> None:
         refusal_text(accepte, Mine(ship_id=1, ore_id=1), obs)
 
 
+def test_nom_d_un_objet() -> None:
+    noms = [objet(observation(), ident) for ident in (0, 1, 2, 3)]
+    assert noms == ["objet inconnu", "ore_a", "ore_b", "objet inconnu"]
+
+
 def test_refus_d_un_achat() -> None:
     obs = observation((navire(system=1, cargo=(0, 100)),))
     achat = Buy(ship_id=1, item_id=1, quantity=10)
@@ -261,7 +266,8 @@ AIDE_ATTENDUE = (
     "1. Miner (m), dans un système qui a un gisement : remplir une cargaison vide prend {minage}.",
     "2. Transporter (d, ou un clic sur la carte) : un saut entre deux systèmes voisins dure "
     "{saut}.",
-    "3. Vendre (v), dans le système d'une station : au prix de cette station, moins une taxe. "
+    "3. Vendre (v), dans le système d'une station : au prix de cette station, qui "
+    "baisse à mesure que tu vends, moins une taxe. "
     "La vente est immédiate.",
     "Ce que tu vois : toute la carte, les gisements et les prix des stations. Les autres "
     "vaisseaux et le stock d'un gisement, seulement dans ton système et les systèmes voisins ; "

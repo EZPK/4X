@@ -155,7 +155,7 @@ CARTES = (
     ),
     Carte(
         "destruction_tax_gap", "écart entre la destruction et les taxes",
-        "La destruction est-elle égale aux taxes ?",
+        "La destruction est-elle égale aux taxes et aux achats ?",
         ("destruction_tax_gap",), None, "destruction_tax_gap", ("destruction_tax_gap",),
         "sur la partie entière", MONNAIE,
     ),

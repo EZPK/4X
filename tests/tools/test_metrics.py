@@ -15,7 +15,7 @@ import pytest
 from fourx.clients.npc_host import NpcHost
 from fourx.policies.scripted_miner import decide
 from fourx.schema.actors import ActorKind
-from fourx.schema.events import DepositRegenerated, Event, LedgerEntryRecorded, Sale
+from fourx.schema.events import DepositRegenerated, Event, LedgerEntryRecorded, Purchase, Sale
 from fourx.schema.ledger import LedgerEntry, Reason
 from fourx.server.game import Game
 from fourx.server.tunables_loader import load_tunables
@@ -151,6 +151,25 @@ def test_ecart_entre_la_destruction_et_les_taxes() -> None:
     resultat = f.calcule()
     assert [w.destruction_tax_gap for w in resultat.windows] == [5, 0]
     assert resultat.whole.destruction_tax_gap == 5
+
+
+def test_un_achat_est_une_destruction_attendue() -> None:
+    f = Fabrique()
+    f.vente(5, 3, minerai=1, quantite=10, prix=10)
+    f.ecriture(6, 3, DESTRUCTION, 40, Reason.ITEM_PURCHASE)
+    assert f.calcule().whole.destruction_tax_gap == 40  # une écriture sans achat
+    achat = Purchase(ship_id=1, station_id=1, item_id=1, quantity=4, payment=40)
+    f._ajoute(6, achat)
+    assert f.calcule().whole.destruction_tax_gap == 0
+
+
+def test_l_indice_ne_compte_que_les_minerais() -> None:
+    f = Fabrique()
+    for debut, prix in ((0, 10), (10_000, 20)):
+        f.vente(debut + 10, 3, minerai=1, quantite=1, prix=10)
+        f.vente(debut + 11, 3, minerai=2, quantite=1, prix=10)
+        f.vente(debut + 12, 3, minerai=3, quantite=1, prix=prix)
+    assert [w.price_index for w in f.calcule().windows] == [1000, 1000]
 
 
 def test_indice_sur_l_exemple_du_document() -> None:

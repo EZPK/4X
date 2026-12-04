@@ -1,5 +1,7 @@
 """Aide aux tests du noyau : construction d'états explicites et avance de ticks."""
 
+import msgspec
+
 from fourx.core.ledger import Account, Ledger, ledger_vide
 from fourx.core.state import Actor, Deposit, LastTick, Ship, State, Station, System
 from fourx.core.step import step
@@ -114,6 +116,19 @@ def monde(
             destroyed_by_reason=ledger.destroyed_by_reason,
         ),
         last_tick=LastTick(events=(), results=()),
+    )
+
+
+def avec_argent(etat: State, soldes: dict[int, int]) -> State:
+    """Le même état, avec ces soldes par acteur ; l'argent vient du compte d'émission."""
+    comptes = tuple(
+        msgspec.structs.replace(
+            c, balance=-sum(soldes.values()) if c.id == 1 else soldes.get(c.owner_id or 0, 0)
+        )
+        for c in etat.ledger.accounts
+    )
+    return msgspec.structs.replace(
+        etat, ledger=msgspec.structs.replace(etat.ledger, accounts=comptes)
     )
 
 

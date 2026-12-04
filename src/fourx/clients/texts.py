@@ -42,7 +42,8 @@ def minerai(ore_id: int) -> str:
 
 def objet(observation: Observation, item_id: int) -> str:
     """Le nom d'un objet : sa clé dans la liste des objets."""
-    return observation.public_tunables.items[item_id - 1].key
+    objets = observation.public_tunables.items
+    return objets[item_id - 1].key if 1 <= item_id <= len(objets) else "objet inconnu"
 
 
 def prix_affiches(observation: Observation, vue: StationView) -> tuple[str, ...]:
@@ -196,7 +197,8 @@ def help_pages(observation: Observation | None, dev: bool) -> tuple[str, ...]:
         f"{minage}.",
         "2. Transporter (d, ou un clic sur la carte) : un saut entre deux systèmes voisins dure "
         f"{saut}.",
-        "3. Vendre (v), dans le système d'une station : au prix de cette station, moins une taxe. "
+        "3. Vendre (v), dans le système d'une station : au prix de cette station, qui "
+        "baisse à mesure que tu vends, moins une taxe. "
         "La vente est immédiate.",
         "Ce que tu vois : toute la carte, les gisements et les prix des stations. Les autres "
         "vaisseaux et le stock d'un gisement, seulement dans ton système et les systèmes voisins ; "

@@ -12,7 +12,7 @@ from fourx.schema.market import posted_price, purchase_cost, sale_amount, sale_t
 from fourx.schema.orders import Buy
 from fourx.schema.results import RefusalCode
 from fourx.server.tunables_loader import load_tunables
-from tests.aide_monde import avancer, monde, ordre, station, vaisseau
+from tests.aide_monde import avancer, avec_argent, monde, ordre, station, vaisseau
 
 pytestmark = pytest.mark.proprietes
 
@@ -60,15 +60,8 @@ def test_acheter_puis_revendre_sur_place_ne_rapporte_jamais(
 def deux_acheteurs(stock: int, budgets: dict[int, int] | None = None) -> State:
     """Deux vaisseaux dans la station 1, qui a `stock` ore_a ; chaque portefeuille a 10 000."""
     etat = monde((vaisseau(1, 1, 1), vaisseau(2, 2, 1)), budgets=budgets)
-    soldes = {1: -20_000, 3: 10_000, 4: 10_000}
-    comptes = tuple(
-        msgspec.structs.replace(c, balance=soldes.get(c.id, 0)) for c in etat.ledger.accounts
-    )
-    return msgspec.structs.replace(
-        etat,
-        stations=(station(1, 1, (stock, 0)),),
-        ledger=msgspec.structs.replace(etat.ledger, accounts=comptes),
-    )
+    etat = avec_argent(etat, {1: 10_000, 2: 10_000})
+    return msgspec.structs.replace(etat, stations=(station(1, 1, (stock, 0)),))
 
 
 @given(
