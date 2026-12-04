@@ -1,7 +1,7 @@
 # Compte rendu de M2 : événements en Parquet et page d'accueil
 
 *   **Document suivi :** `docs/designs/niveau-2-m2-observabilite.md` (Approved, amendement 1 compris), plan détaillé, points 1 à 13.
-*   **Date du compte rendu :** 2026-12-04. À compléter à partir du 2026-12-08 pour la place occupée après une semaine de construction (section 6). Les travaux de M2 vont du 2026-11-26 (rédaction du document) au 2026-12-04.
+*   **Date du compte rendu :** 2026-12-04. Les travaux de M2 vont du 2026-11-26 (rédaction du document) au 2026-12-04.
 *   **Rédigé par :** l'agent de code, à partir des pull requests, des contrôles CI, des dossiers de partie et des décisions du propriétaire prises en session ; corrigé après une revue EGM sans contexte (exactitude technique).
 *   **Statut de M2 :** `approuvé` dans `docs/feuille-de-route.md`. Seul le propriétaire peut le déclarer `livré`.
 
@@ -19,7 +19,7 @@
 - Une version changée est signalée au propriétaire par une étiquette et en tête du résumé du panneau (essai E7).
 
 **Ce qui n'est pas encore démontré.**
-- La place occupée après une semaine de construction (section 6).
+- Une semaine entière de construction quotidienne : la place occupée a été mesurée plus tôt, avec l'accord du propriétaire (sections 6 et 9).
 
 ## 2. Ce qui a été livré
 
@@ -83,7 +83,10 @@ Le verdict du 2026-12-03 a été rendu après la fusion de la pull request n° 8
 
 **Durée de la tâche `panneau` en CI,** pour une limite de 10 minutes : 40 s à sa création ([n° 73](https://github.com/EZPK/4X/actions/runs/46687619770/job/142785847850)) ; après l'ajout de Plotly, de 32 s ([n° 82](https://github.com/EZPK/4X/actions/runs/47285681871/job/144881690413)) à 51 s ([n° 80](https://github.com/EZPK/4X/actions/runs/47004869199/job/143907143748)).
 
-**Place occupée après une semaine de construction :** À COMPLÉTER à partir du 2026-12-08.
+**Place occupée :** mesurée en local le 2026-12-04, après une construction lancée à la main (14 h 10, heure de Paris, sur `3d778a2` ; les quatre étapes ont réussi).
+- **Parties générées :** 240 637 194 octets pour 7 dossiers ; la page affiche « 240,6 Mo ».
+- **Règle de conservation :** il y avait déjà 7 dossiers avant cette construction. Le plus ancien (`20261201-071813-418056`) a été effacé, et il en reste 7. La place ne grandit donc plus, tant que la taille d'une partie ne change pas.
+- **Parties jouées :** la page affiche « 54,3 Mo ». La règle de conservation ne s'y applique pas.
 
 ## 7. La nuit et la mutation
 
@@ -120,7 +123,7 @@ Les tests cités passent, sur le code livré, dans [`tests`](https://github.com/
 | 5. Fourchettes fixées et justifiées | Technical Plan, point 6 ; `tests/tools/test_ranges.py`, `tests/observabilite/test_bornes_m1.py` ; mesures refaites (section 6) | atteint |
 | 6. Date des données et bandeau des 48 h | `test_page_heure_de_construction_bandeau_et_seuil` (`tests/tools/test_homepage.py`) ; verdict du 2026-12-04 sur le bandeau | atteint |
 | 7. Le panneau est un contrôle obligatoire | essai E6 (section 3) ; `protection` de `nuit.yml` (section 7) ; `tests/outillage/test_panneau.py` | atteint |
-| 8. Stockage : budget mesuré et règle de conservation | Technical Plan, point 11 ; `tests/tools/test_retention.py` ; place affichée sur la page ; mesures (section 6) | atteint, sauf la mesure d'une semaine |
+| 8. Stockage : budget mesuré et règle de conservation | Technical Plan, point 11 ; `tests/tools/test_retention.py` ; place affichée sur la page ; mesures (section 6) | atteint (mesure anticipée, section 9) |
 | 9. Versions et fourchettes changées signalées | essai E7 (section 3) ; `tests/outillage/test_garde.py`, `tests/outillage/test_panneau.py` | atteint |
 | 10. La construction n'écrit que dans ses dossiers | section 5 ; `tests/observabilite/test_unites_accueil.py` | atteint |
 | 11. Statuts en français | `test_libelle_et_pastille_de_chaque_statut` (`tests/tools/test_homepage.py`) ; scénarios S5, S6 et S8 | atteint |
@@ -138,7 +141,7 @@ Les tests cités passent, sur le code livré, dans [`tests`](https://github.com/
 
 ## 9. Écarts et réserves
 
-1. **Mesure d'une semaine :** à faire à partir du 2026-12-08 (section 6).
+1. **Mesure de place anticipée :** le document de M2 la demande après une semaine de construction. Elle a été faite le quatrième jour, avec l'accord du propriétaire (en session, le 2026-12-04), parce que le nombre de parties conservées avait déjà atteint son maximum. Cette mesure ne fait pas partie du critère de sortie de M2.
 2. **Scores de mutation surévalués :** trois fichiers, remesurés depuis (section 7).
 3. **`pull_request_target` :** depuis le 2026-12-02, GitHub restreint cet événement par défaut sur les dépôts publics. Le contrôle de garde ne démarrait plus, ce qui a bloqué la pull request n° 80 jusqu'au 2026-12-03. C'est un réglage du dépôt, donc du ressort du propriétaire.
 4. **Écarts au texte de l'amendement 1 :** quatre détails de présentation, listés dans la description de la pull request [n° 81](https://github.com/EZPK/4X/pull/81).
@@ -148,5 +151,4 @@ Les tests cités passent, sur le code livré, dans [`tests`](https://github.com/
 
 ## 10. Ce qui reste à faire
 
-1. **Agent de code :** compléter la section 6 à partir du 2026-12-08.
-2. **Propriétaire :** décider si M2 passe à `livré`. Sur sa demande, l'agent de code met alors à jour `docs/feuille-de-route.md` dans une pull request protégée : M2 `livré`, « Jalon en cours : J1, U1 ».
+**Propriétaire :** décider si M2 passe à `livré`. Sur sa demande, l'agent de code met alors à jour `docs/feuille-de-route.md` dans une pull request protégée : M2 `livré`, « Jalon en cours : J1, U1 ».
