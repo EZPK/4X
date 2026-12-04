@@ -6,6 +6,7 @@ Aucun de ces tests ne lance mutmut : ils portent sur le choix des fichiers, la l
 résultats, le calcul du score et la comparaison à la base.
 """
 
+import configparser
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
@@ -200,6 +201,13 @@ def test_fichier_sans_fonction_n_a_aucun_mutant(mutation: ModuleType) -> None:
 def test_pytest_ini_copie_dans_la_copie_de_travail(racine: Path) -> None:
     texte = (racine / "setup.cfg").read_text(encoding="utf-8")
     assert "also_copy =\n    pytest.ini\n" in texte
+
+
+def test_mutants_isoles_des_fils_de_la_suite(racine: Path) -> None:
+    """Avec fork, un mutant qui utilise DuckDB se bloque et compte comme tué."""
+    configuration = configparser.ConfigParser()
+    configuration.read_string((racine / "setup.cfg").read_text(encoding="utf-8"))
+    assert configuration.get("mutmut", "process_isolation") == "forkserver"
 
 
 def test_fichier_present_dans_la_base_sans_score_soumis_au_plancher(mutation: ModuleType) -> None:
