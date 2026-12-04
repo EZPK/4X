@@ -15,7 +15,9 @@ from fourx.schema.events import (
     MiningStarted,
     OrderRefused,
     Payload,
+    Purchase,
     Sale,
+    StationConsumed,
 )
 from fourx.schema.ids import OrderId
 from fourx.schema.ledger import LedgerEntry, Reason
@@ -62,14 +64,16 @@ def charges() -> list[Payload]:
         Arrived(ship_id=4, system_id=3),
         MiningStarted(ship_id=4, ore_id=1, rate=10),
         MiningEnded(ship_id=4, quantity=100),
-        Sale(ship_id=4, ore_id=2, quantity=100, price=15, payment=1500, tax=150),
+        Sale(ship_id=4, station_id=1, item_id=2, quantity=100, payment=1500, tax=150),
+        Purchase(ship_id=4, station_id=1, item_id=2, quantity=10, payment=150),
+        StationConsumed(station_id=1, item_id=2, quantity=3),
         DepositRegenerated(deposit_id=2, stock=20000),
         LedgerEntryRecorded(
             entry=LedgerEntry(
                 debit_account_id=1,
                 credit_account_id=3,
                 amount=1500,
-                reason=Reason.ORE_SALE,
+                reason=Reason.ITEM_SALE,
                 cause=OrderId(actor_id=7, tick=6, number=1),
             )
         ),

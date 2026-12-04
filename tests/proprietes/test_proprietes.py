@@ -37,7 +37,7 @@ commandes = st.one_of(
     st.builds(Move, ship_id=st.integers(1, 4), target_system_id=st.integers(1, 4)),
     st.builds(Mine, ship_id=st.integers(1, 4), ore_id=st.integers(1, 3)),
     st.builds(
-        Sell, ship_id=st.integers(1, 4), ore_id=st.integers(1, 3), quantity=st.integers(-2, 120)
+        Sell, ship_id=st.integers(1, 4), item_id=st.integers(1, 3), quantity=st.integers(-2, 120)
     ),
 )
 tour = st.lists(st.tuples(st.integers(1, 3), st.integers(0, 6), commandes), max_size=6)

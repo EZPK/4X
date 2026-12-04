@@ -7,6 +7,7 @@ from fourx.core.tunables import Tunables
 from fourx.schema.actors import Activity, ActorKind
 from fourx.schema.events import Event
 from fourx.schema.ledger import AccountKind
+from fourx.schema.market import Item
 from fourx.schema.orders import Command, Order, OrderCategory, SubmittedOrder
 from fourx.schema.results import RefusalCode
 
@@ -15,7 +16,6 @@ REGLAGES = Tunables(
     jump_ticks=5,
     mining_rate=10,
     cargo_capacity=100,
-    station_ore_prices=((10, 15), (12, 12), (8, 18)),
     tax_rate_bp=1000,
     deposit_stock=20000,
     regen_ticks=1000,
@@ -31,7 +31,19 @@ REGLAGES = Tunables(
     npc_max=5,
     extra_links_max=3,
     max_neighbors=4,
+    # Des prix fixes : ni le stock ni la consommation ne les changent.
+    price_high_bp=10_000,
+    price_low_bp=10_000,
+    full_stock=16_000,
+    consumption_ticks=200,
+    consumption_bp=0,
+    items=(
+        Item(key="ore_a", volume=1, base_prices=(10, 12, 8)),
+        Item(key="ore_b", volume=1, base_prices=(15, 12, 18)),
+    ),
 )
+# Les prix des stations selon leur stock, et leur consommation, comme dans tunables.toml.
+PRIX_VARIABLES = {"price_high_bp": 15_000, "price_low_bp": 5_000, "consumption_bp": 273}
 
 
 def vaisseau(
@@ -52,6 +64,15 @@ def vaisseau(
         cargo=cargo,
         mining_ore_id=None,
         mined_since_start=0,
+    )
+
+
+def station(
+    ident: int, system: int, stocks: tuple[int, ...] | None = None, reglages: Tunables = REGLAGES
+) -> Station:
+    """Une station ; sans `stocks`, elle n'a aucun objet."""
+    return Station(
+        id=ident, system_id=system, stocks=(0,) * len(reglages.items) if stocks is None else stocks
     )
 
 
@@ -80,7 +101,7 @@ def monde(
             Deposit(id=1, system_id=2, ore_id=1, stock=stocks[0]),
             Deposit(id=2, system_id=3, ore_id=2, stock=stocks[1]),
         ),
-        stations=(Station(id=1, system_id=1, ore_prices=reglages.station_ore_prices[0]),),
+        stations=(station(1, 1, reglages=reglages),),
         actors=tuple(
             Actor(id=a, kind=ActorKind.HUMAN, action_budget=budgets.get(a, reglages.budget_max))
             for a in proprietaires

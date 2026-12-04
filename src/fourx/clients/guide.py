@@ -22,6 +22,7 @@ from fourx.clients.model import ClientModel, decrire, plafond
 from fourx.clients.texts import duration_text, minerai, sauts, station, systeme
 from fourx.policies.geometry import distances
 from fourx.schema.actors import Activity
+from fourx.schema.market import room_for, sale_amount, used_volume
 from fourx.schema.observation import Observation, OwnShipView
 from fourx.schema.orders import Command, Mine, Move
 
@@ -44,16 +45,20 @@ def best_sale(
     observation: Observation, system_id: int, cargo: tuple[int, ...]
 ) -> tuple[int, int, int] | None:
     """La station où vendre la cargaison depuis le système : le plus grand V ÷ (t + 1), où V est
-    la valeur de la cargaison au prix brut de la station et t la durée du trajet ; à égalité, la
-    plus proche, puis le plus petit identifiant. Rend (station, V, t), ou None si aucune station
-    n'est atteinte."""
+    le montant d'une vente immédiate, avant taxe, et t la durée du trajet ; à égalité, la plus
+    proche, puis le plus petit identifiant. Rend (station, V, t), ou None si aucune station n'est
+    atteinte."""
     dist = distances(observation.systems, system_id)
-    saut = observation.public_tunables.jump_ticks
+    publics = observation.public_tunables
+    saut = publics.jump_ticks
     retenue: tuple[int, int, int] | None = None
     for s in observation.stations:
         if s.system_id not in dist:
             continue
-        valeur = sum(q * p for q, p in zip(cargo, s.ore_prices, strict=True))
+        valeur = sum(
+            sale_amount(o.base_prices[s.id - 1], stock, q, publics.price_rules)
+            for o, stock, q in zip(publics.items, s.stocks, cargo, strict=True)
+        )
         trajet = dist[s.system_id] * saut
         if retenue is None:
             retenue = (s.id, valeur, trajet)
@@ -115,11 +120,11 @@ def _candidats(
 ) -> list[_Candidat]:
     reglages = observation.public_tunables
     dist = distances(observation.systems, navire.system_id)
-    libre = navire.capacity - sum(navire.cargo)
     candidats = []
     for g in observation.deposits:
         if g.system_id not in dist or g.stock == 0 or g.id in model.seen_empty:
             continue
+        libre = room_for(navire.capacity, navire.cargo, reglages.items, g.ore_id)
         quantite = libre if g.stock is None else min(libre, g.stock)
         prevue = tuple(
             q + (quantite if rang + 1 == g.ore_id else 0) for rang, q in enumerate(navire.cargo)
@@ -199,7 +204,7 @@ def next_step(model: ClientModel) -> Step:
         titre = model.alerts[0].text + (f" (+{autres})" if autres else "")
         return Step(titre, "Entrée : acquitter", ("enter",), None)
     if model.pending:
-        ordres = " ; ".join(decrire(c) for _, c in model.pending)
+        ordres = " ; ".join(decrire(c, observation) for _, c in model.pending)
         return Step(f"Ordre envoyé : {ordres}", "résultat au prochain tick", (), None)
     restants = model.remaining_ticks()
     if navire.activity is Activity.EN_ROUTE:
@@ -215,7 +220,7 @@ def next_step(model: ClientModel) -> Step:
             (),
             None,
         )
-    charge = sum(navire.cargo)
+    charge = used_volume(navire.cargo, observation.public_tunables.items)
     dans_une_station = any(s.system_id == navire.system_id for s in observation.stations)
     if charge >= navire.capacity or (charge > 0 and dans_une_station):
         return _vente(observation, navire)

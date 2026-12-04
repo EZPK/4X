@@ -1,10 +1,10 @@
 """Lecture et régénération des segments d'événements d'une partie.
 
 Document : docs/designs/niveau-2-m2-observabilite.md, Technical Plan, points 2, 3 et 13 ; plan
-détaillé, point 7. Seul module qui lit les événements d'un dossier de partie : les neuf segments
+détaillé, point 7. Seul module qui lit les événements d'un dossier de partie : les segments
 `events/<type>.parquet`, jamais les `.tmp`.
 
-- `read_events` ne lit qu'une partie non verrouillée dont les neuf segments sont présents et
+- `read_events` ne lit qu'une partie non verrouillée dont les segments sont présents et
   lisibles, à la version des événements du code ; sinon il lève `IncompleteRun`, qui porte
   l'état de la partie. Il ne compare pas la `rules_version` : les métriques le font (`same_rules`).
 - `run_state` décide de l'état d'une partie dans l'ordre du Technical Plan, point 3.
@@ -74,7 +74,7 @@ def code_rules_version() -> str:
 
 
 def complete(run_dir: Path) -> bool:
-    """Les neuf segments sont présents."""
+    """Les segments sont présents."""
     return all(segment(run_dir / EVENTS_DIR, t).is_file() for t in event_columns())
 
 
@@ -93,7 +93,7 @@ def locked(run_dir: Path) -> bool:
 
 
 def _lire_segments(run_dir: Path) -> tuple[Event, ...]:
-    """Les événements des neuf segments, triés par (`tick`, `seq`) ; `_Illisible` si un segment
+    """Les événements des segments, triés par (`tick`, `seq`) ; `_Illisible` si un segment
     ne peut pas être lu, n'a pas les colonnes attendues ou porte une autre version d'événements."""
     evenements: list[Event] = []
     try:

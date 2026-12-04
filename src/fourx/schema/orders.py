@@ -14,6 +14,7 @@ from fourx.schema.types import Id, Int64
 
 __all__ = [
     "ORDER_QUOTA_PER_TICK",
+    "Buy",
     "Command",
     "CreateCharacter",
     "Mine",
@@ -49,7 +50,13 @@ class Mine(msgspec.Struct, frozen=True, tag="mine"):
 
 class Sell(msgspec.Struct, frozen=True, tag="sell"):
     ship_id: Id
-    ore_id: Id
+    item_id: Id
+    quantity: Int64
+
+
+class Buy(msgspec.Struct, frozen=True, tag="buy"):
+    ship_id: Id
+    item_id: Id
     quantity: Int64
 
 
@@ -57,7 +64,7 @@ class CreateCharacter(msgspec.Struct, frozen=True, tag="create_character"):
     actor_kind: ActorKind
 
 
-Command = Move | Mine | Sell | CreateCharacter
+Command = Move | Mine | Sell | Buy | CreateCharacter
 
 
 class Order(msgspec.Struct, frozen=True):

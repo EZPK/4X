@@ -37,8 +37,8 @@ def test_fourchettes_de_la_graine_1_avec_les_reglages_actuels() -> None:
         money_supply_growth=(0, plafond),
         issued_by_reason=(1, plafond),
         destruction_tax_gap=(0, 0),
-        price_index=(814, 1227),
-        velocity=(0, 200),
+        price_index=(271, 3681),
+        velocity=(0, 250),
         idle_share=(0, 100),
         inequality=(0, 100),
         freshness=(0, 172_800),
@@ -77,7 +77,7 @@ def test_bornes_de_l_indice_et_vitesse_sur_un_monde_de_test() -> None:
     """Une seule station, aux prix (10, 15) : l'indice ne peut pas bouger ; vente la plus taxée
     en proportion : une unité à 15, taxe ⌈1,5⌉ = 2, net 13 (à 10 : taxe 1, net 9, 111 ‰)."""
     initial = monde()
-    assert bornes_de_l_indice(initial) == (1000, 1000)
+    assert bornes_de_l_indice(initial, REGLAGES) == (1000, 1000)
     assert vitesse_max(initial, REGLAGES) == 1000 * 2 // 13
     sans_taxe = msgspec.structs.replace(REGLAGES, tax_rate_bp=0)
     assert vitesse_max(initial, sans_taxe) == 0

@@ -5,7 +5,6 @@
 jump_ticks = 400
 mining_rate = 1
 cargo_capacity = 2000
-station_ore_prices = [[10, 15], [12, 12], [8, 18]]
 tax_rate_bp = 1000
 deposit_stock = 20000
 regen_ticks = 10000
@@ -21,3 +20,20 @@ npc_min = 3
 npc_max = 5
 extra_links_max = 3
 max_neighbors = 4
+# Le marché des stations (docs/designs/niveau-2-j1-commerce.md, Technical Plan, point 2).
+price_high_bp = 15000
+price_low_bp = 5000
+full_stock = 16000
+consumption_ticks = 200
+consumption_bp = 273
+
+# Un objet par entrée, les minerais d'abord ; un prix de base par station.
+[[items]]
+key = "ore_a"
+volume = 1
+base_prices = [10, 12, 8]
+
+[[items]]
+key = "ore_b"
+volume = 1
+base_prices = [15, 12, 18]

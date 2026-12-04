@@ -29,7 +29,7 @@ def git(dossier: Path, *arguments: str) -> str:
 
 
 def test_version_du_journal() -> None:
-    assert ORDER_LOG_SCHEMA_VERSION == 1
+    assert ORDER_LOG_SCHEMA_VERSION == 2
 
 
 def test_lire_commit_hors_depot(tmp_path: Path) -> None:

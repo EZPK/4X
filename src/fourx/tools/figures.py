@@ -32,7 +32,7 @@ from fourx.tools.status import (
     windows_out_of_range,
 )
 
-VENTE = MOTIFS.index(Reason.ORE_SALE)
+VENTE = MOTIFS.index(Reason.ITEM_SALE)
 TAXE = MOTIFS.index(Reason.SALE_TAX)
 
 # --- Couleurs et réglages (Technical Plan, point 8 bis, « Couleurs »)

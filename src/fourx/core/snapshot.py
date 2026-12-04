@@ -10,7 +10,7 @@ import msgspec.msgpack
 from fourx.core.state import State
 from fourx.schema.types import Int64
 
-SNAPSHOT_SCHEMA_VERSION = 1
+SNAPSHOT_SCHEMA_VERSION = 2
 
 
 class Snapshot(msgspec.Struct, frozen=True):

@@ -23,7 +23,7 @@ import msgspec.msgpack
 from fourx.core.fingerprints import Fingerprints
 from fourx.schema.orders import SubmittedOrder
 
-ORDER_LOG_SCHEMA_VERSION = 1
+ORDER_LOG_SCHEMA_VERSION = 2
 INCONNU = "inconnu"
 
 

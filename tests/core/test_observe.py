@@ -31,8 +31,7 @@ from tests.aide_monde import REGLAGES, avancer, monde, ordre, vaisseau
 def plans_vides(monkeypatch: pytest.MonkeyPatch) -> None:
     """Chaque test part d'un cache de plans vide : `plan` et `classes` y sont donc exécutés.
 
-    Sans cela, un cache rempli par un test précédent, ou par le passage des tests que mutmut
-    fait avant de copier ses processus, cacherait le code de `plan` aux mutants."""
+    Sans cela, un cache rempli par un test précédent cacherait le code de `plan` aux mutants."""
     monkeypatch.setattr(observe_module, "_PLANS", {})
 
 
@@ -110,7 +109,7 @@ def test_observation_d_un_acteur() -> None:
     etat, _ = avancer(
         etat,
         (
-            ordre(etat, 1, 1, Sell(ship_id=1, ore_id=2, quantity=10)),
+            ordre(etat, 1, 1, Sell(ship_id=1, item_id=2, quantity=10)),
             ordre(etat, 2, 1, Mine(ship_id=2, ore_id=1)),
             ordre(etat, 2, 2, Mine(ship_id=9, ore_id=1)),
         ),
@@ -123,7 +122,7 @@ def test_observation_d_un_acteur() -> None:
     assert obs.action_budget == 10
     assert [s.id for s in obs.systems] == [1, 2, 3]
     assert [d.stock for d in obs.deposits] == [19990, None]
-    assert obs.stations[0].ore_prices == (10, 15)
+    assert obs.stations[0].stocks == (0, 10)
     assert [a.id for a in obs.actors] == [1, 2]
     types = [type(e.payload).__name__ for e in obs.events]
     assert types == ["Sale"]
@@ -196,8 +195,10 @@ def test_reglages_publics_et_aucun_autre() -> None:
     obs = observe(monde((vaisseau(1, 1, 1),)), 1, REGLAGES)
     assert (obs.public_tunables.jump_ticks, obs.public_tunables.mining_rate) == (5, 10)
     noms = set(obs.public_tunables.__struct_fields__)
-    assert noms == {"jump_ticks", "mining_rate"}
-    assert noms <= set(REGLAGES.__struct_fields__)
+    assert noms == {"jump_ticks", "mining_rate", "tax_rate_bp", "price_rules", "items"}
+    assert noms - {"price_rules"} <= set(REGLAGES.__struct_fields__)
+    assert obs.public_tunables.price_rules == REGLAGES.price_rules
+    assert obs.public_tunables.items == REGLAGES.items
 
 
 def test_tout_type_de_proximite_a_un_systeme_de_reference() -> None:

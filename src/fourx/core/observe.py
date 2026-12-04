@@ -152,6 +152,10 @@ def observe(state: State, actor_id: int, tunables: Tunables) -> Observation:
         events=evenements,
         results=tuple(r for r in state.last_tick.results if r.recipient_actor_id == actor_id),
         public_tunables=PublicTunablesView(
-            jump_ticks=tunables.jump_ticks, mining_rate=tunables.mining_rate
+            jump_ticks=tunables.jump_ticks,
+            mining_rate=tunables.mining_rate,
+            tax_rate_bp=tunables.tax_rate_bp,
+            price_rules=tunables.price_rules,
+            items=tunables.items,
         ),
     )

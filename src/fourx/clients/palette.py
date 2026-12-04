@@ -54,6 +54,11 @@ GRAPHIC_PAIRS: tuple[tuple[str, str], ...] = (
 )
 
 
+def role_objet(key: str) -> str:
+    """La couleur d'un objet : la sienne, ou celle du texte ordinaire s'il n'en a pas."""
+    return key if key in PALETTE else "texte"
+
+
 def _lineaire(composante: int) -> float:
     c = composante / 255
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4

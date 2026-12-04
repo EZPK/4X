@@ -34,6 +34,7 @@ from fourx.clients.frames import (
 from fourx.clients.map_view import ZOOMS, anchor, ship_position, to_cells
 from fourx.clients.model import ClientModel
 from fourx.clients.palette import PALETTE
+from fourx.clients.texts import prix_affiches
 from fourx.clients.textual_app import (
     AIDE,
     AIDE_DEV,
@@ -46,14 +47,14 @@ from fourx.clients.textual_app import (
 from fourx.schema.actors import Activity, ActorKind
 from fourx.schema.events import Arrived, Event, Payload, Sale
 from fourx.schema.ids import OrderId
-from fourx.schema.observation import Observation, StationView, SystemView
+from fourx.schema.observation import Observation, SystemView
 from fourx.schema.orders import Command, Mine, Move, OrderCategory, Sell
 from fourx.schema.protocol import PROTOCOL_VERSION, SubmitOrders, TickUpdate
 from fourx.schema.results import OrderResult, RefusalCode
 from fourx.schema.visibility import Visibility
 from fourx.server.game import Game
 from fourx.server.tunables_loader import load_tunables
-from tests.aide_observation import ACTEUR, navire, observation
+from tests.aide_observation import ACTEUR, avec_stations, navire, observation
 
 TAILLE = (120, 36)
 
@@ -232,8 +233,8 @@ def test_v_vend_toute_la_cargaison_une_vente_apres_l_autre() -> None:
 
     connexion = jouer(plein, scenario)
     assert commandes(connexion) == [
-        [Sell(ship_id=1, ore_id=2, quantity=70)],
-        [Sell(ship_id=1, ore_id=1, quantity=30)],
+        [Sell(ship_id=1, item_id=2, quantity=70)],
+        [Sell(ship_id=1, item_id=1, quantity=30)],
     ]
 
 
@@ -443,9 +444,10 @@ def test_chaque_etat_du_vaisseau_se_lit_dans_son_cadre(monde_12: Observation, et
             numero = canevas.grille[ligne + 1][colonne + 1 : colonne + 3]
             assert "".join(c.char for c in numero) == f"{s.id:>2}"  # au centre de son cadre
         stations = lire(app, "#stations-texte").replace("★", "")
+        prix = {st.id: prix_affiches(obs, st) for st in obs.stations}
         for st in obs.stations:
             assert (
-                f"S{st.id} system_{st.system_id}  a {st.ore_prices[0]}  b {st.ore_prices[1]}"
+                f"S{st.id} system_{st.system_id}  a {prix[st.id][0]}  b {prix[st.id][1]}"
                 in stations
             )
         assert "Tick 7840" in lire(app, "#barre")
@@ -537,13 +539,7 @@ def test_texte_stations_meilleurs_prix_et_gisements() -> None:
         "ore_a : system_2 (20000)",
         "ore_b : system_3 (?)",
     ]
-    deux = msgspec.structs.replace(
-        observation((navire(system=1),)),
-        stations=(
-            StationView(id=1, system_id=1, ore_prices=(10, 15)),
-            StationView(id=2, system_id=3, ore_prices=(20, 15)),
-        ),
-    )
+    deux = avec_stations(observation((navire(system=1),)), (1, (10, 15)), (3, (20, 15)))
     modele.on_update(mise_a_jour(deux))
     lignes = texte_stations(modele).plain.splitlines()
     assert lignes[:2] == ["S1 system_1  a 10  b 15★", "S2 system_3  a 20★  b 15★"]
@@ -562,10 +558,10 @@ def test_texte_historique_les_quatre_dernieres_et_leurs_couleurs() -> None:
     assert texte_historique(modele).plain.splitlines() == [
         f"t{tick} arrivée : system_2" for tick in range(2, 6)
     ]
-    vente = evenement(Sale(ship_id=1, ore_id=2, quantity=10, price=15, payment=150, tax=15))
+    vente = evenement(Sale(ship_id=1, station_id=1, item_id=2, quantity=10, payment=150, tax=15))
     modele.on_update(mise_a_jour(observation((navire(system=1),), tick=6, evenements=(vente,))))
     texte = texte_historique(modele, 1)
-    assert texte.plain == "t6 vente : 10 ore_b à 15, paiement 150, taxe 15"
+    assert texte.plain == "t6 vente : 10 ore_b, paiement 150, taxe 15"
     etiquette = next(s for s in texte.spans if s.start == 0)
     assert PALETTE["succes"].lower() in str(etiquette.style).lower()
 

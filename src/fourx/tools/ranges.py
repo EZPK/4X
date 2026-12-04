@@ -10,8 +10,9 @@ donc par `RULES_REVISION`.
 Notations de la croissance de la masse et de l'émission (méthode de `tests/economie/bornes.py`,
 niveau 2 de M1, plan détaillé, point 27) : W = 10 000 ; N, le nombre de PNJ ; J = `jump_ticks` ;
 M = `cargo_capacity` ÷ `mining_rate`, arrondi vers le bas ; Q = `cargo_capacity` ; p_max, le plus
-grand prix de rachat ; d_min, la plus petite distance en sauts entre une station et un gisement ;
-C_min = 2 × d_min × J + M ; b' = ⌈W ÷ C_min⌉ + 1 ; `emission_max` = N × b' × Q × p_max.
+grand prix payé par une station (stock nul) ; d_min, la plus petite distance en sauts entre une
+station et un gisement ; C_min = 2 × d_min × J + M ; b' = ⌈W ÷ C_min⌉ + 1 ; `emission_max` =
+N × b' × Q × p_max.
 """
 
 from collections import deque
@@ -21,6 +22,7 @@ import msgspec
 from fourx.core.arith import div_trunc, mul_div_ceil, mul_div_trunc
 from fourx.core.state import State
 from fourx.core.tunables import Tunables
+from fourx.schema.market import NOMBRE_DE_MINERAIS, sale_amount, sale_tax
 
 idle_threshold_ticks = 10_000
 FENETRE = 10_000
@@ -31,7 +33,7 @@ FRAICHEUR_MAX_S = 172_800  # 48 h
 
 class Ranges(msgspec.Struct, frozen=True):
     """Une fourchette par métrique qui en a une, nommée comme le champ de `WindowMetrics` ;
-    celle de `issued_by_reason` porte sur l'émission de la vente de minerai (`ORE_SALE`)."""
+    celle de `issued_by_reason` porte sur l'émission de la vente de minerai (`ITEM_SALE`)."""
 
     money_supply_growth: tuple[int, int]
     issued_by_reason: tuple[int, int]
@@ -57,9 +59,21 @@ def distances(etat: State, depart: int) -> dict[int, int]:
     return vues
 
 
+def prix_de_base(initial: State, tunables: Tunables) -> list[list[int]]:
+    """Les prix de base de chaque minerai, dans les stations de l'état initial."""
+    return [
+        [minerai.base_prices[s.id - 1] for s in initial.stations]
+        for minerai in tunables.items[:NOMBRE_DE_MINERAIS]
+    ]
+
+
 def emission_max(initial: State, npc_count: int, tunables: Tunables) -> int:
     """La borne haute de l'émission d'une fenêtre (notations en tête du module)."""
-    p_max = max(p for station in initial.stations for p in station.ore_prices)
+    p_max = mul_div_ceil(
+        max(p for ligne in prix_de_base(initial, tunables) for p in ligne),
+        tunables.price_high_bp,
+        DIX_MILLE,
+    )
     gisements = {g.system_id for g in initial.deposits}
     d_min = min(
         d
@@ -75,12 +89,13 @@ def emission_max(initial: State, npc_count: int, tunables: Tunables) -> int:
     return npc_count * cycles * tunables.cargo_capacity * p_max
 
 
-def bornes_de_l_indice(initial: State) -> tuple[int, int]:
+def bornes_de_l_indice(initial: State, tunables: Tunables) -> tuple[int, int]:
     """De 1000 × Σ prix minimaux ÷ Σ prix maximaux à 1000 × Σ prix maximaux ÷ Σ prix minimaux,
-    sur les minerais du panier et les stations de l'état initial (Technical Plan, point 6)."""
-    par_minerai = list(zip(*(station.ore_prices for station in initial.stations), strict=True))
-    minimaux = sum(min(prix) for prix in par_minerai)
-    maximaux = sum(max(prix) for prix in par_minerai)
+    sur les minerais du panier et les stations de l'état initial (Technical Plan, point 6). Le
+    prix minimal est celui d'un stock plein, le maximal celui d'un stock nul."""
+    par_minerai = prix_de_base(initial, tunables)
+    minimaux = sum(min(prix) for prix in par_minerai) * tunables.price_low_bp
+    maximaux = sum(max(prix) for prix in par_minerai) * tunables.price_high_bp
     return (
         mul_div_trunc(POUR_MILLE, minimaux, maximaux),
         mul_div_trunc(POUR_MILLE, maximaux, minimaux),
@@ -92,10 +107,12 @@ def vitesse_max(initial: State, tunables: Tunables) -> int:
     initial et les quantités q de 1 à la capacité de la soute, avec t = ⌈q × p × taxe ÷ 10 000⌉
     (Technical Plan, point 6)."""
     meilleure = 0
-    for prix in sorted({p for station in initial.stations for p in station.ore_prices}):
+    regles = tunables.price_rules
+    for prix in sorted({p for ligne in prix_de_base(initial, tunables) for p in ligne}):
         for quantite in range(1, tunables.cargo_capacity + 1):
-            paiement = quantite * prix
-            taxe = mul_div_ceil(paiement, tunables.tax_rate_bp, DIX_MILLE)
+            # Le montant le plus bas, celui d'un stock plein, où l'arrondi de la taxe pèse le plus.
+            paiement = sale_amount(prix, regles.full_stock, quantite, regles)
+            taxe = sale_tax(paiement, tunables.tax_rate_bp)
             if paiement > taxe:
                 meilleure = max(meilleure, mul_div_trunc(POUR_MILLE, taxe, paiement - taxe))
     return meilleure
@@ -108,7 +125,7 @@ def metric_ranges(initial: State, npc_count: int, tunables: Tunables) -> Ranges:
         money_supply_growth=(0, plafond),
         issued_by_reason=(1, plafond),
         destruction_tax_gap=(0, 0),
-        price_index=bornes_de_l_indice(initial),
+        price_index=bornes_de_l_indice(initial, tunables),
         velocity=(0, vitesse_max(initial, tunables)),
         idle_share=(0, 100),
         inequality=(0, 100),

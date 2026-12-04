@@ -10,6 +10,7 @@ import msgspec
 import pytest
 
 from fourx.core.tunables import Tunables
+from fourx.schema.market import Item
 from tests.aide_monde import REGLAGES
 
 
@@ -38,21 +39,37 @@ def test_un_minimum_ne_depasse_pas_son_maximum(bas: str, haut: str) -> None:
         reglages(**{bas: maximum + 1})
 
 
-def test_une_ligne_de_prix_par_station_possible() -> None:
-    lignes = REGLAGES.station_ore_prices
-    assert len(lignes) == REGLAGES.stations_max
-    assert reglages(station_ore_prices=(*lignes, (1, 1))).station_ore_prices[3] == (1, 1)
-    with pytest.raises(ValueError, match="^station_ore_prices a moins de stations_max lignes$"):
-        reglages(station_ore_prices=lignes[:2])
+def objet(key: str, *prix: int) -> Item:
+    return Item(key=key, volume=1, base_prices=prix)
 
 
-@pytest.mark.parametrize("ligne", [(10,), (10, 15, 20)])
-def test_un_prix_par_minerai_dans_chaque_ligne(ligne: tuple[int, ...]) -> None:
-    lignes = (*REGLAGES.station_ore_prices[:2], ligne)
-    with pytest.raises(
-        ValueError, match="^chaque ligne de station_ore_prices a un prix par minerai$"
-    ):
-        reglages(station_ore_prices=lignes)
+def test_un_prix_de_base_par_station_possible() -> None:
+    assert len(REGLAGES.items[0].base_prices) == REGLAGES.stations_max
+    plus = (objet("ore_a", 1, 1, 1, 1), REGLAGES.items[1])
+    assert reglages(items=plus).items == plus
+    with pytest.raises(ValueError, match="^ore_a n'a pas un prix de base par station$"):
+        reglages(items=(objet("ore_a", 1, 1), REGLAGES.items[1]))
+
+
+def test_les_deux_minerais_d_abord_et_aucune_cle_en_double() -> None:
+    with pytest.raises(ValueError, match="^la liste des objets commence par les deux minerais$"):
+        reglages(items=REGLAGES.items[:1])
+    assert len(reglages(items=(*REGLAGES.items, objet("item_c", 1, 1, 1))).items) == 3
+    with pytest.raises(ValueError, match="^deux objets ont la même clé$"):
+        reglages(items=(*REGLAGES.items, objet("ore_a", 1, 1, 1)))
+
+
+def test_une_unite_vaut_toujours_au_moins_1() -> None:
+    chers = (objet("ore_a", 2, 2, 2), objet("ore_b", 2, 2, 2))
+    assert reglages(items=chers, price_low_bp=5000).price_low_bp == 5000
+    with pytest.raises(ValueError, match="^une unité de ore_a pourrait valoir moins de 1$"):
+        reglages(items=chers, price_low_bp=4999)
+
+
+def test_le_prix_le_plus_bas_ne_depasse_pas_le_plus_haut() -> None:
+    assert reglages(price_low_bp=10_000).price_low_bp == REGLAGES.price_high_bp
+    with pytest.raises(ValueError, match="^price_low_bp dépasse price_high_bp$"):
+        reglages(price_low_bp=10_001)
 
 
 def test_au_moins_deux_gisements_par_minerai() -> None:
@@ -74,12 +91,12 @@ def test_assez_de_systemes_pour_les_gisements() -> None:
 def test_assez_de_systemes_pour_les_stations() -> None:
     """Gisements bornés à 4 : seul le nombre de stations peut dépasser systems_min."""
     peu = {"deposits_max": 4, "systems_min": 4}
-    lignes = ((1, 1),) * 5
-    assert reglages(**peu, stations_max=4, station_ore_prices=lignes).stations_max == 4
+    objets = (objet("ore_a", *(1,) * 5), objet("ore_b", *(1,) * 5))
+    assert reglages(**peu, stations_max=4, items=objets).stations_max == 4
     with pytest.raises(
         ValueError, match="^systems_min est inférieur à deposits_max ou à stations_max$"
     ):
-        reglages(**peu, stations_max=5, station_ore_prices=lignes)
+        reglages(**peu, stations_max=5, items=objets)
 
 
 def test_au_moins_deux_voisins_par_systeme() -> None:

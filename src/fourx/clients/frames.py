@@ -35,10 +35,11 @@ from fourx.clients.map_view import (
     zoom,
 )
 from fourx.clients.model import ClientModel, HistoryKind, decrire
-from fourx.clients.palette import PALETTE
-from fourx.clients.texts import duration_text, help_pages, minerai, station, systeme
+from fourx.clients.palette import PALETTE, role_objet
+from fourx.clients.texts import duration_text, help_pages, minerai, prix_affiches, station, systeme
 from fourx.policies.geometry import distances
 from fourx.schema.actors import Activity
+from fourx.schema.market import NOMBRE_DE_MINERAIS, posted_price, room_for, used_volume
 from fourx.schema.observation import Observation, OwnShipView
 
 ATTENTE = "En attente du premier tick…"
@@ -97,7 +98,11 @@ def texte_bulle(model: ClientModel, ident: int) -> str:
         return ATTENTE
     lignes = [systeme(ident)]
     sites = [
-        f"{station(st.id)} (a {st.ore_prices[0]}, b {st.ore_prices[1]})"
+        f"{station(st.id)} ("
+        + ", ".join(
+            f"{lettre} {prix}" for lettre, prix in zip("ab", prix_affiches(obs, st), strict=False)
+        )
+        + ")"
         for st in obs.stations
         if st.system_id == ident
     ]
@@ -157,7 +162,7 @@ def _progres(model: ClientModel, navire: OwnShipView) -> tuple[str, int, int]:
     if navire.activity is Activity.EN_ROUTE:
         return "saut", reglages.jump_ticks - navire.ticks_to_next_jump, reglages.jump_ticks
     if navire.activity is Activity.MINING:
-        restant = navire.capacity - sum(navire.cargo)
+        restant = room_for(navire.capacity, navire.cargo, reglages.items, navire.mining_ore_id or 1)
         for d in obs.deposits:
             if (
                 d.system_id == navire.system_id
@@ -178,6 +183,7 @@ def texte_vaisseau(model: ClientModel) -> Text:
     navire = model.vaisseau()
     if model.observation is None or navire is None:
         return Text(ATTENTE)
+    objets = model.observation.public_tunables.items
     restants = model.remaining_ticks()
     if navire.activity is Activity.EN_ROUTE:
         etat, debut_estimation = f"en route vers {systeme(navire.route[-1])}", "arrivée dans"
@@ -195,18 +201,20 @@ def texte_vaisseau(model: ClientModel) -> Text:
         unite = "tick" if restants == 1 else "ticks"
         texte.append(f" {restants} {unite}", style=couleur("texte"))
     texte.append("\ncargaison ", style=couleur("texte_attenue"))
-    _ajouter_barre(texte, sum(navire.cargo), navire.capacity)
-    texte.append(f" {sum(navire.cargo)}/{navire.capacity}\n", style=couleur("texte"))
+    charge = used_volume(navire.cargo, objets)
+    _ajouter_barre(texte, charge, navire.capacity)
+    texte.append(f" {charge}/{navire.capacity}\n", style=couleur("texte"))
     for rang, q in enumerate(navire.cargo):
         if rang:
             texte.append("  ")
-        texte.append(f"{minerai(rang + 1)} {q}", style=couleur(f"ore_{chr(ord('a') + rang)}"))
+        cle = objets[rang].key
+        texte.append(f"{cle} {q}", style=couleur(role_objet(cle)))
     if restants is None or not debut_estimation:
         estimation = "aucun trajet ni minage en cours"
     else:
         estimation = f"{debut_estimation} {duration_text(restants).split(' (', 1)[1][:-1]}"
     texte.append(f"\n{estimation}\n", style=couleur("texte_attenue"))
-    envoyes = [decrire(c) for _, c in model.pending]
+    envoyes = [decrire(c, model.observation) for _, c in model.pending]
     texte.append("ordre envoyé : " + (" ; ".join(envoyes) if envoyes else "aucun"))
     return texte
 
@@ -218,6 +226,19 @@ def _ajouter_barre(texte: Text, fait: int, total: int) -> None:
     texte.append(trace[pleines:], style=couleur("trait_faible"))
 
 
+def _meilleurs_prix(obs: Observation) -> list[list[int]]:
+    """Par minerai, les stations au plus haut prix affiché."""
+    publics = obs.public_tunables
+    resultat = []
+    for rang, o in enumerate(publics.items[:NOMBRE_DE_MINERAIS]):
+        prix = {
+            s.id: posted_price(o.base_prices[s.id - 1], s.stocks[rang], publics.price_rules)
+            for s in obs.stations
+        }
+        resultat.append([s for s in prix if prix[s] == max(prix.values())])
+    return resultat
+
+
 def texte_stations(model: ClientModel) -> Text:
     """Une ligne par station, le meilleur prix de chaque minerai marqué ★ (toutes les stations à
     égalité le sont) ; puis, par minerai, les systèmes de ses gisements et leur stock, « ? » hors
@@ -225,15 +246,15 @@ def texte_stations(model: ClientModel) -> Text:
     obs = model.observation
     if obs is None:
         return Text(ATTENTE)
-    meilleurs = [max((s.ore_prices[rang] for s in obs.stations), default=0) for rang in range(2)]
+    meilleurs = _meilleurs_prix(obs)
     texte = Text()
     for s in obs.stations:
         texte.append(f"{station(s.id)} ", style=f"bold {couleur('station')}")
         texte.append(systeme(s.system_id), style=couleur("texte"))
-        for rang, prix in enumerate(s.ore_prices):
+        for rang, prix in enumerate(prix_affiches(obs, s)[:NOMBRE_DE_MINERAIS]):
             lettre = chr(ord("a") + rang)
             texte.append(f"  {lettre} {prix}", style=couleur(f"ore_{lettre}"))
-            if prix == meilleurs[rang]:
+            if s.id in meilleurs[rang]:
                 texte.append("★", style=couleur("succes"))
         texte.append("\n")
     for rang in range(2):

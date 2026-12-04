@@ -79,7 +79,7 @@ def generate(world_seed: int, tunables: Tunables) -> State:
     lieux_des_stations = _placer(world_seed, MOTIF_STATIONS, nombre_de_stations, systemes)
     lieux_des_gisements = _placer(world_seed, MOTIF_GISEMENTS, nombre_de_gisements, systemes)
     stations = tuple(
-        Station(id=i, system_id=s, ore_prices=tunables.station_ore_prices[i - 1])
+        Station(id=i, system_id=s, stocks=(0,) * len(tunables.items))
         for i, s in enumerate(lieux_des_stations, start=1)
     )
     gisements = tuple(

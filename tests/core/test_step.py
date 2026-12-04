@@ -7,7 +7,7 @@ import msgspec.structs
 import pytest
 
 from fourx.core.keyed_random import keyed_draw
-from fourx.core.state import Ship, State, Station
+from fourx.core.state import Ship, State
 from fourx.core.step import Phase, plus_court_chemin, step
 from fourx.core.version import rules_version
 from fourx.schema.actors import Activity, ActorKind
@@ -29,7 +29,7 @@ from fourx.schema.ledger import Reason
 from fourx.schema.orders import CreateCharacter, Mine, Move, OrderCategory, Sell
 from fourx.schema.results import RefusalCode
 from fourx.schema.visibility import Visibility
-from tests.aide_monde import GRAINE, REGLAGES, avancer, monde, ordre, vaisseau
+from tests.aide_monde import GRAINE, REGLAGES, avancer, monde, ordre, station, vaisseau
 
 
 def refus(state: State, numero: int, acteur: int = 1) -> RefusalCode | None:
@@ -170,12 +170,12 @@ def test_stock_suffisant_pas_de_departage() -> None:
 
 def test_vente_ecritures_evenements() -> None:
     etat = monde((vaisseau(1, 1, 1, cargo=(0, 3)),))
-    soumis = ordre(etat, 1, 1, Sell(ship_id=1, ore_id=2, quantity=3), policy_id="p")
+    soumis = ordre(etat, 1, 1, Sell(ship_id=1, item_id=2, quantity=3), policy_id="p")
     etat, evenements = avancer(etat, (soumis,))
     assert etat.ships[0].cargo == (0, 0)
     assert [type(e.payload) for e in evenements] == [Sale, LedgerEntryRecorded, LedgerEntryRecorded]
     assert evenements[0].payload == Sale(
-        ship_id=1, ore_id=2, quantity=3, price=15, payment=45, tax=5
+        ship_id=1, station_id=1, item_id=2, quantity=3, payment=45, tax=5
     )
     vente, taxe = (e.payload.entry for e in evenements[1:])  # type: ignore[union-attr]
     cause = OrderId(actor_id=1, tick=1, number=1)
@@ -185,7 +185,7 @@ def test_vente_ecritures_evenements() -> None:
         vente.amount,
         vente.reason,
         vente.cause,
-    ) == (1, 3, 45, Reason.ORE_SALE, cause)
+    ) == (1, 3, 45, Reason.ITEM_SALE, cause)
     assert (
         taxe.debit_account_id,
         taxe.credit_account_id,
@@ -211,7 +211,7 @@ def test_vente_d_un_vaisseau_en_minage_arrete_le_minage() -> None:
         etat.ships[0], activity=Activity.MINING, mining_ore_id=2, mined_since_start=7
     )
     etat = msgspec.structs.replace(etat, ships=(en_minage,))
-    etat, evenements = avancer(etat, (ordre(etat, 1, 1, Sell(ship_id=1, ore_id=2, quantity=50)),))
+    etat, evenements = avancer(etat, (ordre(etat, 1, 1, Sell(ship_id=1, item_id=2, quantity=50)),))
     assert evenements[0].payload == MiningEnded(ship_id=1, quantity=7)
     assert etat.ships[0].activity is Activity.IDLE
     assert etat.ships[0].mined_since_start == 0
@@ -260,31 +260,31 @@ def test_enveloppe_des_evenements() -> None:
         (
             (vaisseau(1, 1, 2, cargo=(5, 0)),),
             1,
-            Sell(ship_id=1, ore_id=1, quantity=5),
+            Sell(ship_id=1, item_id=1, quantity=5),
             RefusalCode.NOT_AT_STATION,
         ),
         (
             (vaisseau(1, 1, 1, cargo=(5, 0)),),
             1,
-            Sell(ship_id=1, ore_id=1, quantity=0),
+            Sell(ship_id=1, item_id=1, quantity=0),
             RefusalCode.QUANTITY_NOT_POSITIVE,
         ),
         (
             (vaisseau(1, 1, 1, cargo=(5, 0)),),
             1,
-            Sell(ship_id=1, ore_id=1, quantity=-1),
+            Sell(ship_id=1, item_id=1, quantity=-1),
             RefusalCode.QUANTITY_NOT_POSITIVE,
         ),
         (
             (vaisseau(1, 1, 1, cargo=(5, 0)),),
             1,
-            Sell(ship_id=1, ore_id=1, quantity=6),
+            Sell(ship_id=1, item_id=1, quantity=6),
             RefusalCode.QUANTITY_EXCEEDS_CARGO,
         ),
         (
             (vaisseau(1, 1, 1, cargo=(5, 0)),),
             1,
-            Sell(ship_id=1, ore_id=3, quantity=1),
+            Sell(ship_id=1, item_id=3, quantity=1),
             RefusalCode.QUANTITY_EXCEEDS_CARGO,
         ),
     ],
@@ -309,7 +309,7 @@ def test_codes_de_refus(
 @pytest.mark.parametrize("ore_id", [0, -1])
 def test_vente_d_un_minerai_hors_bornes_refusee(ore_id: int) -> None:
     etat = monde((vaisseau(1, 1, 1, cargo=(5, 5)),))
-    apres, _ = avancer(etat, (ordre(etat, 1, 1, Sell(ship_id=1, ore_id=ore_id, quantity=1)),))
+    apres, _ = avancer(etat, (ordre(etat, 1, 1, Sell(ship_id=1, item_id=ore_id, quantity=1)),))
     assert refus(apres, 1) is RefusalCode.QUANTITY_EXCEEDS_CARGO
     assert apres.ships[0].cargo == (5, 5)
     assert all(c.balance == 0 for c in apres.ledger.accounts)
@@ -317,7 +317,7 @@ def test_vente_d_un_minerai_hors_bornes_refusee(ore_id: int) -> None:
 
 def test_enveloppe_de_la_vente_et_de_ses_ecritures() -> None:
     etat = monde((vaisseau(1, 1, 1, cargo=(0, 3)),))
-    soumis = ordre(etat, 1, 6, Sell(ship_id=1, ore_id=2, quantity=3), policy_id="p")
+    soumis = ordre(etat, 1, 6, Sell(ship_id=1, item_id=2, quantity=3), policy_id="p")
     _, evenements = avancer(etat, (soumis,))
     cause = OrderId(actor_id=1, tick=1, number=6)
     assert [e.causation_id for e in evenements] == [cause, cause, cause]
@@ -374,7 +374,7 @@ def test_fin_de_minage_par_les_regles_sans_cause() -> None:
             (vaisseau(1, 1, 2),),
             None,
             1,
-            Sell(ship_id=1, ore_id=1, quantity=0),
+            Sell(ship_id=1, item_id=1, quantity=0),
             RefusalCode.NOT_AT_STATION,
         ),
         # Quantité nulle passe avant « plus que la cargaison ».
@@ -382,7 +382,7 @@ def test_fin_de_minage_par_les_regles_sans_cause() -> None:
             (vaisseau(1, 1, 1),),
             None,
             1,
-            Sell(ship_id=1, ore_id=1, quantity=0),
+            Sell(ship_id=1, item_id=1, quantity=0),
             RefusalCode.QUANTITY_NOT_POSITIVE,
         ),
     ],
@@ -425,7 +425,7 @@ def test_ordre_des_evenements_entre_les_phases() -> None:
         ordre(etat, 1, 1, Move(ship_id=1, target_system_id=2)),
         ordre(etat, 1, 2, Mine(ship_id=9, ore_id=1)),
         ordre(etat, 2, 1, Mine(ship_id=2, ore_id=1)),
-        ordre(etat, 3, 1, Sell(ship_id=3, ore_id=2, quantity=10)),
+        ordre(etat, 3, 1, Sell(ship_id=3, item_id=2, quantity=10)),
     )
     apres, evenements = avancer(etat, ordres, reglages=reglages)
     assert apres.tick == 6
@@ -474,8 +474,8 @@ def test_un_ordre_par_vaisseau_le_plus_petit_numero() -> None:
     apres, _ = avancer(
         etat,
         (
-            ordre(etat, 1, 2, Sell(ship_id=1, ore_id=2, quantity=60)),
-            ordre(etat, 1, 1, Sell(ship_id=1, ore_id=2, quantity=30)),
+            ordre(etat, 1, 2, Sell(ship_id=1, item_id=2, quantity=60)),
+            ordre(etat, 1, 1, Sell(ship_id=1, item_id=2, quantity=30)),
         ),
     )
     assert refus(apres, 1) is None
@@ -489,8 +489,8 @@ def test_meme_numero_sur_le_meme_vaisseau_le_second_est_remplace() -> None:
     apres, _ = avancer(
         etat,
         (
-            ordre(etat, 1, 0, Sell(ship_id=1, ore_id=2, quantity=10)),
-            ordre(etat, 1, 0, Sell(ship_id=1, ore_id=2, quantity=20)),
+            ordre(etat, 1, 0, Sell(ship_id=1, item_id=2, quantity=10)),
+            ordre(etat, 1, 0, Sell(ship_id=1, item_id=2, quantity=20)),
         ),
     )
     codes = [r.refusal for r in apres.last_tick.results]
@@ -612,22 +612,22 @@ def deux_stations(etat: State) -> State:
     return msgspec.structs.replace(
         etat,
         stations=(
-            Station(id=1, system_id=1, ore_prices=REGLAGES.station_ore_prices[0]),
-            Station(id=2, system_id=3, ore_prices=REGLAGES.station_ore_prices[1]),
+            station(1, 1),
+            station(2, 3),
         ),
     )
 
 
 def test_vente_a_la_station_du_systeme_au_prix_de_cette_station() -> None:
     etat = deux_stations(monde((vaisseau(1, 1, 3, cargo=(0, 10)),)))
-    apres, evenements = avancer(etat, (ordre(etat, 1, 1, Sell(ship_id=1, ore_id=2, quantity=10)),))
+    apres, evenements = avancer(etat, (ordre(etat, 1, 1, Sell(ship_id=1, item_id=2, quantity=10)),))
     ventes = [e.payload for e in evenements if isinstance(e.payload, Sale)]
-    assert [(v.price, v.payment, v.tax) for v in ventes] == [(12, 120, 12)]
+    assert [(v.station_id, v.payment, v.tax) for v in ventes] == [(2, 120, 12)]
 
 
 def test_vente_refusee_hors_du_systeme_d_une_station() -> None:
     etat = deux_stations(monde((vaisseau(1, 1, 2, cargo=(0, 10)),)))
-    apres, _ = avancer(etat, (ordre(etat, 1, 1, Sell(ship_id=1, ore_id=2, quantity=10)),))
+    apres, _ = avancer(etat, (ordre(etat, 1, 1, Sell(ship_id=1, item_id=2, quantity=10)),))
     assert refus(apres, 1) is RefusalCode.NOT_AT_STATION
 
 
@@ -654,8 +654,10 @@ def test_colocalisation_miner_puis_vendre_sans_saut() -> None:
     etat = deux_stations(monde((vaisseau(1, 1, 3),)))
     etat, _ = avancer(etat, (ordre(etat, 1, 1, Mine(ship_id=1, ore_id=2)),), 10)
     assert etat.ships[0].cargo == (0, 100) and etat.ships[0].system_id == 3
-    apres, evenements = avancer(etat, (ordre(etat, 1, 2, Sell(ship_id=1, ore_id=2, quantity=100)),))
-    assert [e.payload.price for e in evenements if isinstance(e.payload, Sale)] == [12]
+    apres, evenements = avancer(
+        etat, (ordre(etat, 1, 2, Sell(ship_id=1, item_id=2, quantity=100)),)
+    )
+    assert [e.payload.payment for e in evenements if isinstance(e.payload, Sale)] == [1200]
     assert apres.ships[0].system_id == 3
 
 
@@ -663,9 +665,9 @@ def test_systeme_de_depart_par_rang_parmi_trois_stations() -> None:
     etat = msgspec.structs.replace(
         monde(),
         stations=(
-            Station(id=1, system_id=1, ore_prices=REGLAGES.station_ore_prices[0]),
-            Station(id=2, system_id=3, ore_prices=REGLAGES.station_ore_prices[1]),
-            Station(id=3, system_id=2, ore_prices=REGLAGES.station_ore_prices[2]),
+            station(1, 1),
+            station(2, 3),
+            station(3, 2),
         ),
     )
     soumis = tuple(
@@ -713,18 +715,19 @@ def test_seul_un_vaisseau_en_minage_mine() -> None:
     assert apres.ships[0].cargo == (0, 0)
 
 
-def test_ventes_du_tick_par_identifiant_de_vaisseau() -> None:
-    """L'acteur 1, examiné le premier, vend avec le vaisseau 2 : la vente du vaisseau 1 passe
-    quand même avant."""
+def test_l_ordre_des_echanges_est_tire_au_sort() -> None:
+    """Selon la graine, l'un ou l'autre vaisseau passe le premier."""
     etat = monde((vaisseau(1, 2, 1, cargo=(5, 0)), vaisseau(2, 1, 1, cargo=(0, 5))))
-    _, evenements = avancer(
-        etat,
-        (
-            ordre(etat, 1, 1, Sell(ship_id=2, ore_id=2, quantity=5)),
-            ordre(etat, 2, 1, Sell(ship_id=1, ore_id=1, quantity=5)),
-        ),
+    soumis = (
+        ordre(etat, 1, 1, Sell(ship_id=2, item_id=2, quantity=5)),
+        ordre(etat, 2, 1, Sell(ship_id=1, item_id=1, quantity=5)),
     )
-    assert [e.payload.ship_id for e in evenements if isinstance(e.payload, Sale)] == [1, 2]
+    ordres = []
+    for graine in range(20):
+        _, evenements = avancer(etat, soumis, graine=graine)
+        ordres.append([e.payload.ship_id for e in evenements if isinstance(e.payload, Sale)])
+    assert [1, 2] in ordres and [2, 1] in ordres
+    assert all(sorted(o) == [1, 2] for o in ordres)
 
 
 def _raisons(evenements: list[Event]) -> list[tuple[Reason, int]]:
@@ -737,14 +740,14 @@ def _raisons(evenements: list[Event]) -> list[tuple[Reason, int]]:
 
 def test_une_taxe_d_une_unite_est_passee() -> None:
     etat = monde((vaisseau(1, 1, 1, cargo=(1, 0)),))
-    _, evenements = avancer(etat, (ordre(etat, 1, 1, Sell(ship_id=1, ore_id=1, quantity=1)),))
-    assert _raisons(evenements) == [(Reason.ORE_SALE, 10), (Reason.SALE_TAX, 1)]
+    _, evenements = avancer(etat, (ordre(etat, 1, 1, Sell(ship_id=1, item_id=1, quantity=1)),))
+    assert _raisons(evenements) == [(Reason.ITEM_SALE, 10), (Reason.SALE_TAX, 1)]
 
 
 def test_sans_taxe_aucune_ecriture_de_taxe() -> None:
     sans_taxe = msgspec.structs.replace(REGLAGES, tax_rate_bp=0)
     etat = monde((vaisseau(1, 1, 1, cargo=(1, 0)),), reglages=sans_taxe)
     _, evenements = avancer(
-        etat, (ordre(etat, 1, 1, Sell(ship_id=1, ore_id=1, quantity=1)),), reglages=sans_taxe
+        etat, (ordre(etat, 1, 1, Sell(ship_id=1, item_id=1, quantity=1)),), reglages=sans_taxe
     )
-    assert _raisons(evenements) == [(Reason.ORE_SALE, 10)]
+    assert _raisons(evenements) == [(Reason.ITEM_SALE, 10)]

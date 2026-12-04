@@ -253,7 +253,7 @@ def test_read_events_autre_version_des_evenements(tmp_path: Path) -> None:
     run_dir, _ = fermee(tmp_path)
     reecrire(
         run_dir / "events" / "character_created.parquet",
-        "SELECT * REPLACE (1 AS event_schema_version) FROM {}",
+        "SELECT * REPLACE (2 AS event_schema_version) FROM {}",
     )
     erreur = etat_leve(run_dir)
     assert erreur.state is RunState.UNREADABLE

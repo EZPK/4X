@@ -7,9 +7,9 @@ Les trois invariants du niveau 1, §4 :
    destruction du tick ; au titre de cet invariant, les compteurs cumulés du registre
    (`issued_by_reason`, `destroyed_by_reason`) augmentent du montant des écritures d'émission et
    de destruction du tick ;
-3. les biens se conservent : aucune quantité négative, et la soute initiale, plus le minerai des
-   fins de minage, plus le minerai des minages en cours, est égale à la soute actuelle plus le
-   minerai vendu (totaux cumulés depuis le début de la partie).
+3. les biens se conservent (ADR 0011) : aucune quantité négative, et, pour chaque objet, le stock
+   de départ (soutes et stations), plus l'extrait (minages finis et en cours), est égal à ce qui
+   est en soute et dans les stations, plus le consommé (totaux depuis le début de la partie).
 
 `InvariantChecker` est créé sur l'état initial ; `check(before, after, events)` reçoit l'état
 avant et après un tick et les événements du tick, et rend les violations trouvées.
@@ -24,7 +24,7 @@ import msgspec.json
 from fourx.core.ledger import money_supply
 from fourx.core.state import State
 from fourx.schema.actors import Activity
-from fourx.schema.events import Event, MiningEnded, Sale
+from fourx.schema.events import Event, MiningEnded, MiningStarted, StationConsumed
 from fourx.schema.ledger import AccountKind
 
 FICHIER = "invariants.jsonl"
@@ -40,11 +40,17 @@ class Violation(msgspec.Struct, frozen=True):
     detail: str
 
 
+def possede(state: State) -> list[int]:
+    """Par objet, la quantité en soute et dans les stations."""
+    tables = [v.cargo for v in state.ships] + [s.stocks for s in state.stations]
+    return [sum(quantites) for quantites in zip(*tables, strict=True)]
+
+
 class InvariantChecker:
     def __init__(self, initial: State) -> None:
-        self._soute_initiale = sum(sum(v.cargo) for v in initial.ships)
-        self._fins_de_minage = 0
-        self._vendu = 0
+        self._depart = possede(initial)
+        self._extrait = [0] * len(self._depart)
+        self._consomme = [0] * len(self._depart)
 
     def check(self, before: State, after: State, events: Iterable[Event]) -> tuple[Violation, ...]:
         tick = after.tick
@@ -76,23 +82,36 @@ class InvariantChecker:
         for gisement in after.deposits:
             if gisement.stock < 0:
                 violations.append(Violation(3, tick, f"stock négatif du gisement {gisement.id}"))
+        for station in after.stations:
+            if any(q < 0 for q in station.stocks):
+                violations.append(Violation(3, tick, f"stock négatif de la station {station.id}"))
+        # Le minerai d'une fin de minage est celui du minage commencé dans ce tick, sinon celui de
+        # l'état précédent.
+        en_minage = {v.id: v.mining_ore_id for v in before.ships}
         for event in events:
-            if isinstance(event.payload, MiningEnded):
-                self._fins_de_minage += event.payload.quantity
-            elif isinstance(event.payload, Sale):
-                self._vendu += event.payload.quantity
-        en_cours = sum(v.mined_since_start for v in after.ships if v.activity is Activity.MINING)
-        extrait = self._soute_initiale + self._fins_de_minage + en_cours
-        garde = sum(sum(v.cargo) for v in after.ships) + self._vendu
-        if extrait != garde:
-            violations.append(
-                Violation(
-                    3,
-                    tick,
-                    f"biens non conservés : {extrait} en soute initiale et extraits, "
-                    f"{garde} en soute et vendus",
+            charge = event.payload
+            if isinstance(charge, MiningStarted):
+                en_minage[charge.ship_id] = charge.ore_id
+            elif isinstance(charge, MiningEnded):
+                self._extrait[(en_minage[charge.ship_id] or 1) - 1] += charge.quantity
+            elif isinstance(charge, StationConsumed):
+                self._consomme[charge.item_id - 1] += charge.quantity
+        en_cours = [0] * len(self._depart)
+        for vaisseau in after.ships:
+            if vaisseau.activity is Activity.MINING and vaisseau.mining_ore_id is not None:
+                en_cours[vaisseau.mining_ore_id - 1] += vaisseau.mined_since_start
+        for rang, present in enumerate(possede(after)):
+            entre = self._depart[rang] + self._extrait[rang] + en_cours[rang]
+            garde = present + self._consomme[rang]
+            if entre != garde:
+                violations.append(
+                    Violation(
+                        3,
+                        tick,
+                        f"biens non conservés, objet {rang + 1} : {entre} au départ et extraits, "
+                        f"{garde} en soute, en station et consommés",
+                    )
                 )
-            )
         return tuple(violations)
 
 

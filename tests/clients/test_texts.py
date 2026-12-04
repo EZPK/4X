@@ -11,10 +11,10 @@ import pytest
 from fourx.clients.texts import duration_text, help_pages, refusal_text
 from fourx.schema.actors import Activity, ActorKind
 from fourx.schema.ids import OrderId
-from fourx.schema.observation import DepositView, Observation, StationView, SystemView
-from fourx.schema.orders import Command, CreateCharacter, Mine, Move, Sell
+from fourx.schema.observation import DepositView, Observation, SystemView
+from fourx.schema.orders import Buy, Command, CreateCharacter, Mine, Move, Sell
 from fourx.schema.results import OrderResult, RefusalCode
-from tests.aide_observation import ACTEUR, navire, observation
+from tests.aide_observation import ACTEUR, avec_stations, navire, observation
 
 
 def refus(code: RefusalCode) -> OrderResult:
@@ -153,13 +153,10 @@ def test_gisement_vide_et_tous_les_autres_connus_vides() -> None:
 
 def deux_stations(systeme: int) -> Observation:
     """S1 dans system_1, S2 dans system_3 : à égale distance de system_2."""
-    return msgspec.structs.replace(
-        observation((navire(system=systeme, cargo=(0, 100)),)),
-        stations=(
-            StationView(id=2, system_id=3, ore_prices=(12, 12)),
-            StationView(id=1, system_id=1, ore_prices=(10, 15)),
-        ),
+    obs = avec_stations(
+        observation((navire(system=systeme, cargo=(0, 100)),)), (1, (10, 15)), (3, (12, 12))
     )
+    return msgspec.structs.replace(obs, stations=obs.stations[::-1])
 
 
 def test_cargaison_pleine_nomme_la_station_la_plus_proche() -> None:
@@ -173,7 +170,7 @@ def test_cargaison_pleine_nomme_la_station_la_plus_proche() -> None:
 
 def test_pas_de_station_ici() -> None:
     obs = observation((navire(system=3, cargo=(0, 10)),))
-    commande = Sell(ship_id=1, ore_id=2, quantity=10)
+    commande = Sell(ship_id=1, item_id=2, quantity=10)
     assert refusal_text(refus(RefusalCode.NOT_AT_STATION), commande, obs) == (
         "pas de station ici ; la plus proche est S1, dans system_1 (2 sauts)"
     )
@@ -186,12 +183,12 @@ def test_pas_de_station_ici() -> None:
 def test_aucune_station_accessible() -> None:
     obs = msgspec.structs.replace(observation((navire(system=3),)), stations=())
     with pytest.raises(ValueError, match="^aucune station accessible depuis le vaisseau$"):
-        refusal_text(refus(RefusalCode.NOT_AT_STATION), Sell(ship_id=1, ore_id=1, quantity=1), obs)
+        refusal_text(refus(RefusalCode.NOT_AT_STATION), Sell(ship_id=1, item_id=1, quantity=1), obs)
 
 
 def test_quantite_superieure_a_la_cargaison() -> None:
     obs = observation((navire(system=1, cargo=(30, 4)),))
-    commande = Sell(ship_id=1, ore_id=2, quantity=10)
+    commande = Sell(ship_id=1, item_id=2, quantity=10)
     texte = refusal_text(refus(RefusalCode.QUANTITY_EXCEEDS_CARGO), commande, obs)
     assert texte == "quantité supérieure à la cargaison (4 à bord)"
 
@@ -201,10 +198,10 @@ def test_quantite_superieure_a_la_cargaison() -> None:
     [
         (RefusalCode.ALREADY_THERE, Mine(ship_id=1, ore_id=1)),
         (RefusalCode.NO_DEPOSIT_FOR_ORE, Move(ship_id=1, target_system_id=2)),
-        (RefusalCode.DEPOSIT_EMPTY, Sell(ship_id=1, ore_id=1, quantity=1)),
+        (RefusalCode.DEPOSIT_EMPTY, Sell(ship_id=1, item_id=1, quantity=1)),
         (RefusalCode.QUANTITY_EXCEEDS_CARGO, Mine(ship_id=1, ore_id=1)),
-        (RefusalCode.QUANTITY_EXCEEDS_CARGO, Sell(ship_id=1, ore_id=3, quantity=1)),
-        (RefusalCode.QUANTITY_EXCEEDS_CARGO, Sell(ship_id=1, ore_id=0, quantity=1)),
+        (RefusalCode.QUANTITY_EXCEEDS_CARGO, Sell(ship_id=1, item_id=3, quantity=1)),
+        (RefusalCode.QUANTITY_EXCEEDS_CARGO, Sell(ship_id=1, item_id=0, quantity=1)),
     ],
 )
 def test_refus_sans_rapport_avec_la_commande(code: RefusalCode, commande: Command) -> None:
@@ -222,9 +219,21 @@ def test_refus_d_un_vaisseau_absent_ou_ordre_accepte() -> None:
         refusal_text(accepte, Mine(ship_id=1, ore_id=1), obs)
 
 
+def test_refus_d_un_achat() -> None:
+    obs = observation((navire(system=1, cargo=(0, 100)),))
+    achat = Buy(ship_id=1, item_id=1, quantity=10)
+    textes = {
+        RefusalCode.UNKNOWN_ITEM: "cet objet n'existe pas",
+        RefusalCode.STOCK_TOO_LOW: "la station n'en a pas assez",
+        RefusalCode.INSUFFICIENT_FUNDS: "pas assez d'argent",
+        RefusalCode.CARGO_FULL: "pas assez de place en soute",
+    }
+    assert {code: refusal_text(refus(code), achat, obs) for code in textes} == textes
+
+
 def test_chaque_code_a_un_texte() -> None:
     """Aucun code de RefusalCode n'est oublié : chacun a son cas dans les tests ci-dessus."""
-    assert len(RefusalCode) == 18
+    assert len(RefusalCode) == 21
 
 
 @pytest.mark.parametrize(

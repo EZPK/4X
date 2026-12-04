@@ -24,9 +24,9 @@ def test_generation_graine_1() -> None:
     etat = generate(1, REGLAGES)
     assert etat.tick == 0
     assert len(etat.systems) == 11
-    assert [(s.id, s.system_id, s.ore_prices) for s in etat.stations] == [
-        (1, 2, (10, 15)),
-        (2, 4, (12, 12)),
+    assert [(s.id, s.system_id, s.stocks) for s in etat.stations] == [
+        (1, 2, (0, 0)),
+        (2, 4, (0, 0)),
     ]
     assert [(d.id, d.system_id, d.ore_id) for d in etat.deposits] == [
         (1, 5, 1),
@@ -73,7 +73,7 @@ def test_generation_dans_les_fourchettes(graine: int) -> None:
     assert len({s.system_id for s in etat.stations}) == len(etat.stations)
     assert len({d.system_id for d in etat.deposits}) == len(etat.deposits)
     for station in etat.stations:
-        assert station.ore_prices == REGLAGES.station_ore_prices[station.id - 1]
+        assert station.stocks == (0,) * len(REGLAGES.items)
     for minerai in (1, 2):
         assert sum(1 for d in etat.deposits if d.ore_id == minerai) >= 2
     assert generate(graine, REGLAGES) == etat
@@ -181,9 +181,12 @@ def test_reglages_bornes_au_decodage() -> None:
         ("jump_ticks", 0),
         ("mining_rate", 0),
         ("cargo_capacity", 0),
-        ("station_ore_prices", ((10, 0), (12, 12), (8, 18))),
-        ("station_ore_prices", ((10, 15), (12, 12))),
-        ("station_ore_prices", ((10, 15, 1), (12, 12), (8, 18))),
+        ("items", ()),
+        ("price_high_bp", 0),
+        ("price_low_bp", 10_001),
+        ("full_stock", 0),
+        ("consumption_ticks", 0),
+        ("consumption_bp", 10_001),
         ("systems_min", 13),
         ("deposits_min", 3),
         ("systems_min", 5),
@@ -205,10 +208,10 @@ def test_reglages_bornes_au_decodage() -> None:
 
 
 def test_rules_version() -> None:
-    assert version.RULES_REVISION == 1
+    assert version.RULES_REVISION == 2
     empreinte_reglages = version.tunables_fingerprint(REGLAGES)
     assert len(empreinte_reglages) == 16
-    assert version.rules_version(REGLAGES) == f"rules-1+{empreinte_reglages}"
+    assert version.rules_version(REGLAGES) == f"rules-2+{empreinte_reglages}"
     autres = msgspec.structs.replace(REGLAGES, tax_rate_bp=500)
     assert version.tunables_fingerprint(autres) != empreinte_reglages
 
@@ -232,7 +235,7 @@ def test_empreinte_du_registre_change_avec_une_vente() -> None:
     etat = monde((vaisseau(1, 1, 1, cargo=(10, 0)),))
     from fourx.schema.orders import Sell
 
-    apres, _ = avancer(etat, (ordre(etat, 1, 1, Sell(ship_id=1, ore_id=1, quantity=10)),))
+    apres, _ = avancer(etat, (ordre(etat, 1, 1, Sell(ship_id=1, item_id=1, quantity=10)),))
     assert fingerprints(apres).ledger != fingerprints(etat).ledger
 
 
@@ -258,6 +261,6 @@ def test_instantane_aller_retour() -> None:
     donnees = encode(instantane)
     assert isinstance(donnees, bytes)
     assert decode(donnees) == instantane
-    assert SNAPSHOT_SCHEMA_VERSION == 1
+    assert SNAPSHOT_SCHEMA_VERSION == 2
     with pytest.raises(msgspec.ValidationError):
         decode(msgspec.msgpack.encode({"snapshot_schema_version": 1}))
