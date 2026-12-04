@@ -30,3 +30,6 @@ Fichier `docs/adr/NNNN-titre-court.md` :
 0008 — `tools` importe `clients` et `policies` — acceptée
 0009 — Les événements passent au Parquet sans changer de version — acceptée
 0010 — Quatre voies en parallèle plutôt qu'une suite unique de jalons — acceptée
+0011 — La conservation des biens compte les stocks des stations — acceptée
+0012 — Des courbes en caractères Braille et des icônes d'unités — acceptée
+0013 — Le calcul du prix vit dans `schema` — acceptée
