@@ -28,7 +28,7 @@ def test_registre_vide() -> None:
         (DESTRUCTION_ACCOUNT_ID, AccountKind.DESTRUCTION),
     ]
     assert ISSUANCE_ACCOUNT_ID == 1 and DESTRUCTION_ACCOUNT_ID == 2
-    assert ledger.issued_by_reason == (0, 0) == ledger.destroyed_by_reason
+    assert ledger.issued_by_reason == (0, 0, 0) == ledger.destroyed_by_reason
     assert ledger.tick_entries == ()
     assert all(c.balance == 0 and c.owner_id is None for c in ledger.accounts)
 
@@ -46,7 +46,7 @@ def test_ouvrir_un_compte() -> None:
 def test_vente_et_taxe() -> None:
     ledger = registre()
     vente = LedgerEntry(
-        debit_account_id=1, credit_account_id=3, amount=1500, reason=Reason.ORE_SALE, cause=None
+        debit_account_id=1, credit_account_id=3, amount=1500, reason=Reason.ITEM_SALE, cause=None
     )
     taxe = LedgerEntry(
         debit_account_id=3, credit_account_id=2, amount=150, reason=Reason.SALE_TAX, cause=None
@@ -54,8 +54,8 @@ def test_vente_et_taxe() -> None:
     ledger = post(post(ledger, vente), taxe)
     assert [c.balance for c in ledger.accounts] == [-1500, 150, 1350]
     assert sum(c.balance for c in ledger.accounts) == 0
-    assert ledger.issued_by_reason == (1500, 0)
-    assert ledger.destroyed_by_reason == (0, 150)
+    assert ledger.issued_by_reason == (1500, 0, 0)
+    assert ledger.destroyed_by_reason == (0, 150, 0)
     assert ledger.tick_entries == (vente, taxe)
     assert money_supply(ledger) == 1350
 
@@ -65,17 +65,17 @@ def test_ecriture_entre_portefeuilles_sans_compteur() -> None:
     ledger = post(
         ledger,
         LedgerEntry(
-            debit_account_id=1, credit_account_id=3, amount=10, reason=Reason.ORE_SALE, cause=None
+            debit_account_id=1, credit_account_id=3, amount=10, reason=Reason.ITEM_SALE, cause=None
         ),
     )
     ledger = post(
         ledger,
         LedgerEntry(
-            debit_account_id=3, credit_account_id=4, amount=4, reason=Reason.ORE_SALE, cause=None
+            debit_account_id=3, credit_account_id=4, amount=4, reason=Reason.ITEM_SALE, cause=None
         ),
     )
-    assert ledger.issued_by_reason == (10, 0)
-    assert ledger.destroyed_by_reason == (0, 0)
+    assert ledger.issued_by_reason == (10, 0, 0)
+    assert ledger.destroyed_by_reason == (0, 0, 0)
     assert compte(ledger, 3).balance == 6 and compte(ledger, 4).balance == 4
     assert money_supply(ledger) == 10
 
@@ -90,8 +90,8 @@ def test_masse_monetaire_compte_corporations_et_sequestres() -> None:
             Account(id=5, kind=AccountKind.ESCROW, owner_id=1, balance=25),
         ),
         tick_entries=(),
-        issued_by_reason=(0, 0),
-        destroyed_by_reason=(0, 0),
+        issued_by_reason=(0, 0, 0),
+        destroyed_by_reason=(0, 0, 0),
     )
     assert money_supply(ledger) == 55
 
@@ -105,7 +105,7 @@ def test_ecriture_invalide(debit: int, credit: int, montant: int) -> None:
                 debit_account_id=debit,
                 credit_account_id=credit,
                 amount=montant,
-                reason=Reason.ORE_SALE,
+                reason=Reason.ITEM_SALE,
                 cause=None,
             ),
         )

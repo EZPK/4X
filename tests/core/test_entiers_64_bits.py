@@ -59,7 +59,7 @@ def test_partie_generee() -> None:
         Move(ship_id=1, target_system_id=gisement_a),
         Mine(ship_id=1, ore_id=1),
         Move(ship_id=1, target_system_id=etat.stations[0].system_id),
-        Sell(ship_id=1, ore_id=1, quantity=100),
+        Sell(ship_id=1, item_id=1, quantity=100),
     ):
         etat, _ = avancer(etat, (ordre(etat, 1, etat.tick, commande),), 1)
         verifier(etat)

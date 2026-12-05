@@ -18,9 +18,10 @@ import math
 from dataclasses import dataclass, replace
 
 from fourx.clients.model import ClientModel
-from fourx.clients.texts import minerai, systeme
+from fourx.clients.texts import minerai, prix_affiches, systeme
 from fourx.policies.geometry import distances
 from fourx.schema.actors import Activity
+from fourx.schema.market import NOMBRE_DE_MINERAIS
 from fourx.schema.observation import Observation, OwnShipView
 
 ZOOMS = (1.0, 1.5, 2.0, 3.0, 4.0)
@@ -380,9 +381,10 @@ def render(
             _etiquette(grille, colonne + LARGEUR_CADRE + 1, ligne + 1, [(systeme(ident), "texte")])
             for st in sorted(obs.stations, key=lambda st: st.id):
                 if st.system_id == ident:
+                    prix = prix_affiches(obs, st)[:NOMBRE_DE_MINERAIS]
                     mots = [
-                        (f"{chr(ord('a') + rang)}{prix}", f"ore_{chr(ord('a') + rang)}")
-                        for rang, prix in enumerate(st.ore_prices)
+                        (f"{chr(ord('a') + rang)}{p}", f"ore_{chr(ord('a') + rang)}")
+                        for rang, p in enumerate(prix)
                     ]
                     _etiquette(grille, colonne + LARGEUR_CADRE + 3, ligne, mots)
     # Le vaisseau en route, sur son lien : à la case de sa fraction, ou à la première case libre

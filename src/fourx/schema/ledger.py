@@ -18,8 +18,9 @@ class AccountKind(enum.Enum):
 
 
 class Reason(enum.Enum):
-    ORE_SALE = "ore_sale"
+    ITEM_SALE = "item_sale"
     SALE_TAX = "sale_tax"
+    ITEM_PURCHASE = "item_purchase"
 
 
 class LedgerEntry(msgspec.Struct, frozen=True):

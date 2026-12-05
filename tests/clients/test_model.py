@@ -21,10 +21,18 @@ from fourx.clients.model import (
 )
 from fourx.policies.geometry import distances
 from fourx.schema.actors import Activity, ActorKind
-from fourx.schema.events import Arrived, Event, MiningEnded, MiningStarted, Payload, Sale
+from fourx.schema.events import (
+    Arrived,
+    Event,
+    MiningEnded,
+    MiningStarted,
+    Payload,
+    Purchase,
+    Sale,
+)
 from fourx.schema.ids import OrderId
 from fourx.schema.observation import Observation
-from fourx.schema.orders import CreateCharacter, Mine, Move, OrderCategory, Sell
+from fourx.schema.orders import Buy, CreateCharacter, Mine, Move, OrderCategory, Sell
 from fourx.schema.protocol import PROTOCOL_VERSION, SubmitOrders, TickUpdate
 from fourx.schema.results import OrderResult, RefusalCode
 from fourx.schema.visibility import Visibility
@@ -120,12 +128,13 @@ def test_un_refus_est_traduit_dans_l_historique() -> None:
     [
         (Move(ship_id=1, target_system_id=9), "déplacer vers system_9"),
         (Mine(ship_id=1, ore_id=2), "miner ore_b"),
-        (Sell(ship_id=1, ore_id=1, quantity=30), "vendre 30 ore_a"),
+        (Sell(ship_id=1, item_id=1, quantity=30), "vendre 30 ore_a"),
+        (Buy(ship_id=1, item_id=2, quantity=5), "acheter 5 ore_b"),
         (CreateCharacter(actor_kind=ActorKind.NPC), "créer un personnage npc"),
     ],
 )
 def test_decrire(commande: object, attendu: str) -> None:
-    assert decrire(commande) == attendu  # type: ignore[arg-type]
+    assert decrire(commande, observation()) == attendu  # type: ignore[arg-type]
 
 
 # --- File de vente
@@ -135,10 +144,10 @@ def test_vendre_toute_la_cargaison_une_vente_apres_l_autre() -> None:
     modele = ClientModel(ACTEUR)
     assert modele.sell_all() is None
     modele.on_update(mise_a_jour(observation((navire(system=1, cargo=(30, 70)),))))
-    assert commandes(modele.sell_all()) == [Sell(ship_id=1, ore_id=2, quantity=70)]
+    assert commandes(modele.sell_all()) == [Sell(ship_id=1, item_id=2, quantity=70)]
     vendu = observation((navire(system=1, cargo=(30, 0)),), resultats=(resultat(1),))
     suivant = modele.on_update(mise_a_jour(vendu))
-    assert commandes(suivant) == [Sell(ship_id=1, ore_id=1, quantity=30)]
+    assert commandes(suivant) == [Sell(ship_id=1, item_id=1, quantity=30)]
     assert suivant is not None and suivant.orders[0].number == 2
     fini = observation((navire(system=1),), resultats=(resultat(2),))
     assert modele.on_update(mise_a_jour(fini)) is None
@@ -148,7 +157,13 @@ def test_vendre_toute_la_cargaison_une_vente_apres_l_autre() -> None:
 def test_a_quantites_egales_le_plus_petit_minerai_d_abord() -> None:
     modele = ClientModel(ACTEUR)
     modele.on_update(mise_a_jour(observation((navire(system=1, cargo=(50, 50)),))))
-    assert commandes(modele.sell_all()) == [Sell(ship_id=1, ore_id=1, quantity=50)]
+    assert commandes(modele.sell_all()) == [Sell(ship_id=1, item_id=1, quantity=50)]
+
+
+def test_une_seule_unite_se_vend_aussi() -> None:
+    modele = ClientModel(ACTEUR)
+    modele.on_update(mise_a_jour(observation((navire(system=1, cargo=(1, 0)),))))
+    assert commandes(modele.sell_all()) == [Sell(ship_id=1, item_id=1, quantity=1)]
 
 
 def test_cargaison_vide_aucune_vente() -> None:
@@ -187,7 +202,7 @@ def test_un_resultat_d_un_autre_ordre_ne_fait_pas_partir_la_vente_suivante() -> 
     assert modele.on_update(mise_a_jour(autre)) is None
     vendu = observation((navire(system=1, cargo=(30, 0)),), resultats=(resultat(2),))
     assert commandes(modele.on_update(mise_a_jour(vendu))) == [
-        Sell(ship_id=1, ore_id=1, quantity=30)
+        Sell(ship_id=1, item_id=1, quantity=30)
     ]
 
 
@@ -204,12 +219,24 @@ def test_sans_vaisseau_aucune_vente_ni_duree() -> None:
 
 def test_une_vente_dans_l_historique() -> None:
     modele = ClientModel(ACTEUR)
-    vente = evenement(Sale(ship_id=1, ore_id=2, quantity=100, price=15, payment=1500, tax=150))
-    autre = evenement(Sale(ship_id=2, ore_id=2, quantity=5, price=15, payment=75, tax=8), acteur=2)
+    vente = evenement(Sale(ship_id=1, station_id=1, item_id=2, quantity=100, payment=1500, tax=150))
+    autre = evenement(
+        Sale(ship_id=2, station_id=1, item_id=2, quantity=5, payment=75, tax=8), acteur=2
+    )
     modele.on_update(mise_a_jour(observation((navire(system=1),), evenements=(vente, autre))))
     assert modele.history == (
-        HistoryEntry(7, HistoryKind.SALE, "vente : 100 ore_b à 15, paiement 1500, taxe 150"),
+        HistoryEntry(7, HistoryKind.SALE, "vente : 100 ore_b, paiement 1500, taxe 150"),
     )
+
+
+def test_un_achat_dans_l_historique() -> None:
+    modele = ClientModel(ACTEUR)
+    achat = evenement(Purchase(ship_id=1, station_id=1, item_id=2, quantity=10, payment=150))
+    autre = evenement(
+        Purchase(ship_id=2, station_id=1, item_id=1, quantity=5, payment=50), acteur=2
+    )
+    modele.on_update(mise_a_jour(observation((navire(system=1),), evenements=(achat, autre))))
+    assert modele.history == (HistoryEntry(7, HistoryKind.SALE, "achat : 10 ore_b, paiement 150"),)
 
 
 def test_alerte_d_arrivee_seulement_quand_la_route_est_vide() -> None:
@@ -239,12 +266,13 @@ def test_l_arrivee_d_un_autre_vaisseau_n_alerte_pas() -> None:
 
 def test_alerte_de_fin_de_minage_avec_le_minerai_de_l_observation_precedente() -> None:
     modele = ClientModel(ACTEUR)
+    # ore_a reste le plus abondant : le minerai ne vient donc pas de la cargaison.
     en_minage = msgspec.structs.replace(
-        navire(system=3, activity=Activity.MINING, cargo=(0, 90)), mining_ore_id=2
+        navire(system=3, activity=Activity.MINING, cargo=(60, 30)), mining_ore_id=2
     )
     modele.on_update(mise_a_jour(observation((en_minage,))))
     fini = observation(
-        (navire(system=3, cargo=(0, 100)),),
+        (navire(system=3, cargo=(60, 40)),),
         evenements=(evenement(MiningEnded(ship_id=1, quantity=100)),),
     )
     modele.on_update(mise_a_jour(fini))
@@ -258,7 +286,7 @@ def test_minage_commence_et_fini_dans_le_meme_tick() -> None:
     """Le minerai vient de l'événement de début de minage ; la cargaison mêlée donne le total."""
     modele = ClientModel(ACTEUR)
     fini = observation(
-        (navire(system=2, cargo=(95, 5)),),
+        (navire(system=2, cargo=(5, 95)),),
         evenements=(
             evenement(MiningStarted(ship_id=1, ore_id=1, rate=10)),
             evenement(MiningEnded(ship_id=1, quantity=5)),

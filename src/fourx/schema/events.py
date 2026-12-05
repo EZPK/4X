@@ -1,9 +1,9 @@
-"""Événements v0.
+"""Événements v1.
 
 Document : docs/designs/niveau-2-m1-noyau.md, Technical Plan, points 5 et 13 ; niveau 1, §6.
 Leur forme de stockage, les segments Parquet, une table par type : docs/designs/
 niveau-2-m2-observabilite.md, Technical Plan, point 2 (`event_columns`, `event_row`,
-`event_from_row`). La version reste 0 (ADR 0009).
+`event_from_row`). Version 1 : le marché de J1 (docs/designs/niveau-2-j1-commerce.md).
 """
 
 import functools
@@ -21,7 +21,7 @@ from fourx.schema.results import RefusalCode
 from fourx.schema.types import Id, Int64
 from fourx.schema.visibility import Visibility
 
-EVENT_SCHEMA_VERSION = 0
+EVENT_SCHEMA_VERSION = 1
 
 
 class CharacterCreated(msgspec.Struct, frozen=True, tag="character_created"):
@@ -58,11 +58,25 @@ class MiningEnded(msgspec.Struct, frozen=True, tag="mining_ended"):
 
 class Sale(msgspec.Struct, frozen=True, tag="sale"):
     ship_id: Id
-    ore_id: Id
+    station_id: Id
+    item_id: Id
     quantity: Int64
-    price: Int64
     payment: Int64
     tax: Int64
+
+
+class Purchase(msgspec.Struct, frozen=True, tag="purchase"):
+    ship_id: Id
+    station_id: Id
+    item_id: Id
+    quantity: Int64
+    payment: Int64
+
+
+class StationConsumed(msgspec.Struct, frozen=True, tag="station_consumed"):
+    station_id: Id
+    item_id: Id
+    quantity: Int64
 
 
 class DepositRegenerated(msgspec.Struct, frozen=True, tag="deposit_regenerated"):
@@ -82,6 +96,8 @@ Payload = (
     | MiningStarted
     | MiningEnded
     | Sale
+    | Purchase
+    | StationConsumed
     | DepositRegenerated
     | LedgerEntryRecorded
 )
@@ -95,6 +111,8 @@ CLASSES: dict[type[Any], Visibility] = {
     MiningStarted: Visibility.PRIVATE,
     MiningEnded: Visibility.PRIVATE,
     Sale: Visibility.PRIVATE,
+    Purchase: Visibility.PRIVATE,
+    StationConsumed: Visibility.PUBLIC,
     DepositRegenerated: Visibility.NEARBY,
     LedgerEntryRecorded: Visibility.ADMIN,
 }
@@ -115,7 +133,7 @@ class Event(msgspec.Struct, frozen=True):
 
 
 def event_json_schema() -> dict[str, object]:
-    """Le JSON Schema des événements v0."""
+    """Le JSON Schema des événements."""
     return msgspec.json.schema(Event)
 
 

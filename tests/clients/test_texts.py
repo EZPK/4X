@@ -8,13 +8,20 @@ system_1, gisement de ore_a dans system_2, de ore_b dans system_3.
 import msgspec
 import pytest
 
-from fourx.clients.texts import duration_text, help_pages, refusal_text
+from fourx.clients.texts import (
+    duration_text,
+    help_pages,
+    objet,
+    prix_affiches,
+    refusal_text,
+)
 from fourx.schema.actors import Activity, ActorKind
 from fourx.schema.ids import OrderId
-from fourx.schema.observation import DepositView, Observation, StationView, SystemView
-from fourx.schema.orders import Command, CreateCharacter, Mine, Move, Sell
+from fourx.schema.market import PriceRules
+from fourx.schema.observation import DepositView, Observation, SystemView
+from fourx.schema.orders import Buy, Command, CreateCharacter, Mine, Move, Sell
 from fourx.schema.results import OrderResult, RefusalCode
-from tests.aide_observation import ACTEUR, navire, observation
+from tests.aide_observation import ACTEUR, avec_stations, navire, observation
 
 
 def refus(code: RefusalCode) -> OrderResult:
@@ -153,13 +160,10 @@ def test_gisement_vide_et_tous_les_autres_connus_vides() -> None:
 
 def deux_stations(systeme: int) -> Observation:
     """S1 dans system_1, S2 dans system_3 : à égale distance de system_2."""
-    return msgspec.structs.replace(
-        observation((navire(system=systeme, cargo=(0, 100)),)),
-        stations=(
-            StationView(id=2, system_id=3, ore_prices=(12, 12)),
-            StationView(id=1, system_id=1, ore_prices=(10, 15)),
-        ),
+    obs = avec_stations(
+        observation((navire(system=systeme, cargo=(0, 100)),)), (1, (10, 15)), (3, (12, 12))
     )
+    return msgspec.structs.replace(obs, stations=obs.stations[::-1])
 
 
 def test_cargaison_pleine_nomme_la_station_la_plus_proche() -> None:
@@ -173,7 +177,7 @@ def test_cargaison_pleine_nomme_la_station_la_plus_proche() -> None:
 
 def test_pas_de_station_ici() -> None:
     obs = observation((navire(system=3, cargo=(0, 10)),))
-    commande = Sell(ship_id=1, ore_id=2, quantity=10)
+    commande = Sell(ship_id=1, item_id=2, quantity=10)
     assert refusal_text(refus(RefusalCode.NOT_AT_STATION), commande, obs) == (
         "pas de station ici ; la plus proche est S1, dans system_1 (2 sauts)"
     )
@@ -186,14 +190,17 @@ def test_pas_de_station_ici() -> None:
 def test_aucune_station_accessible() -> None:
     obs = msgspec.structs.replace(observation((navire(system=3),)), stations=())
     with pytest.raises(ValueError, match="^aucune station accessible depuis le vaisseau$"):
-        refusal_text(refus(RefusalCode.NOT_AT_STATION), Sell(ship_id=1, ore_id=1, quantity=1), obs)
+        refusal_text(refus(RefusalCode.NOT_AT_STATION), Sell(ship_id=1, item_id=1, quantity=1), obs)
 
 
 def test_quantite_superieure_a_la_cargaison() -> None:
     obs = observation((navire(system=1, cargo=(30, 4)),))
-    commande = Sell(ship_id=1, ore_id=2, quantity=10)
+    commande = Sell(ship_id=1, item_id=2, quantity=10)
     texte = refusal_text(refus(RefusalCode.QUANTITY_EXCEEDS_CARGO), commande, obs)
     assert texte == "quantité supérieure à la cargaison (4 à bord)"
+    commande = Sell(ship_id=1, item_id=1, quantity=31)
+    texte = refusal_text(refus(RefusalCode.QUANTITY_EXCEEDS_CARGO), commande, obs)
+    assert texte == "quantité supérieure à la cargaison (30 à bord)"
 
 
 @pytest.mark.parametrize(
@@ -201,10 +208,10 @@ def test_quantite_superieure_a_la_cargaison() -> None:
     [
         (RefusalCode.ALREADY_THERE, Mine(ship_id=1, ore_id=1)),
         (RefusalCode.NO_DEPOSIT_FOR_ORE, Move(ship_id=1, target_system_id=2)),
-        (RefusalCode.DEPOSIT_EMPTY, Sell(ship_id=1, ore_id=1, quantity=1)),
+        (RefusalCode.DEPOSIT_EMPTY, Sell(ship_id=1, item_id=1, quantity=1)),
         (RefusalCode.QUANTITY_EXCEEDS_CARGO, Mine(ship_id=1, ore_id=1)),
-        (RefusalCode.QUANTITY_EXCEEDS_CARGO, Sell(ship_id=1, ore_id=3, quantity=1)),
-        (RefusalCode.QUANTITY_EXCEEDS_CARGO, Sell(ship_id=1, ore_id=0, quantity=1)),
+        (RefusalCode.QUANTITY_EXCEEDS_CARGO, Sell(ship_id=1, item_id=3, quantity=1)),
+        (RefusalCode.QUANTITY_EXCEEDS_CARGO, Sell(ship_id=1, item_id=0, quantity=1)),
     ],
 )
 def test_refus_sans_rapport_avec_la_commande(code: RefusalCode, commande: Command) -> None:
@@ -222,9 +229,40 @@ def test_refus_d_un_vaisseau_absent_ou_ordre_accepte() -> None:
         refusal_text(accepte, Mine(ship_id=1, ore_id=1), obs)
 
 
+def test_nom_d_un_objet() -> None:
+    noms = [objet(observation(), ident) for ident in (0, 1, 2, 3)]
+    assert noms == ["objet inconnu", "ore_a", "ore_b", "objet inconnu"]
+
+
+def test_prix_affiches_avec_ou_sans_centimes() -> None:
+    # De 150 % (stock vide) à 50 % (stock de 100) : 1 % du prix de base par unité en stock.
+    obs = observation()
+    publics = msgspec.structs.replace(
+        obs.public_tunables,
+        price_rules=PriceRules(high_bp=15_000, low_bp=5_000, full_stock=100),
+    )
+    obs = msgspec.structs.replace(obs, public_tunables=publics)
+    vue = msgspec.structs.replace(obs.stations[0], stocks=(50, 48))
+    assert prix_affiches(obs, vue) == ("10", "15,30")
+    with pytest.raises(ValueError, match="zip"):
+        prix_affiches(obs, msgspec.structs.replace(vue, stocks=(50,)))
+
+
+def test_refus_d_un_achat() -> None:
+    obs = observation((navire(system=1, cargo=(0, 100)),))
+    achat = Buy(ship_id=1, item_id=1, quantity=10)
+    textes = {
+        RefusalCode.UNKNOWN_ITEM: "cet objet n'existe pas",
+        RefusalCode.STOCK_TOO_LOW: "la station n'en a pas assez",
+        RefusalCode.INSUFFICIENT_FUNDS: "pas assez d'argent",
+        RefusalCode.CARGO_FULL: "pas assez de place en soute",
+    }
+    assert {code: refusal_text(refus(code), achat, obs) for code in textes} == textes
+
+
 def test_chaque_code_a_un_texte() -> None:
     """Aucun code de RefusalCode n'est oublié : chacun a son cas dans les tests ci-dessus."""
-    assert len(RefusalCode) == 18
+    assert len(RefusalCode) == 21
 
 
 @pytest.mark.parametrize(
@@ -252,7 +290,8 @@ AIDE_ATTENDUE = (
     "1. Miner (m), dans un système qui a un gisement : remplir une cargaison vide prend {minage}.",
     "2. Transporter (d, ou un clic sur la carte) : un saut entre deux systèmes voisins dure "
     "{saut}.",
-    "3. Vendre (v), dans le système d'une station : au prix de cette station, moins une taxe. "
+    "3. Vendre (v), dans le système d'une station : au prix de cette station, qui "
+    "baisse à mesure que tu vends, moins une taxe. "
     "La vente est immédiate.",
     "Ce que tu vois : toute la carte, les gisements et les prix des stations. Les autres "
     "vaisseaux et le stock d'un gisement, seulement dans ton système et les systèmes voisins ; "

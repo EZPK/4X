@@ -21,12 +21,11 @@ from fourx.schema.observation import (
     Observation,
     OtherShipView,
     OwnShipView,
-    StationView,
     SystemView,
 )
 from fourx.schema.orders import Mine, Move
 from fourx.schema.protocol import PROTOCOL_VERSION, TickUpdate
-from tests.aide_observation import ACTEUR, navire, observation
+from tests.aide_observation import ACTEUR, avec_stations, navire, observation, publics
 from tests.clients.test_model import evenement
 
 
@@ -47,11 +46,7 @@ def avec_autre_vaisseau(obs: Observation, systeme: int) -> Observation:
 
 def deux_stations(obs: Observation, s1: tuple[int, int], s2: tuple[int, int]) -> Observation:
     """S1 dans system_1 et S2 dans system_3, aux prix donnés."""
-    stations = (
-        StationView(id=1, system_id=1, ore_prices=s1),
-        StationView(id=2, system_id=3, ore_prices=s2),
-    )
-    return msgspec.structs.replace(obs, stations=stations)
+    return avec_stations(obs, (1, s1), (3, s2))
 
 
 # --- Règles 0 à 4
@@ -152,11 +147,7 @@ def test_best_sale_le_plus_grand_gain_par_tick() -> None:
 
 def test_best_sale_a_egalite_la_plus_proche_puis_le_plus_petit_identifiant() -> None:
     # S1 dans system_3 à 11, S2 dans system_1 à 1 : depuis system_1, 110 ÷ 11 = 10 ÷ 1.
-    stations = (
-        StationView(id=1, system_id=3, ore_prices=(11, 15)),
-        StationView(id=2, system_id=1, ore_prices=(1, 15)),
-    )
-    obs = msgspec.structs.replace(observation(), stations=stations)
+    obs = avec_stations(observation(), (3, (11, 15)), (1, (1, 15)))
     assert best_sale(obs, 1, (10, 0)) == (2, 10, 0)
     # Même gain, même distance depuis system_2 : le plus petit identifiant.
     pareilles = deux_stations(observation(), (10, 15), (10, 15))
@@ -232,7 +223,7 @@ def test_regle_6_le_stock_visible_borne_la_quantite() -> None:
 
 
 def test_regle_6_stock_inconnu() -> None:
-    obs = observation((navire(system=1),), stocks=(20000, None), prix=(10, 30))
+    obs = observation((navire(system=1),), stocks=(20000, None), prix=((10, 30),))
     assert etape(obs).detail == (
         "2 sauts, 10 ticks (≈ 30 s à 3 s) ; cycle complet estimé : 30 ticks (≈ 1 min 30 s à 3 s)"
         " (stock inconnu)"
@@ -273,7 +264,7 @@ def test_regle_6_vente_directe_a_egalite_avant_les_gisements() -> None:
     # Prix de ore_a à 0, cargaison (0, 90) dans system_2 : la vente directe vaut 900 ÷ (5 + 1) ;
     # le gisement 1, 900 ÷ (0 + 1 + 5) : même gain par tick, même durée, la vente passe avant.
     # Le gisement 2 vaut 1000 ÷ (5 + 1 + 10).
-    obs = observation((navire(system=2, cargo=(0, 90)),), prix=(0, 10))
+    obs = observation((navire(system=2, cargo=(0, 90)),), prix=((0, 10),))
     assert etape(obs) == Step(
         "Aller vendre à S1",
         "1 saut, 5 ticks (≈ 15 s à 3 s) ; valeur avant taxe : 900",
@@ -285,7 +276,7 @@ def test_regle_6_vente_directe_a_egalite_avant_les_gisements() -> None:
 def test_regle_6_la_vente_directe_l_emporte() -> None:
     # Cargaison (0, 60) : vente directe 600 ÷ 6 ; gisement 1, 600 ÷ (0 + 4 + 5) ;
     # gisement 2, 1000 ÷ (5 + 4 + 10).
-    obs = observation((navire(system=2, cargo=(0, 60)),), prix=(0, 10))
+    obs = observation((navire(system=2, cargo=(0, 60)),), prix=((0, 10),))
     assert etape(obs).title == "Aller vendre à S1"
 
 
@@ -310,7 +301,7 @@ def test_regle_6_aucun_candidat() -> None:
 
 def test_regle_6_un_systeme_inaccessible_est_ignore() -> None:
     obs = msgspec.structs.replace(
-        observation((navire(system=1),), prix=(10, 30)),
+        observation((navire(system=1),), prix=((10, 30),)),
         systems=(
             SystemView(id=1, neighbors=(2,)),
             SystemView(id=2, neighbors=(1,)),
@@ -343,7 +334,7 @@ def chaine_de_quatre(depart: int) -> Observation:
             DepositView(id=1, system_id=3, ore_id=1, stock=20000),
             DepositView(id=2, system_id=2, ore_id=2, stock=50),
         ),
-        stations=(StationView(id=1, system_id=1, ore_prices=(20, 31)),),
+        public_tunables=publics((20, 31)),
     )
 
 

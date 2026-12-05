@@ -13,13 +13,14 @@ horloge, `FourxApp` le soumet par sa connexion.
 import enum
 from dataclasses import dataclass
 
-from fourx.clients.texts import minerai, refusal_text, systeme, ticks_de_trajet
+from fourx.clients.texts import minerai, objet, refusal_text, systeme, ticks_de_trajet
 from fourx.policies.cargo import most_abundant
 from fourx.policies.scripted_miner import mettre_a_jour
 from fourx.schema.actors import Activity
-from fourx.schema.events import Arrived, MiningEnded, MiningStarted, Sale
+from fourx.schema.events import Arrived, MiningEnded, MiningStarted, Purchase, Sale
+from fourx.schema.market import room_for, used_volume
 from fourx.schema.observation import Observation, OwnShipView
-from fourx.schema.orders import Command, Mine, Move, Order, OrderCategory, Sell
+from fourx.schema.orders import Buy, Command, Mine, Move, Order, OrderCategory, Sell
 from fourx.schema.protocol import PROTOCOL_VERSION, SubmitOrders, TickUpdate
 
 
@@ -53,14 +54,16 @@ class HistoryEntry:
     text: str
 
 
-def decrire(command: Command) -> str:
+def decrire(command: Command, observation: Observation) -> str:
     """Le contenu d'un ordre, tel que l'historique et le cadre Vaisseau le nomment."""
     if isinstance(command, Move):
         return f"déplacer vers {systeme(command.target_system_id)}"
     if isinstance(command, Mine):
         return f"miner {minerai(command.ore_id)}"
     if isinstance(command, Sell):
-        return f"vendre {command.quantity} {minerai(command.ore_id)}"
+        return f"vendre {command.quantity} {objet(observation, command.item_id)}"
+    if isinstance(command, Buy):
+        return f"acheter {command.quantity} {objet(observation, command.item_id)}"
     return f"créer un personnage {command.actor_kind.value}"
 
 
@@ -124,7 +127,7 @@ class ClientModel:
         return self._message(command)
 
     def sell_all(self) -> SubmitOrders | None:
-        """Une vente par minerai, le plus abondant d'abord (à quantités égales, le plus petit
+        """Une vente par objet, le plus abondant d'abord (à quantités égales, le plus petit
         identifiant) ; la première part tout de suite, chaque suivante après le résultat de la
         précédente. None si la cargaison est vide."""
         navire = self.vaisseau()
@@ -132,11 +135,11 @@ class ClientModel:
             return None
         ventes = sorted(
             (
-                Sell(ship_id=navire.id, ore_id=rang + 1, quantity=q)
+                Sell(ship_id=navire.id, item_id=rang + 1, quantity=q)
                 for rang, q in enumerate(navire.cargo)
                 if q > 0
             ),
-            key=lambda v: (-v.quantity, v.ore_id),
+            key=lambda v: (-v.quantity, v.item_id),
         )
         if not ventes:
             return None
@@ -159,7 +162,10 @@ class ClientModel:
         if navire.activity is Activity.EN_ROUTE:
             return ticks_de_trajet(navire, reglages.jump_ticks)
         if navire.activity is Activity.MINING:
-            libre = plafond(navire.capacity - sum(navire.cargo), reglages.mining_rate)
+            place = room_for(
+                navire.capacity, navire.cargo, reglages.items, navire.mining_ore_id or 1
+            )
+            libre = plafond(place, reglages.mining_rate)
             stocks = [
                 d.stock
                 for d in self.observation.deposits
@@ -205,11 +211,15 @@ class ClientModel:
             if command is None:
                 continue
             if resultat.accepted:
-                self._noter(tick, HistoryKind.ORDER, f"ordre « {decrire(command)} » : accepté")
+                self._noter(
+                    tick, HistoryKind.ORDER, f"ordre « {decrire(command, observation)} » : accepté"
+                )
             else:
                 texte = refusal_text(resultat, command, observation)
                 self._noter(
-                    tick, HistoryKind.REFUSAL, f"ordre « {decrire(command)} » : refusé : {texte}"
+                    tick,
+                    HistoryKind.REFUSAL,
+                    f"ordre « {decrire(command, observation)} » : refusé : {texte}",
                 )
             if resultat.order_id.number == self._vente_en_cours:
                 self._vente_en_cours = None
@@ -225,8 +235,15 @@ class ClientModel:
                 self._noter(
                     tick,
                     HistoryKind.SALE,
-                    f"vente : {charge.quantity} {minerai(charge.ore_id)} à {charge.price}, "
+                    f"vente : {charge.quantity} {objet(observation, charge.item_id)}, "
                     f"paiement {charge.payment}, taxe {charge.tax}",
+                )
+            elif isinstance(charge, Purchase) and charge.ship_id in propres:
+                self._noter(
+                    tick,
+                    HistoryKind.SALE,
+                    f"achat : {charge.quantity} {objet(observation, charge.item_id)}, "
+                    f"paiement {charge.payment}",
                 )
             elif (
                 isinstance(charge, Arrived)
@@ -241,6 +258,7 @@ class ClientModel:
             ):
                 navire = propres[charge.ship_id]
                 ore_id = self._minerai_mine(observation, precedente, navire)
-                texte = f"fin de minage : {minerai(ore_id)} {sum(navire.cargo)}/{navire.capacity}"
+                charge_utile = used_volume(navire.cargo, observation.public_tunables.items)
+                texte = f"fin de minage : {minerai(ore_id)} {charge_utile}/{navire.capacity}"
                 self._alerter(AlertKind.MINING_ENDED, tick, texte)
         return reponse

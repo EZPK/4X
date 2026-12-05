@@ -32,7 +32,7 @@ from fourx.tools.status import (
     windows_out_of_range,
 )
 
-VENTE = MOTIFS.index(Reason.ORE_SALE)
+VENTE = MOTIFS.index(Reason.ITEM_SALE)
 TAXE = MOTIFS.index(Reason.SALE_TAX)
 
 # --- Couleurs et réglages (Technical Plan, point 8 bis, « Couleurs »)
@@ -155,7 +155,7 @@ CARTES = (
     ),
     Carte(
         "destruction_tax_gap", "écart entre la destruction et les taxes",
-        "La destruction est-elle égale aux taxes ?",
+        "La destruction est-elle égale aux taxes et aux achats ?",
         ("destruction_tax_gap",), None, "destruction_tax_gap", ("destruction_tax_gap",),
         "sur la partie entière", MONNAIE,
     ),

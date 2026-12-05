@@ -8,6 +8,7 @@ import msgspec
 
 from fourx.schema.actors import Activity, ActorKind
 from fourx.schema.events import Event
+from fourx.schema.market import Item, PriceRules
 from fourx.schema.results import OrderResult
 from fourx.schema.types import Id, Int64
 
@@ -27,7 +28,7 @@ class DepositView(msgspec.Struct, frozen=True):
 class StationView(msgspec.Struct, frozen=True):
     id: Id
     system_id: Id
-    ore_prices: tuple[Int64, ...]
+    stocks: tuple[Int64, ...]
 
 
 class ActorView(msgspec.Struct, frozen=True):
@@ -56,10 +57,13 @@ class OtherShipView(msgspec.Struct, frozen=True):
 
 
 class PublicTunablesView(msgspec.Struct, frozen=True):
-    """Les réglages publics (ADR 0003) : la capacité est dans OwnShipView, la taxe dans Sale."""
+    """Les réglages publics (ADR 0003) : la capacité est dans OwnShipView."""
 
     jump_ticks: Int64
     mining_rate: Int64
+    tax_rate_bp: Int64
+    price_rules: PriceRules
+    items: tuple[Item, ...]
 
 
 class Observation(msgspec.Struct, frozen=True):

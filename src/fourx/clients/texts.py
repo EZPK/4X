@@ -8,8 +8,9 @@ par `step`, n'est pas repris.
 """
 
 from fourx.policies.geometry import distances
-from fourx.schema.observation import Observation, OwnShipView
-from fourx.schema.orders import Command, CreateCharacter, Mine, Move, Sell
+from fourx.schema.market import posted_price
+from fourx.schema.observation import Observation, OwnShipView, StationView
+from fourx.schema.orders import Buy, Command, CreateCharacter, Mine, Move, Sell
 from fourx.schema.protocol import NOMINAL_TICK_PERIOD_S
 from fourx.schema.results import OrderResult, RefusalCode
 
@@ -18,6 +19,9 @@ TEXTES_FIXES = {
     RefusalCode.NOT_OWNER: "ce vaisseau n'est pas le vôtre",
     RefusalCode.UNKNOWN_SYSTEM: "système inconnu",
     RefusalCode.QUANTITY_NOT_POSITIVE: "quantité nulle ou négative",
+    RefusalCode.UNKNOWN_ITEM: "cet objet n'existe pas",
+    RefusalCode.STOCK_TOO_LOW: "la station n'en a pas assez",
+    RefusalCode.INSUFFICIENT_FUNDS: "pas assez d'argent",
     RefusalCode.NO_ACTION_LEFT: "plus d'action disponible ce tick",
     RefusalCode.SUPERSEDED: "remplacé par un autre ordre du même tick",
     RefusalCode.INVALID_FORMAT: "ordre mal formé",
@@ -34,6 +38,22 @@ def systeme(ident: int) -> str:
 
 def minerai(ore_id: int) -> str:
     return "ore_" + chr(ord("a") + ore_id - 1)
+
+
+def objet(observation: Observation, item_id: int) -> str:
+    """Le nom d'un objet : sa clé dans la liste des objets."""
+    objets = observation.public_tunables.items
+    return objets[item_id - 1].key if 1 <= item_id <= len(objets) else "objet inconnu"
+
+
+def prix_affiches(observation: Observation, vue: StationView) -> tuple[str, ...]:
+    """Les prix affichés de la station, un par objet : « 15 » ou « 13,40 »."""
+    publics = observation.public_tunables
+    centiemes = [
+        posted_price(o.base_prices[vue.id - 1], stock, publics.price_rules)
+        for o, stock in zip(publics.items, vue.stocks, strict=True)
+    ]
+    return tuple(f"{c // 100}" + (f",{c % 100:02d}" if c % 100 else "") for c in centiemes)
 
 
 def station(ident: int) -> str:
@@ -65,7 +85,7 @@ def duration_text(ticks: int) -> str:
     return f"{ticks} {unite} (≈ {estimation} à {NOMINAL_TICK_PERIOD_S:g} s)"
 
 
-def _navire(observation: Observation, command: Move | Mine | Sell) -> OwnShipView | None:
+def _navire(observation: Observation, command: Move | Mine | Sell | Buy) -> OwnShipView | None:
     return next((v for v in observation.own_ships if v.id == command.ship_id), None)
 
 
@@ -132,6 +152,8 @@ def refusal_text(result: OrderResult, command: Command, observation: Observation
         return _sans_gisement(observation, command.ore_id, dist)
     if code is RefusalCode.DEPOSIT_EMPTY and isinstance(command, Mine):
         return _gisement_vide(observation, command.ore_id, navire.system_id, dist)
+    if code is RefusalCode.CARGO_FULL and isinstance(command, Buy):
+        return "pas assez de place en soute"
     if code is RefusalCode.CARGO_FULL:
         ident, lieu = _station_la_plus_proche(observation, dist)
         return (
@@ -147,9 +169,9 @@ def refusal_text(result: OrderResult, command: Command, observation: Observation
     if (
         code is RefusalCode.QUANTITY_EXCEEDS_CARGO
         and isinstance(command, Sell)
-        and 1 <= command.ore_id <= len(navire.cargo)
+        and 1 <= command.item_id <= len(navire.cargo)
     ):
-        a_bord = navire.cargo[command.ore_id - 1]
+        a_bord = navire.cargo[command.item_id - 1]
         return f"quantité supérieure à la cargaison ({a_bord} à bord)"
     raise ValueError(f"refus {code.name} inattendu pour la commande {type(command).__name__}")
 
@@ -175,7 +197,8 @@ def help_pages(observation: Observation | None, dev: bool) -> tuple[str, ...]:
         f"{minage}.",
         "2. Transporter (d, ou un clic sur la carte) : un saut entre deux systèmes voisins dure "
         f"{saut}.",
-        "3. Vendre (v), dans le système d'une station : au prix de cette station, moins une taxe. "
+        "3. Vendre (v), dans le système d'une station : au prix de cette station, qui "
+        "baisse à mesure que tu vends, moins une taxe. "
         "La vente est immédiate.",
         "Ce que tu vois : toute la carte, les gisements et les prix des stations. Les autres "
         "vaisseaux et le stock d'un gisement, seulement dans ton système et les systèmes voisins ; "

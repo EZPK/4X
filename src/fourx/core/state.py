@@ -35,7 +35,7 @@ class Deposit(msgspec.Struct, frozen=True):
 class Station(msgspec.Struct, frozen=True):
     id: Annotated[Id, PUBLIC]
     system_id: Annotated[Id, PUBLIC]
-    ore_prices: Annotated[tuple[Int64, ...], PUBLIC]
+    stocks: Annotated[tuple[Int64, ...], PUBLIC]  # par identifiant d'objet moins un
 
 
 class Actor(msgspec.Struct, frozen=True):

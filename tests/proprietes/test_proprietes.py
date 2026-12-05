@@ -23,13 +23,13 @@ from fourx.schema.observation import (
     StationView,
     SystemView,
 )
-from fourx.schema.orders import Mine, Move, Sell, SubmittedOrder
+from fourx.schema.orders import Buy, Mine, Move, Sell, SubmittedOrder
 from fourx.schema.results import RefusalCode
 from fourx.schema.types import MAX_INT64, MIN_INT64
 from fourx.schema.visibility import Visibility
 from fourx.tools.invariants import InvariantChecker
 from tests.aide_carte import verifier_carte
-from tests.aide_monde import REGLAGES, monde, ordre, vaisseau
+from tests.aide_monde import PRIX_VARIABLES, REGLAGES, avec_argent, monde, ordre, station, vaisseau
 
 pytestmark = pytest.mark.proprietes
 
@@ -37,7 +37,10 @@ commandes = st.one_of(
     st.builds(Move, ship_id=st.integers(1, 4), target_system_id=st.integers(1, 4)),
     st.builds(Mine, ship_id=st.integers(1, 4), ore_id=st.integers(1, 3)),
     st.builds(
-        Sell, ship_id=st.integers(1, 4), ore_id=st.integers(1, 3), quantity=st.integers(-2, 120)
+        Sell, ship_id=st.integers(1, 4), item_id=st.integers(1, 3), quantity=st.integers(-2, 120)
+    ),
+    st.builds(
+        Buy, ship_id=st.integers(1, 4), item_id=st.integers(0, 3), quantity=st.integers(-2, 60)
     ),
 )
 tour = st.lists(st.tuples(st.integers(1, 3), st.integers(0, 6), commandes), max_size=6)
@@ -53,7 +56,13 @@ def jouer(
     graine: int, stock: int, regen: int, tours: list[list[Any]]
 ) -> list[tuple[State, State, tuple[Any, ...]]]:
     reglages = msgspec.structs.replace(
-        REGLAGES, deposit_stock=stock, regen_ticks=regen, jump_ticks=2
+        REGLAGES,
+        deposit_stock=stock,
+        regen_ticks=regen,
+        jump_ticks=2,
+        full_stock=200,
+        consumption_ticks=2,
+        **PRIX_VARIABLES,
     )
     etat = monde(
         (
@@ -65,6 +74,8 @@ def jouer(
         stocks=(stock, stock),
         reglages=reglages,
     )
+    etat = avec_argent(etat, {1: 500, 2: 500, 3: 100})
+    etat = msgspec.structs.replace(etat, stations=(station(1, 1, (80, 30)),))
     ticks = []
     for ordres_du_tour in tours:
         soumis = tuple(ordre(etat, a, n, c) for a, n, c in ordres_du_tour)
@@ -87,6 +98,7 @@ def test_invariants_apres_chaque_tick(p: tuple[int, int, int, list[list[Any]]]) 
         assert verificateur.check(avant, apres, evenements) == ()
         assert all(sum(v.cargo) <= v.capacity for v in apres.ships)
         assert all(0 <= a.action_budget <= 10 for a in apres.actors)
+        assert all(c.balance >= 0 for c in apres.ledger.accounts if c.owner_id is not None)
         assert [e.seq for e in evenements] == list(range(len(evenements)))
 
 
@@ -194,7 +206,8 @@ def test_visibilite_des_observations(p: tuple[int, int, int, list[list[Any]]]) -
     )
 )
 def test_chaque_ordre_recoit_un_resultat(ordres_bruts: list[Any]) -> None:
-    etat = monde((vaisseau(1, 1, 2), vaisseau(2, 2, 1, cargo=(0, 10))))
+    etat = avec_argent(monde((vaisseau(1, 1, 2), vaisseau(2, 2, 1, cargo=(0, 10)))), {2: 300})
+    etat = msgspec.structs.replace(etat, stations=(station(1, 1, (50, 10)),))
     soumis: tuple[SubmittedOrder, ...] = tuple(ordre(etat, a, n, c) for a, n, c in ordres_bruts)
     apres, _ = step(etat, soumis, 1, REGLAGES)
     assert len(apres.last_tick.results) == len(soumis)
@@ -208,7 +221,7 @@ def test_chaque_ordre_recoit_un_resultat(ordres_bruts: list[Any]) -> None:
         (s.order.actor_id, s.order.command.ship_id)
         for s in soumis
         if (s.order.actor_id, s.order.number) in acceptes
-        and isinstance(s.order.command, (Move, Mine, Sell))
+        and isinstance(s.order.command, (Move, Mine, Sell, Buy))
     ]
     assert len(vus) == len(set(vus))
 

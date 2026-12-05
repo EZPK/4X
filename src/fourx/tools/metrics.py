@@ -21,7 +21,8 @@ import msgspec
 
 from fourx.core.ledger import DESTRUCTION_ACCOUNT_ID, ISSUANCE_ACCOUNT_ID
 from fourx.core.tunables import Tunables
-from fourx.schema.events import Event, LedgerEntryRecorded, Sale
+from fourx.schema.events import Event, LedgerEntryRecorded, Purchase, Sale
+from fourx.schema.market import NOMBRE_DE_MINERAIS
 from fourx.server.tunables_loader import load_tunables
 from fourx.tools.economy import MOTIFS, window_stats
 from fourx.tools.ranges import FENETRE, POUR_MILLE, idle_threshold_ticks
@@ -89,9 +90,9 @@ def compute(events: Iterable[Event], tunables: Tunables, same_rules: bool) -> Me
     """Les métriques par fenêtre et sur la partie entière (Technical Plan, point 4)."""
     evenements = sorted(events, key=lambda e: (e.tick, e.seq))
     fenetres = window_stats(evenements, FENETRE)
-    minerais = list(range(1, len(tunables.station_ore_prices[0]) + 1))
+    minerais = range(1, NOMBRE_DE_MINERAIS + 1)
     sorties: dict[int, int] = {}
-    taxes: dict[int, int] = {}
+    attendues: dict[int, int] = {}  # taxes et achats, par fenêtre
     ventes: dict[int, dict[int, tuple[int, int]]] = {}
     soldes: dict[int, int] = {}
     derniere_ecriture: dict[int, int] = {}
@@ -106,9 +107,11 @@ def compute(events: Iterable[Event], tunables: Tunables, same_rules: bool) -> Me
             curseur += 1
             charge = evenement.payload
             if isinstance(charge, Sale):
-                taxes[rang] = taxes.get(rang, 0) + charge.tax
-                paye, vendu = ventes.setdefault(rang, {}).get(charge.ore_id, (0, 0))
-                ventes[rang][charge.ore_id] = (paye + charge.payment, vendu + charge.quantity)
+                attendues[rang] = attendues.get(rang, 0) + charge.tax
+                paye, vendu = ventes.setdefault(rang, {}).get(charge.item_id, (0, 0))
+                ventes[rang][charge.item_id] = (paye + charge.payment, vendu + charge.quantity)
+            elif isinstance(charge, Purchase):
+                attendues[rang] = attendues.get(rang, 0) + charge.payment
             elif isinstance(charge, LedgerEntryRecorded):
                 entree = charge.entry
                 for compte, signe in ((entree.debit_account_id, -1), (entree.credit_account_id, 1)):
@@ -131,7 +134,7 @@ def compute(events: Iterable[Event], tunables: Tunables, same_rules: bool) -> Me
                 money_supply_growth=stats.money_supply_growth,
                 issued_by_reason=stats.issued_by_reason,
                 destroyed_by_reason=stats.destroyed_by_reason,
-                destruction_tax_gap=sum(stats.destroyed_by_reason) - taxes.get(rang, 0),
+                destruction_tax_gap=sum(stats.destroyed_by_reason) - attendues.get(rang, 0),
                 price_index=(
                     indice(derniers_prix, base, minerais)
                     if same_rules and base is not None

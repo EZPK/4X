@@ -10,6 +10,7 @@ from fourx.clients.palette import (
     PALETTE,
     contrast_ratio,
     luminance,
+    role_objet,
 )
 
 
@@ -56,3 +57,7 @@ def test_contraste_du_texte_au_moins_4_5(texte: str, fond: str) -> None:
 @pytest.mark.parametrize(("trait", "fond"), GRAPHIC_PAIRS)
 def test_contraste_des_traits_au_moins_3(trait: str, fond: str) -> None:
     assert contrast_ratio(trait, fond) >= 3.0
+
+
+def test_un_objet_sans_couleur_a_celle_du_texte() -> None:
+    assert [role_objet(cle) for cle in ("ore_a", "ore_b", "objet_x")] == ["ore_a", "ore_b", "texte"]

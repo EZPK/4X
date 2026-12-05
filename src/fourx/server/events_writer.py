@@ -42,7 +42,7 @@ def forcer_sur_le_disque(chemin: Path) -> None:
 
 
 def ecrire_segments(events_dir: Path, events: Iterable[Event]) -> None:
-    """Écrit les neuf segments des événements dans `events_dir`, un renommage par type."""
+    """Écrit les segments des événements dans `events_dir`, un renommage par type."""
     lignes: dict[str, list[tuple[int | str | None, ...]]] = {t.name: [] for t in event_columns()}
     for event in events:
         lignes[event_table(event).name].append(event_row(event))

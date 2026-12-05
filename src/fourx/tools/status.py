@@ -35,7 +35,7 @@ from fourx.tools.ranges import FENETRE, Ranges, metric_ranges
 Level = Literal["green", "orange", "red"]
 GRAINE_DE_LA_PARTIE_GENEREE = 1
 ETAPE_PARTIE_GENEREE = "partie_generee"
-VENTE = MOTIFS.index(Reason.ORE_SALE)
+VENTE = MOTIFS.index(Reason.ITEM_SALE)
 FUSEAU = ZoneInfo("Europe/Paris")
 LIBELLES = {
     "money_supply_growth": "croissance de la masse monétaire",
