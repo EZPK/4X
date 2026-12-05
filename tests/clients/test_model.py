@@ -206,6 +206,17 @@ def test_un_resultat_d_un_autre_ordre_ne_fait_pas_partir_la_vente_suivante() -> 
     ]
 
 
+def test_des_echanges_partent_l_un_apres_l_autre_dans_l_ordre_recu() -> None:
+    modele = ClientModel(ACTEUR)
+    modele.on_update(mise_a_jour(observation((navire(system=1, cargo=(30, 70)),))))
+    assert modele.trade(()) is None and modele.pending == ()
+    vente = Sell(ship_id=1, item_id=1, quantity=10)
+    achat = Buy(ship_id=1, item_id=2, quantity=5)
+    assert commandes(modele.trade((vente, achat))) == [vente]
+    suite = observation((navire(system=1, cargo=(20, 70)),), resultats=(resultat(1),))
+    assert commandes(modele.on_update(mise_a_jour(suite))) == [achat]
+
+
 def test_sans_vaisseau_aucune_vente_ni_duree() -> None:
     modele = ClientModel(ACTEUR)
     assert modele.remaining_ticks() is None
@@ -225,7 +236,7 @@ def test_une_vente_dans_l_historique() -> None:
     )
     modele.on_update(mise_a_jour(observation((navire(system=1),), evenements=(vente, autre))))
     assert modele.history == (
-        HistoryEntry(7, HistoryKind.SALE, "vente : 100 ore_b, paiement 1500, taxe 150"),
+        HistoryEntry(7, HistoryKind.SALE, "vente : 100 ore_b, ¤  1500, taxe ¤  150"),
     )
 
 
@@ -236,7 +247,7 @@ def test_un_achat_dans_l_historique() -> None:
         Purchase(ship_id=2, station_id=1, item_id=1, quantity=5, payment=50), acteur=2
     )
     modele.on_update(mise_a_jour(observation((navire(system=1),), evenements=(achat, autre))))
-    assert modele.history == (HistoryEntry(7, HistoryKind.SALE, "achat : 10 ore_b, paiement 150"),)
+    assert modele.history == (HistoryEntry(7, HistoryKind.SALE, "achat : 10 ore_b, ¤  150"),)
 
 
 def test_alerte_d_arrivee_seulement_quand_la_route_est_vide() -> None:

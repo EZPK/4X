@@ -9,7 +9,6 @@ import msgspec
 import pytest
 
 from fourx.clients.texts import (
-    duration_text,
     help_pages,
     objet,
     prix_affiches,
@@ -158,6 +157,30 @@ def test_gisement_vide_et_tous_les_autres_connus_vides() -> None:
     assert texte == "gisement vide ; tous les gisements de ore_a connus sont vides"
 
 
+def test_gisement_vide_un_gisement_d_une_unite_n_est_pas_vide() -> None:
+    obs = etoile(
+        (
+            DepositView(id=1, system_id=1, ore_id=1, stock=0),
+            DepositView(id=2, system_id=4, ore_id=1, stock=1),
+        )
+    )
+    texte = refusal_text(refus(RefusalCode.DEPOSIT_EMPTY), Mine(ship_id=1, ore_id=1), obs)
+    assert texte.endswith("est dans system_4 (1 saut)")
+
+
+def test_gisement_vide_jamais_celui_du_systeme_du_vaisseau() -> None:
+    """Même si son stock n'est pas connu, le gisement du système du vaisseau vient d'être refusé
+    comme vide : il n'est pas proposé."""
+    obs = etoile(
+        (
+            DepositView(id=1, system_id=1, ore_id=1, stock=None),
+            DepositView(id=2, system_id=4, ore_id=1, stock=None),
+        )
+    )
+    texte = refusal_text(refus(RefusalCode.DEPOSIT_EMPTY), Mine(ship_id=1, ore_id=1), obs)
+    assert texte.endswith("est dans system_4 (1 saut)")
+
+
 def deux_stations(systeme: int) -> Observation:
     """S1 dans system_1, S2 dans system_3 : à égale distance de system_2."""
     obs = avec_stations(
@@ -216,7 +239,8 @@ def test_quantite_superieure_a_la_cargaison() -> None:
 )
 def test_refus_sans_rapport_avec_la_commande(code: RefusalCode, commande: Command) -> None:
     obs = observation((navire(system=1),))
-    with pytest.raises(ValueError, match=f"^refus {code.name} inattendu pour la commande "):
+    attendu = f"^refus {code.name} inattendu pour la commande {type(commande).__name__}$"
+    with pytest.raises(ValueError, match=attendu):
         refusal_text(refus(code), commande, obs)
 
 
@@ -265,29 +289,12 @@ def test_chaque_code_a_un_texte() -> None:
     assert len(RefusalCode) == 21
 
 
-@pytest.mark.parametrize(
-    ("ticks", "attendu"),
-    [
-        (400, "400 ticks (≈ 20 min à 3 s)"),
-        (62, "62 ticks (≈ 3 min 6 s à 3 s)"),
-        (1, "1 tick (≈ 3 s à 3 s)"),
-        (0, "0 ticks (≈ 0 s à 3 s)"),
-        (20, "20 ticks (≈ 1 min à 3 s)"),
-        (1200, "1200 ticks (≈ 1 h à 3 s)"),
-        (1221, "1221 ticks (≈ 1 h 1 min 3 s à 3 s)"),
-        (1201, "1201 ticks (≈ 1 h 3 s à 3 s)"),
-    ],
-)
-def test_durees(ticks: int, attendu: str) -> None:
-    assert duration_text(ticks) == attendu
-
-
 # --- L'aide (amendement 2, Technical Plan, point 7 ter)
 
 AIDE_ATTENDUE = (
     "COMMENT JOUER",
     "Tu pilotes un vaisseau minier. Tu gagnes ta vie en trois étapes, qui prennent du temps :",
-    "1. Miner (m), dans un système qui a un gisement : remplir une cargaison vide prend {minage}.",
+    "1. Miner (m) : remplir une soute vide prend {minage}, dans un système qui a un gisement.",
     "2. Transporter (d, ou un clic sur la carte) : un saut entre deux systèmes voisins dure "
     "{saut}.",
     "3. Vendre (v), dans le système d'une station : au prix de cette station, qui "
@@ -298,11 +305,16 @@ AIDE_ATTENDUE = (
     "ailleurs, « ? ».",
     "Le temps : un tick dure environ 3 secondes à la vitesse normale, et le monde avance même si "
     "tu ne fais rien. Une alerte te prévient à l'arrivée et à la fin du minage.",
-    "Premier objectif : vendre une première cargaison. Le cadre « Prochaine étape » te guide.",
+    "Premier objectif : vendre une première cargaison. Le cadre « En cours » dit où tu en es.",
+    "Les icônes : ¤  argent · ↦  distance · ◔  durée · ◫  volume · ▼  poids",
     "Les touches :",
     "d : déplacer (liste des destinations ; Entrée envoie, Échap annule)",
     "m : miner le gisement du système",
-    "v : vendre toute la cargaison",
+    "v, ou 2 : ouvrir le marché, pour comparer les stations, vendre et acheter",
+    "1 : revenir à la carte",
+    "Au marché : / chercher un objet · ↑ ↓ choisir l'objet · ← → changer la quantité · "
+    "Début, Fin : rien, ou le plus possible · Tab : vendre ou acheter · Entrée : envoyer",
+    "g, au marché : voir l'évolution des prix (↑ ↓ station · ← → période · o outils)",
     "h : ouvrir ou fermer cette aide",
     "z / x : zoomer, dézoomer la carte",
     "c : recentrer la carte sur ton vaisseau",
@@ -325,17 +337,15 @@ def aide_attendue(minage: str, saut: str, dev: bool) -> tuple[str, ...]:
 
 @pytest.mark.parametrize("dev", [False, True])
 def test_aide_avec_observation(dev: bool) -> None:
-    # Capacité 100, mining_rate 10, jump_ticks 5 (tests/aide_observation.py).
-    obs = observation((navire(system=1),))
-    assert help_pages(obs, dev) == aide_attendue(
-        "10 ticks (≈ 30 s à 3 s)", "5 ticks (≈ 15 s à 3 s)", dev
-    )
+    # Capacité 210, mining_rate 10, jump_ticks 5 : 21 ticks de minage.
+    obs = observation((navire(system=1, capacity=210),))
+    assert help_pages(obs, dev) == aide_attendue("◔  2 min", "◔  1 min", dev)
 
 
 def test_aide_arrondit_le_minage_vers_le_haut() -> None:
-    petit = msgspec.structs.replace(navire(system=1), capacity=95)
+    petit = msgspec.structs.replace(navire(system=1), capacity=201)
     lignes = help_pages(observation((petit,)), False)
-    assert lignes[2].endswith("prend 10 ticks (≈ 30 s à 3 s).")
+    assert "prend ◔  2 min," in lignes[2]
 
 
 @pytest.mark.parametrize("dev", [False, True])
@@ -346,5 +356,5 @@ def test_aide_sans_observation(dev: bool) -> None:
 
 def test_aide_sans_vaisseau_du_joueur() -> None:
     assert help_pages(observation(()), False) == aide_attendue(
-        "(connue au premier tick)", "5 ticks (≈ 15 s à 3 s)", False
+        "(connue au premier tick)", "◔  1 min", False
     )

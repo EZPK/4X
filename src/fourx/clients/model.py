@@ -4,16 +4,18 @@ Document : docs/designs/niveau-2-m1-noyau.md, Technical Plan, points 7 bis (arch
 client, ordres envoyés, alertes, durées), 7 ter (historique typé, gisements vus vides) et 13
 (interface de `ClientModel`). `ClientModel` garde la dernière observation, les ordres envoyés
 sans résultat (numéro → commande), la file de vente, les alertes non acquittées, l'historique et
-les gisements vus vides, mis à jour comme par l'hôte des PNJ. Il reçoit une mise à jour et rend
-le message à envoyer, s'il y en a un : la vente suivante de la file. Il implémente `SyncClient` :
-attaché au serveur en mode sans horloge, le message qu'il rend entre au tick suivant ; en mode avec
-horloge, `FourxApp` le soumet par sa connexion.
+les gisements vus vides, mis à jour comme par l'hôte des PNJ, et l'historique des prix (J1). Il
+reçoit une mise à jour et rend le message à envoyer, s'il y en a un : l'échange suivant de la file.
+Il implémente `SyncClient` : attaché au serveur en mode sans horloge, le message qu'il rend entre au
+tick suivant ; en mode avec horloge, `FourxApp` le soumet par sa connexion.
 """
 
 import enum
 from dataclasses import dataclass
 
+from fourx.clients.price_history import PriceHistory
 from fourx.clients.texts import minerai, objet, refusal_text, systeme, ticks_de_trajet
+from fourx.clients.units import amount
 from fourx.policies.cargo import most_abundant
 from fourx.policies.scripted_miner import mettre_a_jour
 from fourx.schema.actors import Activity
@@ -78,11 +80,12 @@ class ClientModel:
         self.observation: Observation | None = None
         self._numero = 0
         self._envoyes: dict[int, Command] = {}
-        self._file: list[Sell] = []
+        self._file: list[Sell | Buy] = []
         self._vente_en_cours: int | None = None
         self._alertes: list[Alert] = []
         self._historique: list[HistoryEntry] = []
         self.seen_empty: frozenset[int] = frozenset()
+        self.prices = PriceHistory()
 
     @property
     def pending(self) -> tuple[tuple[int, Command], ...]:
@@ -141,10 +144,15 @@ class ClientModel:
             ),
             key=lambda v: (-v.quantity, v.item_id),
         )
-        if not ventes:
+        return self.trade(tuple(ventes))
+
+    def trade(self, orders: tuple[Sell | Buy, ...]) -> SubmitOrders | None:
+        """Des ventes et des achats, un par tick : le premier part tout de suite, chaque suivant
+        après le résultat du précédent. None si le tuple est vide."""
+        if not orders:
             return None
-        message = self.send(ventes[0])
-        self._file = ventes[1:]
+        message = self.send(orders[0])
+        self._file = list(orders[1:])
         self._vente_en_cours = self._numero
         return message
 
@@ -204,6 +212,7 @@ class ClientModel:
         precedente = self.observation
         self.observation = observation
         self.seen_empty = mettre_a_jour(observation, self.seen_empty)
+        self.prices.record(observation)
         tick = observation.tick
         reponse: SubmitOrders | None = None
         for resultat in observation.results:
@@ -236,14 +245,15 @@ class ClientModel:
                     tick,
                     HistoryKind.SALE,
                     f"vente : {charge.quantity} {objet(observation, charge.item_id)}, "
-                    f"paiement {charge.payment}, taxe {charge.tax}",
+                    f"{amount('argent', str(charge.payment))}, "
+                    f"taxe {amount('argent', str(charge.tax))}",
                 )
             elif isinstance(charge, Purchase) and charge.ship_id in propres:
                 self._noter(
                     tick,
                     HistoryKind.SALE,
                     f"achat : {charge.quantity} {objet(observation, charge.item_id)}, "
-                    f"paiement {charge.payment}",
+                    f"{amount('argent', str(charge.payment))}",
                 )
             elif (
                 isinstance(charge, Arrived)

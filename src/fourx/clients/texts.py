@@ -7,11 +7,13 @@ client garde sous le numéro de l'ordre, et l'observation. Le texte de `OrderRes
 par `step`, n'est pas repris.
 """
 
+from fourx.clients.market import price_range
+from fourx.clients.units import ICONES, amount, duration
+from fourx.clients.units import duration_text as duration_text
 from fourx.policies.geometry import distances
 from fourx.schema.market import posted_price
 from fourx.schema.observation import Observation, OwnShipView, StationView
 from fourx.schema.orders import Buy, Command, CreateCharacter, Mine, Move, Sell
-from fourx.schema.protocol import NOMINAL_TICK_PERIOD_S
 from fourx.schema.results import OrderResult, RefusalCode
 
 TEXTES_FIXES = {
@@ -46,6 +48,22 @@ def objet(observation: Observation, item_id: int) -> str:
     return objets[item_id - 1].key if 1 <= item_id <= len(objets) else "objet inconnu"
 
 
+def prix(centiemes: int) -> str:
+    """« 15 » ou « 13,40 »."""
+    return f"{centiemes // 100}" + (f",{centiemes % 100:02d}" if centiemes % 100 else "")
+
+
+def fourchette(observation: Observation, item_id: int) -> str:
+    """Les prix d'un objet selon la station : « 10 à 16 »."""
+    bas, haut = price_range(observation, item_id)
+    return prix(bas) if bas == haut else f"{prix(bas)} à {prix(haut)}"
+
+
+def nombre(n: int) -> str:
+    """« 48 200 »."""
+    return f"{n:,}".replace(",", " ")
+
+
 def prix_affiches(observation: Observation, vue: StationView) -> tuple[str, ...]:
     """Les prix affichés de la station, un par objet : « 15 » ou « 13,40 »."""
     publics = observation.public_tunables
@@ -53,12 +71,16 @@ def prix_affiches(observation: Observation, vue: StationView) -> tuple[str, ...]
         posted_price(o.base_prices[vue.id - 1], stock, publics.price_rules)
         for o, stock in zip(publics.items, vue.stocks, strict=True)
     ]
-    return tuple(f"{c // 100}" + (f",{c % 100:02d}" if c % 100 else "") for c in centiemes)
+    return tuple(prix(c) for c in centiemes)
 
 
 def station(ident: int) -> str:
     """Libellé court d'une station : S1 pour station_1."""
     return f"S{ident}"
+
+
+def nom_de_station(ident: int) -> str:
+    return f"station_{ident}"
 
 
 def sauts(n: int) -> str:
@@ -68,21 +90,6 @@ def sauts(n: int) -> str:
 def ticks_de_trajet(navire: OwnShipView, jump_ticks: int) -> int:
     """Ticks restants d'un trajet : le saut en cours, puis un saut complet par système restant."""
     return navire.ticks_to_next_jump + (len(navire.route) - 1) * jump_ticks
-
-
-def duration_text(ticks: int) -> str:
-    """« 400 ticks (≈ 20 min à 3 s) » : estimation à la période nominale, sans les unités nulles."""
-    secondes = round(ticks * NOMINAL_TICK_PERIOD_S)
-    heures, reste = divmod(secondes, 3600)
-    minutes, secondes = divmod(reste, 60)
-    morceaux = [
-        f"{valeur} {unite}"
-        for valeur, unite in ((heures, "h"), (minutes, "min"), (secondes, "s"))
-        if valeur
-    ]
-    estimation = " ".join(morceaux) or "0 s"
-    unite = "tick" if ticks == 1 else "ticks"
-    return f"{ticks} {unite} (≈ {estimation} à {NOMINAL_TICK_PERIOD_S:g} s)"
 
 
 def _navire(observation: Observation, command: Move | Mine | Sell | Buy) -> OwnShipView | None:
@@ -186,15 +193,14 @@ def help_pages(observation: Observation | None, dev: bool) -> tuple[str, ...]:
     minage = saut = INCONNUE
     if observation is not None:
         reglages = observation.public_tunables
-        saut = duration_text(reglages.jump_ticks)
+        saut = duration(reglages.jump_ticks).plain
         if observation.own_ships:
             capacite = observation.own_ships[0].capacity
-            minage = duration_text(-(-capacite // reglages.mining_rate))
+            minage = duration(-(-capacite // reglages.mining_rate)).plain
     lignes = [
         "COMMENT JOUER",
         "Tu pilotes un vaisseau minier. Tu gagnes ta vie en trois étapes, qui prennent du temps :",
-        "1. Miner (m), dans un système qui a un gisement : remplir une cargaison vide prend "
-        f"{minage}.",
+        f"1. Miner (m) : remplir une soute vide prend {minage}, dans un système qui a un gisement.",
         "2. Transporter (d, ou un clic sur la carte) : un saut entre deux systèmes voisins dure "
         f"{saut}.",
         "3. Vendre (v), dans le système d'une station : au prix de cette station, qui "
@@ -205,11 +211,16 @@ def help_pages(observation: Observation | None, dev: bool) -> tuple[str, ...]:
         "ailleurs, « ? ».",
         "Le temps : un tick dure environ 3 secondes à la vitesse normale, et le monde avance même "
         "si tu ne fais rien. Une alerte te prévient à l'arrivée et à la fin du minage.",
-        "Premier objectif : vendre une première cargaison. Le cadre « Prochaine étape » te guide.",
+        "Premier objectif : vendre une première cargaison. Le cadre « En cours » dit où tu en es.",
+        "Les icônes : " + " · ".join(amount(nom, nom).plain for nom in ICONES),
         "Les touches :",
         "d : déplacer (liste des destinations ; Entrée envoie, Échap annule)",
         "m : miner le gisement du système",
-        "v : vendre toute la cargaison",
+        "v, ou 2 : ouvrir le marché, pour comparer les stations, vendre et acheter",
+        "1 : revenir à la carte",
+        "Au marché : / chercher un objet · ↑ ↓ choisir l'objet · ← → changer la quantité · "
+        "Début, Fin : rien, ou le plus possible · Tab : vendre ou acheter · Entrée : envoyer",
+        "g, au marché : voir l'évolution des prix (↑ ↓ station · ← → période · o outils)",
         "h : ouvrir ou fermer cette aide",
         "z / x : zoomer, dézoomer la carte",
         "c : recentrer la carte sur ton vaisseau",

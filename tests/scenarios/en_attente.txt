@@ -1,4 +1,1 @@
 # Une entrée par ligne : <fichier>.feature::<titre du scénario>. Voir docs/designs/niveau-2-m0-garde-fous.md, Technical Plan, point 10.
-marche.feature::Le joueur cherche un objet et voit les stations de la plus proche à la plus lointaine
-marche.feature::Le joueur vend un minerai et garde l'autre
-marche.feature::L'historique des prix garde un jour de prix et de livraisons
