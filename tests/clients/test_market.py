@@ -169,3 +169,8 @@ def test_apres_un_tick_les_quantites_restent_possibles() -> None:
     achats.adjust(marche(systeme=2, solde=100_000))
     assert achats.quantities == {}
     assert Draft(quantities={1: 5}).total(marche(systeme=2)) == 0
+
+
+def test_chaque_objet_a_son_propre_stock() -> None:
+    # station_1 : 16500 ore_a (5 l'unité), aucun ore_b.
+    assert Draft(buying=True).limit(marche(((16_500, 0), (0, 0)), solde=750), 1) == 150

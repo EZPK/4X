@@ -25,3 +25,16 @@ def test_poser_des_points_et_la_couleur_du_plus_important() -> None:
     poser(trace, (4, 6), "faible", priorite)
     assert trace[(2, 0)] == (0x04, "faible") and trace[(2, 1)] == (0x04, "faible")
     assert caractere(0) == "\u2800" and caractere(0xFF) == "⣿"
+
+
+def test_les_traits_dans_chaque_sens() -> None:
+    assert points((0.0, 0.0), (0.0, -2.0)) == [(0, 0), (0, -1), (0, -2)]
+    assert points((0.0, 0.0), (2.0, 5.0)) == [(0, 0), (0, 1), (1, 2), (1, 3), (2, 4), (2, 5)]
+    assert points((0.0, 0.0), (5.0, -2.0)) == [(0, 0), (1, 0), (2, -1), (3, -1), (4, -2), (5, -2)]
+
+
+def test_a_importance_egale_le_dernier_trait_donne_sa_couleur() -> None:
+    trace: Trace = {}
+    poser(trace, (0, 0), "a", {"a": 1, "b": 1})
+    poser(trace, (0, 1), "b", {"a": 1, "b": 1})
+    assert trace == {(0, 0): (0x03, "b")}

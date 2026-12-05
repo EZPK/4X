@@ -1,6 +1,8 @@
 """Tests des graphiques de la fenêtre d'analyse (docs/designs/niveau-2-j1-commerce.md, plan
 détaillé, point 8)."""
 
+import pytest
+
 from fourx.clients.braille import Cell
 from fourx.clients.chart import (
     Grille,
@@ -86,3 +88,46 @@ def test_les_livraisons() -> None:
     livre = (Slice(1, 1, 1, 1, 0), Slice(1, 1, 1, 1, 8), Slice(1, 1, 1, 1, 1), Slice(1, 1, 1, 1, 3))
     assert deliveries(livre, echelle) == " █▁▃"
     assert deliveries(plat(1, 1), echelle) == "    "
+
+
+def test_moyennes_entieres_et_variations_sur_toute_la_periode() -> None:
+    assert moving_average([1, 2]) == (1, 1)
+    assert change_percent(plat(1000, 2000, 1990)) == 99
+    with pytest.raises(ValueError):
+        gap(plat(1, 2), plat(1))
+
+
+def test_des_graduations_rondes() -> None:
+    assert Scale(0, 3, 1, 4, 2).marks() == {3: 0}  # au plus fin, tous les dixièmes
+    assert Scale(0, 6000, 1, 8, 2).marks() == {7: 0, 5: 2000, 2: 4000, 0: 6000}
+    assert Scale(0, 2000, 1, 8, 2).marks() == {7: 0, 5: 500, 3: 1000, 1: 1500, 0: 2000}
+    assert Scale(0, 550, 1, 8, 2).marks() == {7: 0, 6: 100, 4: 200, 3: 300, 2: 400, 0: 500}
+    assert Scale(0, 199, 1, 8, 2).marks() == {7: 0, 5: 50, 3: 100, 1: 150}
+
+
+def test_un_trait_pale_seulement_aux_graduations() -> None:
+    grille = lines([("accent", [100, 100])], Scale(0, 100, 1, 8, 2), False)
+    assert chars(grille) == ["⠉", "┈", " ", "┈", "┈", " ", "┈", "┈"]
+
+
+def test_le_fond_commence_sous_la_courbe() -> None:
+    grille = lines([("accent", [200] * 6)], Scale(0, 400, 3, 4, 6), True)
+    assert [rangee[0].bg for rangee in grille] == ["cadre", "cadre", "cadre_clair", "cadre_clair"]
+
+
+def test_une_bougie_de_trois_tranches() -> None:
+    tranches = (
+        Slice(first=200, high=500, low=150, last=300, delivered=0),
+        Slice(first=300, high=700, low=300, last=650, delivered=0),
+        Slice(first=650, high=650, low=500, last=600, delivered=0),
+    )
+    grille = candles(tranches, Scale(0, 1000, 1, 8, 3))
+    # Du plus haut (700, ligne 2) au plus bas (150, ligne 6) ; le corps de 200 à 600.
+    assert chars(grille) == ["┈", "┈", "│", "█", "█", "█", "█", "┈"]
+    assert grille[2][0].fg == "succes"
+    egal = candles(plat(500, 500, 500), Scale(0, 1000, 1, 8, 3))
+    assert {c.fg for rangee in egal for c in rangee} == {"succes", "trait"}
+
+
+def test_aucune_livraison_sans_historique() -> None:
+    assert deliveries((), Scale(0, 100, 3, 1, 4)) == "   "
