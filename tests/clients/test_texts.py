@@ -9,7 +9,6 @@ import msgspec
 import pytest
 
 from fourx.clients.texts import (
-    duration_text,
     help_pages,
     objet,
     prix_affiches,
@@ -265,29 +264,12 @@ def test_chaque_code_a_un_texte() -> None:
     assert len(RefusalCode) == 21
 
 
-@pytest.mark.parametrize(
-    ("ticks", "attendu"),
-    [
-        (400, "400 ticks (≈ 20 min à 3 s)"),
-        (62, "62 ticks (≈ 3 min 6 s à 3 s)"),
-        (1, "1 tick (≈ 3 s à 3 s)"),
-        (0, "0 ticks (≈ 0 s à 3 s)"),
-        (20, "20 ticks (≈ 1 min à 3 s)"),
-        (1200, "1200 ticks (≈ 1 h à 3 s)"),
-        (1221, "1221 ticks (≈ 1 h 1 min 3 s à 3 s)"),
-        (1201, "1201 ticks (≈ 1 h 3 s à 3 s)"),
-    ],
-)
-def test_durees(ticks: int, attendu: str) -> None:
-    assert duration_text(ticks) == attendu
-
-
 # --- L'aide (amendement 2, Technical Plan, point 7 ter)
 
 AIDE_ATTENDUE = (
     "COMMENT JOUER",
     "Tu pilotes un vaisseau minier. Tu gagnes ta vie en trois étapes, qui prennent du temps :",
-    "1. Miner (m), dans un système qui a un gisement : remplir une cargaison vide prend {minage}.",
+    "1. Miner (m) : remplir une soute vide prend {minage}, dans un système qui a un gisement.",
     "2. Transporter (d, ou un clic sur la carte) : un saut entre deux systèmes voisins dure "
     "{saut}.",
     "3. Vendre (v), dans le système d'une station : au prix de cette station, qui "
@@ -298,7 +280,8 @@ AIDE_ATTENDUE = (
     "ailleurs, « ? ».",
     "Le temps : un tick dure environ 3 secondes à la vitesse normale, et le monde avance même si "
     "tu ne fais rien. Une alerte te prévient à l'arrivée et à la fin du minage.",
-    "Premier objectif : vendre une première cargaison. Le cadre « Prochaine étape » te guide.",
+    "Premier objectif : vendre une première cargaison. Le cadre « En cours » dit où tu en es.",
+    "Les icônes : ¤  argent · ↦  distance · ◔  durée · ◫  volume · ▼  poids",
     "Les touches :",
     "d : déplacer (liste des destinations ; Entrée envoie, Échap annule)",
     "m : miner le gisement du système",
@@ -325,17 +308,15 @@ def aide_attendue(minage: str, saut: str, dev: bool) -> tuple[str, ...]:
 
 @pytest.mark.parametrize("dev", [False, True])
 def test_aide_avec_observation(dev: bool) -> None:
-    # Capacité 100, mining_rate 10, jump_ticks 5 (tests/aide_observation.py).
-    obs = observation((navire(system=1),))
-    assert help_pages(obs, dev) == aide_attendue(
-        "10 ticks (≈ 30 s à 3 s)", "5 ticks (≈ 15 s à 3 s)", dev
-    )
+    # Capacité 210, mining_rate 10, jump_ticks 5 : 21 ticks de minage.
+    obs = observation((navire(system=1, capacity=210),))
+    assert help_pages(obs, dev) == aide_attendue("◔  2 min", "◔  1 min", dev)
 
 
 def test_aide_arrondit_le_minage_vers_le_haut() -> None:
-    petit = msgspec.structs.replace(navire(system=1), capacity=95)
+    petit = msgspec.structs.replace(navire(system=1), capacity=201)
     lignes = help_pages(observation((petit,)), False)
-    assert lignes[2].endswith("prend 10 ticks (≈ 30 s à 3 s).")
+    assert "prend ◔  2 min," in lignes[2]
 
 
 @pytest.mark.parametrize("dev", [False, True])
@@ -346,5 +327,5 @@ def test_aide_sans_observation(dev: bool) -> None:
 
 def test_aide_sans_vaisseau_du_joueur() -> None:
     assert help_pages(observation(()), False) == aide_attendue(
-        "(connue au premier tick)", "5 ticks (≈ 15 s à 3 s)", False
+        "(connue au premier tick)", "◔  1 min", False
     )

@@ -7,11 +7,12 @@ client garde sous le numéro de l'ordre, et l'observation. Le texte de `OrderRes
 par `step`, n'est pas repris.
 """
 
+from fourx.clients.units import ICONES, amount, duration
+from fourx.clients.units import duration_text as duration_text
 from fourx.policies.geometry import distances
 from fourx.schema.market import posted_price
 from fourx.schema.observation import Observation, OwnShipView, StationView
 from fourx.schema.orders import Buy, Command, CreateCharacter, Mine, Move, Sell
-from fourx.schema.protocol import NOMINAL_TICK_PERIOD_S
 from fourx.schema.results import OrderResult, RefusalCode
 
 TEXTES_FIXES = {
@@ -68,21 +69,6 @@ def sauts(n: int) -> str:
 def ticks_de_trajet(navire: OwnShipView, jump_ticks: int) -> int:
     """Ticks restants d'un trajet : le saut en cours, puis un saut complet par système restant."""
     return navire.ticks_to_next_jump + (len(navire.route) - 1) * jump_ticks
-
-
-def duration_text(ticks: int) -> str:
-    """« 400 ticks (≈ 20 min à 3 s) » : estimation à la période nominale, sans les unités nulles."""
-    secondes = round(ticks * NOMINAL_TICK_PERIOD_S)
-    heures, reste = divmod(secondes, 3600)
-    minutes, secondes = divmod(reste, 60)
-    morceaux = [
-        f"{valeur} {unite}"
-        for valeur, unite in ((heures, "h"), (minutes, "min"), (secondes, "s"))
-        if valeur
-    ]
-    estimation = " ".join(morceaux) or "0 s"
-    unite = "tick" if ticks == 1 else "ticks"
-    return f"{ticks} {unite} (≈ {estimation} à {NOMINAL_TICK_PERIOD_S:g} s)"
 
 
 def _navire(observation: Observation, command: Move | Mine | Sell | Buy) -> OwnShipView | None:
@@ -186,15 +172,14 @@ def help_pages(observation: Observation | None, dev: bool) -> tuple[str, ...]:
     minage = saut = INCONNUE
     if observation is not None:
         reglages = observation.public_tunables
-        saut = duration_text(reglages.jump_ticks)
+        saut = duration(reglages.jump_ticks).plain
         if observation.own_ships:
             capacite = observation.own_ships[0].capacity
-            minage = duration_text(-(-capacite // reglages.mining_rate))
+            minage = duration(-(-capacite // reglages.mining_rate)).plain
     lignes = [
         "COMMENT JOUER",
         "Tu pilotes un vaisseau minier. Tu gagnes ta vie en trois étapes, qui prennent du temps :",
-        "1. Miner (m), dans un système qui a un gisement : remplir une cargaison vide prend "
-        f"{minage}.",
+        f"1. Miner (m) : remplir une soute vide prend {minage}, dans un système qui a un gisement.",
         "2. Transporter (d, ou un clic sur la carte) : un saut entre deux systèmes voisins dure "
         f"{saut}.",
         "3. Vendre (v), dans le système d'une station : au prix de cette station, qui "
@@ -205,7 +190,8 @@ def help_pages(observation: Observation | None, dev: bool) -> tuple[str, ...]:
         "ailleurs, « ? ».",
         "Le temps : un tick dure environ 3 secondes à la vitesse normale, et le monde avance même "
         "si tu ne fais rien. Une alerte te prévient à l'arrivée et à la fin du minage.",
-        "Premier objectif : vendre une première cargaison. Le cadre « Prochaine étape » te guide.",
+        "Premier objectif : vendre une première cargaison. Le cadre « En cours » dit où tu en es.",
+        "Les icônes : " + " · ".join(amount(nom, nom).plain for nom in ICONES),
         "Les touches :",
         "d : déplacer (liste des destinations ; Entrée envoie, Échap annule)",
         "m : miner le gisement du système",

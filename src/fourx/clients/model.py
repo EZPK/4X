@@ -14,6 +14,7 @@ import enum
 from dataclasses import dataclass
 
 from fourx.clients.texts import minerai, objet, refusal_text, systeme, ticks_de_trajet
+from fourx.clients.units import amount
 from fourx.policies.cargo import most_abundant
 from fourx.policies.scripted_miner import mettre_a_jour
 from fourx.schema.actors import Activity
@@ -236,14 +237,15 @@ class ClientModel:
                     tick,
                     HistoryKind.SALE,
                     f"vente : {charge.quantity} {objet(observation, charge.item_id)}, "
-                    f"paiement {charge.payment}, taxe {charge.tax}",
+                    f"{amount('argent', str(charge.payment))}, "
+                    f"taxe {amount('argent', str(charge.tax))}",
                 )
             elif isinstance(charge, Purchase) and charge.ship_id in propres:
                 self._noter(
                     tick,
                     HistoryKind.SALE,
                     f"achat : {charge.quantity} {objet(observation, charge.item_id)}, "
-                    f"paiement {charge.payment}",
+                    f"{amount('argent', str(charge.payment))}",
                 )
             elif (
                 isinstance(charge, Arrived)

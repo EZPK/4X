@@ -21,10 +21,10 @@ On dirige des vaisseaux miniers dans un univers fait de systèmes reliés entre 
 Un petit monde hors ligne, généré à partir d'une graine :
 - 8 à 12 systèmes reliés en graphe, et 4 à 6 gisements ;
 - deux minerais ;
-- 2 à 3 stations, qui rachètent chaque minerai à leur propre prix fixe ;
+- 2 à 3 stations, dont les prix baissent quand on leur livre beaucoup et remontent à mesure qu'elles consomment ;
 - d'autres mineurs, pilotés par des scripts.
 
-On choisit un minerai, on envoie son vaisseau le miner, on le ramène à une station et on vend la cargaison. La vente est taxée. Un cadre « Prochaine étape » guide la première partie.
+On choisit un minerai, on envoie son vaisseau le miner, on le ramène à une station et on vend la cargaison. La vente est taxée. Le cadre « En cours » dit où en est le vaisseau.
 
 Un vaisseau voit la carte entière, les gisements et les prix. En revanche, il ne voit les autres vaisseaux et le stock des gisements que dans son système et les systèmes voisins.
 
@@ -37,7 +37,7 @@ Un vaisseau voit la carte entière, les gisements et les prix. En revanche, il n
 - Un terminal :
   - en couleurs 24 bits (truecolor) ;
   - d'au moins 120 colonnes × 36 lignes ;
-  - avec une police qui dessine les caractères Braille, qui servent à tracer les liens de la carte. Par exemple : JetBrainsMono Nerd Font.
+  - avec une police Nerd Font, pour les icônes (argent, distance, durée, volume, poids) et les liens de la carte. Par exemple : JetBrainsMono Nerd Font. Sans police Nerd Font, lancer le jeu avec `uv run python -m fourx --symboles-simples`.
 
 ### Jouer
 

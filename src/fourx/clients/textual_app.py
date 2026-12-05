@@ -1,7 +1,7 @@
 """Le client Textual : l'écran rétro.
 
 Document : docs/designs/niveau-2-m1-noyau.md, Technical Plan, point 7 bis (touches, ordres,
-alertes) et point 7 ter (disposition 120 × 36, palette, carte, prochaine étape, aide), point 6
+alertes) et point 7 ter (disposition 120 × 36, palette, carte, aide), point 6
 (fonction de rappel de vitesse) ; plan détaillé, points 23 nonies et 23 decies. `FourxApp` ne
 garde que l'affichage, la saisie en cours et les touches ; l'état du client est dans
 `ClientModel`, et chaque cadre de `frames.py` le lit. Le client ne connaît que `schema` et
@@ -31,7 +31,7 @@ from fourx.clients.frames import (
     CadreAide,
     CadreCarte,
     CadreDestinations,
-    CadreEtape,
+    CadreEnCours,
     CadreHistorique,
     CadreStations,
     CadreVaisseau,
@@ -39,11 +39,11 @@ from fourx.clients.frames import (
     destinations,
     texte_bulle,
 )
-from fourx.clients.guide import next_step
 from fourx.clients.map_view import center_on, pan, ship_position, zoom
 from fourx.clients.model import ClientModel
 from fourx.clients.palette import PALETTE
 from fourx.clients.texts import minerai, systeme
+from fourx.clients.units import choisir_symboles
 from fourx.schema.orders import Command, Mine, Move
 from fourx.schema.protocol import Connection, TickUpdate
 
@@ -91,10 +91,10 @@ def feuille_de_style() -> str:
         border-title-color: {p["texte_attenue"]};
         padding: 0 1;
     }}
-    #etape {{ height: 7; border: round {p["accent"]}; border-title-color: {p["accent"]}; }}
+    #en-cours {{ height: 5; }}
     #vaisseau {{ height: 8; }}
     #stations, #destinations {{ height: 1fr; }}
-    #destinations {{ display: none; }}
+    #destinations {{ display: none; text-wrap: nowrap; text-overflow: ellipsis; }}
     #historique {{ height: 6; }}
     #touches {{ height: 1; background: {p["cadre_clair"]}; color: {p["texte"]}; }}
     #aide, #ombre {{
@@ -128,8 +128,10 @@ class FourxApp(App[None]):
         connection: Connection,
         actor_id: int,
         set_speed: Callable[[int | None], None] | None = None,
+        symboles_simples: bool = False,
     ) -> None:
         super().__init__()
+        choisir_symboles(symboles_simples)
         self.connection = connection
         self.model = ClientModel(actor_id)
         self.set_speed = set_speed
@@ -151,7 +153,7 @@ class FourxApp(App[None]):
             with Horizontal(id="corps"):
                 yield CadreCarte()
                 with Vertical(id="droite"):
-                    yield CadreEtape()
+                    yield CadreEnCours()
                     yield CadreVaisseau()
                     yield CadreStations()
                     yield CadreDestinations()
@@ -162,7 +164,14 @@ class FourxApp(App[None]):
         yield Bulle()
 
     def on_mount(self) -> None:
-        for ident in ("#etape", "#vaisseau", "#stations", "#destinations", "#historique", "#aide"):
+        for ident in (
+            "#en-cours",
+            "#vaisseau",
+            "#stations",
+            "#destinations",
+            "#historique",
+            "#aide",
+        ):
             self.query_one(ident).add_class("cadre")
         self.placer(self.size.width, self.size.height)
         self.rafraichir()
@@ -221,7 +230,7 @@ class FourxApp(App[None]):
             petite.update(message + ("\n\n" + QUITTER if self.saisie == "quitter" else ""))
             return
         self.query_one(CadreCarte).montrer(self.model)
-        self.query_one(CadreEtape).montrer(self.model)
+        self.query_one(CadreEnCours).montrer(self.model)
         self.query_one(CadreVaisseau).montrer(self.model)
         self.query_one(CadreHistorique).montrer(self.model)
         en_liste = self.saisie == "destination"
@@ -319,9 +328,7 @@ class FourxApp(App[None]):
             self.aide = "en attente du premier tick"
             return
         if touche == "d":
-            conseil = next_step(self.model).command
-            cible = conseil.target_system_id if isinstance(conseil, Move) else navire.system_id
-            self.ouvrir_la_liste(cible)
+            self.ouvrir_la_liste(navire.system_id)
         elif touche == "m":
             ici = [d for d in obs.deposits if d.system_id == navire.system_id]
             if ici:

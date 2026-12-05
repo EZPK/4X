@@ -25,7 +25,7 @@ from fourx.clients.frames import (
     texte_barre,
     texte_bulle,
     texte_destinations,
-    texte_etape,
+    texte_en_cours,
     texte_historique,
     texte_stations,
     texte_touches,
@@ -44,6 +44,7 @@ from fourx.clients.textual_app import (
     FourxApp,
     message_petite_fenetre,
 )
+from fourx.clients.units import duration
 from fourx.schema.actors import Activity, ActorKind
 from fourx.schema.events import Arrived, Event, Payload, Sale
 from fourx.schema.ids import OrderId
@@ -128,7 +129,7 @@ async def piloter(
     fermer_l_aide: bool,
 ) -> ConnexionFactice:
     connexion = ConnexionFactice()
-    app = FourxApp(connexion, ACTEUR, set_speed)
+    app = FourxApp(connexion, ACTEUR, set_speed, symboles_simples=True)
     async with app.run_test(size=taille) as pilot:
         if obs is not None:
             await connexion.file.put(mise_a_jour(obs))
@@ -162,13 +163,11 @@ def test_d_ouvre_la_liste_des_destinations_et_entree_confirme() -> None:
         await pilot.press("d")
         assert app.query_one("#destinations").display
         assert not app.query_one("#stations").display
-        # La prochaine étape conseille d'aller miner à system_2 : la liste s'ouvre sur sa ligne.
-        assert lire(app, "#destinations").startswith("system_2 : 1 saut")
+        # La liste s'ouvre sur le système du vaisseau : rien n'y est conseillé.
+        assert lire(app, "#destinations").startswith("system_1 : ↦  0 sauts")
         assert AIDE_LISTE in lire(app, "#barre")
         await pilot.press("down", "down", "down", "up")
-        assert lire(app, "#destinations").splitlines()[0] == (
-            "system_2 : 1 saut, 5 ticks (≈ 15 s à 3 s)"
-        )
+        assert lire(app, "#destinations").splitlines()[0] == ("system_2 : ↦  1 saut   ◔  1 min")
         await pilot.press("enter")
         assert not app.query_one("#destinations").display
         assert app.query_one("#stations").display
@@ -281,13 +280,12 @@ def test_entree_acquitte_l_alerte_sans_rien_confirmer() -> None:
     )
 
     async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
-        assert lire(app, "#etape").splitlines() == [
+        assert lire(app, "#en-cours").splitlines() == [
             "arrivée : system_3",
             "Entrée : acquitter",
-            "Touche : Entrée",
         ]
         await pilot.press("m", "enter")
-        assert "arrivée" not in lire(app, "#etape")
+        assert "arrivée" not in lire(app, "#en-cours")
         assert "t840 arrivée : system_3" in lire(app, "#historique")
         await pilot.press("enter")
 
@@ -431,23 +429,22 @@ def test_chaque_etat_du_vaisseau_se_lit_dans_son_cadre(monde_12: Observation, et
         assert {"arrêt": "à l'arrêt", "route": "en route", "minage": "en minage"}[etat] in vaisseau
         if etat == "route":
             assert f"vers system_{gisement.system_id}" in vaisseau
-            assert " 62 ticks" in vaisseau.splitlines()[1]  # sur la ligne de la barre du saut
-            assert "arrivée dans ≈ 3 min 6 s à 3 s" in vaisseau
+            assert "arrivée dans ◔  4 min" in vaisseau
         if etat == "minage":
             taux = obs.public_tunables.mining_rate
             libre = navire_.capacity - 38  # 38 unités à bord
-            assert f" {-(-libre // taux)} ticks" in vaisseau.splitlines()[1]
+            assert f"fin dans {duration(-(-libre // taux))}" in vaisseau
         assert "ordre envoyé : déplacer vers system_" in vaisseau
         canevas = app.query_one(MapCanvas)
         for s in obs.systems:
             colonne, ligne = anchor(canevas.vue, canevas.positions[s.id])
             numero = canevas.grille[ligne + 1][colonne + 1 : colonne + 3]
             assert "".join(c.char for c in numero) == f"{s.id:>2}"  # au centre de son cadre
-        stations = lire(app, "#stations-texte").replace("★", "")
+        stations = lire(app, "#stations-texte")
         prix = {st.id: prix_affiches(obs, st) for st in obs.stations}
         for st in obs.stations:
             assert (
-                f"S{st.id} system_{st.system_id}  a {prix[st.id][0]}  b {prix[st.id][1]}"
+                f"S{st.id} system_{st.system_id}  a ¤  {prix[st.id][0]}  b ¤  {prix[st.id][1]}"
                 in stations
             )
         assert "Tick 7840" in lire(app, "#barre")
@@ -465,7 +462,7 @@ def test_texte_vaisseau_de_chaque_etat() -> None:
     assert texte_vaisseau(modele).plain.splitlines() == [
         "system_1  à l'arrêt",
         "activité  ░░░░░░░░░░░░░░░░░░░░",
-        "cargaison ████████████████████ 100/100",
+        "cargaison ████████████████████ ◫  100/100",
         "ore_a 30  ore_b 70",
         "aucun trajet ni minage en cours",
         "ordre envoyé : aucun",
@@ -478,10 +475,10 @@ def test_texte_vaisseau_de_chaque_etat() -> None:
     modele.send(Move(ship_id=1, target_system_id=1))
     assert texte_vaisseau(modele).plain.splitlines() == [
         "system_1  en route vers system_3",
-        "saut      ████████████░░░░░░░░ 7 ticks",  # 3 ticks sur 5 du saut en cours
-        "cargaison ░░░░░░░░░░░░░░░░░░░░ 0/100",
+        "saut      ████████████░░░░░░░░",  # 3 ticks sur 5 du saut en cours
+        "cargaison ░░░░░░░░░░░░░░░░░░░░ ◫  0/100",
         "ore_a 0  ore_b 0",
-        "arrivée dans ≈ 21 s à 3 s",
+        "arrivée dans ◔  1 min",
         "ordre envoyé : miner ore_b ; déplacer vers system_1",
     ]
     en_minage = msgspec.structs.replace(
@@ -492,10 +489,10 @@ def test_texte_vaisseau_de_chaque_etat() -> None:
     modele.on_update(mise_a_jour(observation((en_minage,), stocks=(20000, 50))))
     assert texte_vaisseau(modele).plain.splitlines() == [
         "system_3  en minage de ore_b",
-        "minage    ████████░░░░░░░░░░░░ 5 ticks",  # 38 sur 38 + 50 : le stock borne le reste
-        "cargaison ███████░░░░░░░░░░░░░ 38/100",
+        "minage    ████████░░░░░░░░░░░░",  # 38 sur 38 + 50 : le stock borne le reste
+        "cargaison ███████░░░░░░░░░░░░░ ◫  38/100",
         "ore_a 0  ore_b 38",
-        "fin dans ≈ 15 s à 3 s",
+        "fin dans ◔  1 min",
         "ordre envoyé : miner ore_b ; déplacer vers system_1",  # toujours sans résultat
     ]
 
@@ -503,7 +500,7 @@ def test_texte_vaisseau_de_chaque_etat() -> None:
 def test_les_barres_du_cadre_vaisseau_restent_visibles_avec_une_longue_duree() -> None:
     """Retour de la partie d'essai : une durée longue passait sur deux lignes et poussait la barre
     de la cargaison hors du cadre. Les barres viennent maintenant juste après l'état, et aucune
-    ligne avant l'ordre envoyé ne dépasse les 45 colonnes du cadre."""
+    ligne avant l'ordre envoyé ne dépasse les 43 colonnes du cadre."""
     en_minage = msgspec.structs.replace(
         navire(system=3, activity=Activity.MINING, cargo=(0, 125)),
         capacity=2000,
@@ -517,9 +514,9 @@ def test_les_barres_du_cadre_vaisseau_restent_visibles_avec_une_longue_duree() -
     )
     modele.on_update(mise_a_jour(obs))
     lignes = texte_vaisseau(modele).plain.splitlines()
-    assert lignes[1].endswith(" 1875 ticks") and lignes[2].endswith(" 125/2000")
-    assert lignes[4] == "fin dans ≈ 1 h 33 min 45 s à 3 s"
-    assert all(len(ligne) <= 45 for ligne in lignes[:5]), lignes
+    assert lignes[2].endswith(" ◫  125/2000")
+    assert lignes[4] == "fin dans ◔  1 h 34 min"
+    assert all(len(ligne) <= 43 for ligne in lignes[:5]), lignes
 
 
 def test_barre_de_progression() -> None:
@@ -530,19 +527,19 @@ def test_barre_de_progression() -> None:
     assert barre(0, 0) == "░" * 20
 
 
-def test_texte_stations_meilleurs_prix_et_gisements() -> None:
+def test_texte_stations_prix_et_gisements() -> None:
     modele = ClientModel(ACTEUR)
     assert texte_stations(modele).plain == ATTENTE
     modele.on_update(mise_a_jour(observation((navire(system=1),), stocks=(20000, None))))
     assert texte_stations(modele).plain.splitlines() == [
-        "S1 system_1  a 10★  b 15★",
+        "S1 system_1  a ¤  10  b ¤  15",
         "ore_a : system_2 (20000)",
         "ore_b : system_3 (?)",
     ]
     deux = avec_stations(observation((navire(system=1),)), (1, (10, 15)), (3, (20, 15)))
     modele.on_update(mise_a_jour(deux))
     lignes = texte_stations(modele).plain.splitlines()
-    assert lignes[:2] == ["S1 system_1  a 10  b 15★", "S2 system_3  a 20★  b 15★"]
+    assert lignes[:2] == ["S1 system_1  a ¤  10  b ¤  15", "S2 system_3  a ¤  20  b ¤  15"]
 
 
 def test_texte_historique_les_quatre_dernieres_et_leurs_couleurs() -> None:
@@ -561,45 +558,47 @@ def test_texte_historique_les_quatre_dernieres_et_leurs_couleurs() -> None:
     vente = evenement(Sale(ship_id=1, station_id=1, item_id=2, quantity=10, payment=150, tax=15))
     modele.on_update(mise_a_jour(observation((navire(system=1),), tick=6, evenements=(vente,))))
     texte = texte_historique(modele, 1)
-    assert texte.plain == "t6 vente : 10 ore_b, paiement 150, taxe 15"
+    assert texte.plain == "t6 vente : 10 ore_b, ¤  150, taxe ¤  15"
     etiquette = next(s for s in texte.spans if s.start == 0)
     assert PALETTE["succes"].lower() in str(etiquette.style).lower()
 
 
-def test_texte_etape() -> None:
+def test_texte_en_cours() -> None:
     modele = ClientModel(ACTEUR)
-    assert texte_etape(modele).plain == "En attente du premier tick"
+    assert texte_en_cours(modele).plain == "En attente du premier tick"
     modele.on_update(mise_a_jour(observation((navire(system=1),))))
-    assert texte_etape(modele).plain.splitlines() == [
-        "Aller miner ore_a à system_2",
-        "1 saut, 5 ticks (≈ 15 s à 3 s) ; cycle complet estimé : 20 ticks (≈ 1 min à 3 s)",
-        "Touche : d",
+    assert texte_en_cours(modele).plain.splitlines() == ["À l'arrêt à station_1", "soute vide"]
+    en_route = navire(system=1, activity=Activity.EN_ROUTE, route=(2, 3))
+    modele.on_update(mise_a_jour(observation((en_route,))))
+    assert texte_en_cours(modele).plain.splitlines() == [
+        "En route vers system_3",
+        "arrivée dans ◔  1 min",
     ]
     arrive = observation(
         (navire(system=3),), tick=840, evenements=(evenement(Arrived(ship_id=1, system_id=3)),)
     )
     modele.on_update(mise_a_jour(arrive))
-    texte = texte_etape(modele)
+    texte = texte_en_cours(modele)
     assert texte.plain.splitlines()[0] == "arrivée : system_3"
-    assert PALETTE["vaisseau"].lower() in str(texte.style).lower()
+    assert PALETTE["vaisseau"].lower() in str(texte.spans[0].style).lower()
 
 
 def test_destinations_et_fenetre_de_la_liste() -> None:
     obs = observation((navire(system=1),), stocks=(20000, None))
-    assert destinations(obs, 1) == [
-        (1, "[1] system_1  0 sauts  S1"),
-        (2, "[2] system_2  1 saut  ore_a (20000)"),
-        (3, "[3] system_3  2 sauts  ore_b (?)"),
+    assert [(i, t.plain) for i, t in destinations(obs, 1)] == [
+        (1, "[1] system_1  ↦  0 sauts  S1"),
+        (2, "[2] system_2  ↦  1 saut  ore_a (20000)"),
+        (3, "[3] system_3  ↦  2 sauts  ore_b (?)"),
     ]
     modele = ClientModel(ACTEUR)
-    assert texte_destinations(modele, 0, 5) == ATTENTE
+    assert texte_destinations(modele, 0, 5).plain == ATTENTE
     modele.on_update(mise_a_jour(obs))
-    assert texte_destinations(modele, 2, 3).splitlines() == [
-        "system_3 : 2 sauts, 10 ticks (≈ 30 s à 3 s)",
-        "  [2] system_2  1 saut  ore_a (20000)",
-        "> [3] system_3  2 sauts  ore_b (?)",
+    assert texte_destinations(modele, 2, 3).plain.splitlines() == [
+        "system_3 : ↦  2 sauts   ◔  1 min",
+        "  [2] system_2  ↦  1 saut  ore_a (20000)",
+        "> [3] system_3  ↦  2 sauts  ore_b (?)",
     ]
-    assert len(texte_destinations(modele, 0, 0).splitlines()) == 4
+    assert len(texte_destinations(modele, 0, 0).plain.splitlines()) == 4
     isole = msgspec.structs.replace(
         obs,
         systems=(
@@ -609,8 +608,8 @@ def test_destinations_et_fenetre_de_la_liste() -> None:
         ),
     )
     modele.on_update(mise_a_jour(isole))
-    assert texte_destinations(modele, 2, 0).splitlines()[0] == "system_3 : inaccessible"
-    assert destinations(isole, 1)[2] == (3, "[3] system_3  ?  ore_b (?)")
+    assert texte_destinations(modele, 2, 0).plain.splitlines()[0] == "system_3 : inaccessible"
+    assert destinations(isole, 1)[2][1].plain == "[3] system_3  ↦  ?  ore_b (?)"
 
 
 def test_texte_barre() -> None:
@@ -618,7 +617,7 @@ def test_texte_barre() -> None:
     assert texte_barre(modele, None, "").plain == " Tick — │ Solde —\n "
     modele.on_update(mise_a_jour(observation((navire(),), tick=840, solde=1500)))
     assert texte_barre(modele, "×10", "aide").plain == (
-        " Tick 840 (≈ 42 min à 3 s) │ Solde 1500 │ dev ×10\n aide"
+        " Tick 840  ◔  42 min │ ¤  1 500 │ dev ×10\n aide"
     )
 
 
@@ -642,14 +641,14 @@ def test_disposition_en_120_x_36() -> None:
         assert place(app, "#carte-entete") == (1, 3, 70, 1)
         assert place(app, "#carte-canevas") == (1, 4, 70, 23)  # la carte minimale
         assert place(app, "#carte-legende") == (1, 27, 70, 1)
-        assert place(app, "#etape") == (73, 2, 47, 7)
-        assert place(app, "#vaisseau") == (73, 9, 47, 8)
-        assert place(app, "#stations") == (73, 17, 47, 12)
+        assert place(app, "#en-cours") == (73, 2, 47, 5)
+        assert place(app, "#vaisseau") == (73, 7, 47, 8)
+        assert place(app, "#stations") == (73, 15, 47, 14)
         assert place(app, "#historique") == (0, 29, 120, 6)
         assert place(app, "#touches") == (0, 35, 120, 1)
         assert lire(app, "#touches") == " d déplacer · m miner · v vendre · h aide · q quitter"
         await pilot.press("d")
-        assert place(app, "#destinations") == (73, 17, 47, 12)
+        assert place(app, "#destinations") == (73, 15, 47, 14)
         assert lire(app, "#touches") == " ↑↓ choisir · Entrée confirmer · Échap annuler"
 
     jouer(observation((navire(system=1),)), scenario)
@@ -659,8 +658,8 @@ def test_au_dela_de_120_x_36_la_carte_et_les_stations_grandissent() -> None:
     async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
         assert place(app, "#carte") == (0, 2, 92, 33)
         assert place(app, "#carte-canevas") == (1, 4, 90, 29)
-        assert place(app, "#etape") == (93, 2, 47, 7)
-        assert place(app, "#stations") == (93, 17, 47, 18)
+        assert place(app, "#en-cours") == (93, 2, 47, 5)
+        assert place(app, "#stations") == (93, 15, 47, 20)
 
     jouer(observation((navire(system=1),)), scenario, taille=(140, 42))
 
@@ -716,7 +715,7 @@ def test_l_aide_s_ouvre_au_lancement_centree_avec_son_ombre() -> None:
         assert place(app, "#ombre") == (17, 5, 90, 28)
         texte = lire(app, "#aide-texte").splitlines()
         assert texte[0] == "COMMENT JOUER"
-        assert texte[2].endswith("prend 10 ticks (≈ 30 s à 3 s).")
+        assert "prend ◔  1 min," in texte[2]
         assert texte[-1] == "Entrée, Échap ou h : fermer"
         assert lire(app, "#touches") == " ↑↓ défiler · Entrée, Échap ou h fermer"
         await pilot.press("escape")
@@ -771,7 +770,7 @@ def test_entree_ferme_l_aide_avant_l_alerte() -> None:
         await pilot.press("enter")
         assert not app.aide_ouverte
         assert len(app.model.alerts) == 1
-        assert lire(app, "#etape").startswith("arrivée : system_3")
+        assert lire(app, "#en-cours").startswith("arrivée : system_3")
         await pilot.press("enter")
         assert len(app.model.alerts) == 0
 
@@ -791,11 +790,11 @@ def test_les_touches_du_mode_developpement_restent_actives_dans_l_aide() -> None
     assert appels == [10, None]
 
 
-def test_le_cadre_prochaine_etape_suit_le_modele() -> None:
+def test_le_cadre_en_cours_suit_le_modele() -> None:
     async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
-        assert lire(app, "#etape").splitlines()[0] == "Aller miner ore_a à system_2"
-        await pilot.press("d", "enter")
-        assert lire(app, "#etape").splitlines()[0] == "Ordre envoyé : déplacer vers system_2"
+        assert lire(app, "#en-cours").splitlines()[0] == "À l'arrêt à station_1"
+        await pilot.press("d", "down", "enter")
+        assert lire(app, "#en-cours").splitlines()[0] == "Ordre envoyé : déplacer vers system_2"
 
     jouer(observation((navire(system=1),)), scenario)
 
@@ -810,10 +809,10 @@ def souris(
     return classe(canevas, x, y, 0, 0, bouton, False, False, False, region.x + x, region.y + y)
 
 
-def test_d_ouvre_la_liste_sur_le_vaisseau_sans_conseil_de_deplacement() -> None:
+def test_d_ouvre_la_liste_sur_le_systeme_du_vaisseau() -> None:
     async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
-        await pilot.press("d")  # conseil : miner ici, dans system_2
-        assert lire(app, "#destinations").startswith("system_2 : 0 sauts")
+        await pilot.press("d")
+        assert lire(app, "#destinations").startswith("system_2 : ↦  0 sauts")
 
     jouer(observation((navire(system=2),)), scenario)
 
@@ -908,16 +907,16 @@ def test_le_survol_montre_la_bulle_et_le_clic_ouvre_la_liste() -> None:
         await pilot.pause()
         bulle = app.query_one("#bulle")
         assert bulle.display
-        assert lire(app, "#bulle") == texte_bulle(app.model, 3)
+        assert lire(app, "#bulle") == texte_bulle(app.model, 3).plain
         assert lire(app, "#bulle").splitlines() == [
             "system_3",
             "gisement de ore_b, stock 20000",
-            "2 sauts, 10 ticks (≈ 30 s à 3 s)",
+            "↦  2 sauts   ◔  1 min",
         ]
         assert canevas.grille[ligne + 1][colonne + 2].bg == "accent"
         await pilot.click(MapCanvas, offset=(colonne + 3, ligne + 2))
         assert app.saisie == "destination"
-        assert lire(app, "#destinations").startswith("system_3 : 2 sauts")
+        assert lire(app, "#destinations").startswith("system_3 : ↦  2 sauts")
         await pilot.press("escape")
         colonne, ligne = anchor(canevas.vue, canevas.positions[1])
         await pilot.click(MapCanvas, offset=(colonne + 1, ligne + 1))
@@ -945,21 +944,25 @@ def test_le_clic_est_ignore_pendant_l_aide_et_une_saisie() -> None:
 
 def test_texte_bulle() -> None:
     modele = ClientModel(ACTEUR)
-    assert texte_bulle(modele, 1) == ATTENTE
+    assert texte_bulle(modele, 1).plain == ATTENTE
     modele.on_update(mise_a_jour(observation((navire(system=1),), stocks=(20000, None))))
-    assert texte_bulle(modele, 1).splitlines() == ["system_1", "S1 (a 10 ; b 15)", "déjà ici"]
-    assert texte_bulle(modele, 3).splitlines() == [
+    assert texte_bulle(modele, 1).plain.splitlines() == [
+        "system_1",
+        "S1  a ¤  10  b ¤  15",
+        "déjà ici",
+    ]
+    assert texte_bulle(modele, 3).plain.splitlines() == [
         "system_3",
         "gisement de ore_b, stock ?",
-        "2 sauts, 10 ticks (≈ 30 s à 3 s)",
+        "↦  2 sauts   ◔  1 min",
     ]
     en_route = msgspec.structs.replace(
         navire(system=1, activity=Activity.EN_ROUTE, route=(2, 3)), ticks_to_next_jump=2
     )
     modele.on_update(mise_a_jour(observation((en_route,))))
-    assert texte_bulle(modele, 1).splitlines()[-1] == "1 saut, 7 ticks (≈ 21 s à 3 s)"
-    assert texte_bulle(modele, 2).splitlines()[-1] == "0 sauts, 2 ticks (≈ 6 s à 3 s)"
-    assert texte_bulle(modele, 3).splitlines()[-1] == "1 saut, 7 ticks (≈ 21 s à 3 s)"
+    assert texte_bulle(modele, 1).plain.splitlines()[-1] == "↦  1 saut   ◔  1 min"
+    assert texte_bulle(modele, 2).plain.splitlines()[-1] == "↦  0 sauts   ◔  1 min"
+    assert texte_bulle(modele, 3).plain.splitlines()[-1] == "↦  1 saut   ◔  1 min"
 
 
 def test_rien_de_l_application_n_importe_le_serveur() -> None:

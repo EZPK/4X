@@ -15,10 +15,12 @@ route.
 """
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from fourx.clients.model import ClientModel
 from fourx.clients.texts import minerai, prix_affiches, systeme
+from fourx.clients.units import amount
 from fourx.policies.geometry import distances
 from fourx.schema.actors import Activity
 from fourx.schema.market import NOMBRE_DE_MINERAIS
@@ -274,21 +276,27 @@ class _Grille:
         )
 
 
-def _etiquette(grille: _Grille, colonne: int, ligne: int, mots: list[tuple[str, str]]) -> None:
-    """Une ligne d'étiquette : des mots entiers, séparés d'une espace qui doit elle aussi tomber sur
-    une case libre ; un mot qui ne tient pas avant la première case occupée est remplacé par « … »
-    (s'il reste une case libre), et les suivants ne sont pas écrits."""
+def _etiquette(
+    grille: _Grille, colonne: int, ligne: int, mots: Sequence[tuple[tuple[str, str], ...]]
+) -> None:
+    """Une ligne d'étiquette : des mots entiers, faits de morceaux (texte, couleur) et séparés d'une
+    espace qui doit elle aussi tomber sur une case libre ; un mot qui ne tient pas avant la première
+    case occupée est remplacé par « … » (s'il reste une case libre), et les suivants ne sont pas
+    écrits."""
     curseur = colonne
-    for mot, fg in mots:
+    for morceaux in mots:
+        longueur = sum(len(texte) for texte, _ in morceaux)
         debut = curseur - 1 if curseur > colonne else curseur  # l'espace qui le sépare compris
         # La première case occupée ; hors de la carte, toute case l'est.
         cases = range(debut, grille.view.width + 1)
         limite = next((c for c in cases if grille.occupee(c, ligne)), debut)
-        if curseur + len(mot) <= limite:
+        if curseur + longueur <= limite:
             if debut < curseur:
                 grille.ecrire(debut, ligne, " ", "texte")
-            grille.mot(curseur, ligne, mot, fg)
-            curseur += len(mot) + 1
+            for texte, fg in morceaux:
+                grille.mot(curseur, ligne, texte, fg)
+                curseur += len(texte)
+            curseur += 1
             continue
         place = curseur if curseur < limite else debut
         if place < limite:
@@ -378,14 +386,17 @@ def render(
     if zoome:
         for ident in sorted(places):
             colonne, ligne = anchor(view, places[ident])
-            _etiquette(grille, colonne + LARGEUR_CADRE + 1, ligne + 1, [(systeme(ident), "texte")])
+            _etiquette(
+                grille, colonne + LARGEUR_CADRE + 1, ligne + 1, [((systeme(ident), "texte"),)]
+            )
             for st in sorted(obs.stations, key=lambda st: st.id):
                 if st.system_id == ident:
                     prix = prix_affiches(obs, st)[:NOMBRE_DE_MINERAIS]
-                    mots = [
-                        (f"{chr(ord('a') + rang)}{p}", f"ore_{chr(ord('a') + rang)}")
-                        for rang, p in enumerate(prix)
-                    ]
+                    mots = []
+                    for rang, p in enumerate(prix):
+                        lettre = chr(ord("a") + rang)
+                        valeur = amount("argent", p).plain
+                        mots.append(((f"{lettre} ", f"ore_{lettre}"), (valeur, "vaisseau")))
                     _etiquette(grille, colonne + LARGEUR_CADRE + 3, ligne, mots)
     # Le vaisseau en route, sur son lien : à la case de sa fraction, ou à la première case libre
     # qui la suit sur le trait (il ne cache ni un cadre ni une étiquette).

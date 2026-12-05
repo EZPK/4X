@@ -225,7 +225,7 @@ def test_une_vente_dans_l_historique() -> None:
     )
     modele.on_update(mise_a_jour(observation((navire(system=1),), evenements=(vente, autre))))
     assert modele.history == (
-        HistoryEntry(7, HistoryKind.SALE, "vente : 100 ore_b, paiement 1500, taxe 150"),
+        HistoryEntry(7, HistoryKind.SALE, "vente : 100 ore_b, ¤  1500, taxe ¤  150"),
     )
 
 
@@ -236,7 +236,7 @@ def test_un_achat_dans_l_historique() -> None:
         Purchase(ship_id=2, station_id=1, item_id=1, quantity=5, payment=50), acteur=2
     )
     modele.on_update(mise_a_jour(observation((navire(system=1),), evenements=(achat, autre))))
-    assert modele.history == (HistoryEntry(7, HistoryKind.SALE, "achat : 10 ore_b, paiement 150"),)
+    assert modele.history == (HistoryEntry(7, HistoryKind.SALE, "achat : 10 ore_b, ¤  150"),)
 
 
 def test_alerte_d_arrivee_seulement_quand_la_route_est_vide() -> None:

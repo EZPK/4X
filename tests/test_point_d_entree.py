@@ -71,6 +71,8 @@ def test_options_de_lancement() -> None:
         Path("runs"),
         False,
     )
+    assert not defaut.symboles_simples
+    assert analyser(["--symboles-simples"]).symboles_simples
     options = analyser(["--dev", "--graine", "7", "--periode", "0.5", "--runs", "ailleurs"])
     assert (options.graine, options.periode, options.runs, options.dev) == (
         7,

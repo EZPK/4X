@@ -1,4 +1,5 @@
-"""Point de départ du jeu : `python -m fourx [--graine N] [--periode S] [--runs DOSSIER] [--dev]`.
+"""Point de départ du jeu : `python -m fourx [--graine N] [--periode S] [--runs DOSSIER] [--dev]
+[--symboles-simples]`.
 
 Document : docs/designs/niveau-2-m1-noyau.md, Technical Plan, points 1 et 6 ; plan détaillé,
 points 22, 23 quater et 23 quinquies. Ce module, à la racine du paquet, est le seul qui relie
@@ -47,7 +48,9 @@ def annoncer(graine: int, dossier: Path) -> None:
     print(f"Dossier de la partie : {dossier}")
 
 
-async def jouer(graine: int, periode: float, runs_dir: Path, dev: bool) -> None:
+async def jouer(
+    graine: int, periode: float, runs_dir: Path, dev: bool, symboles_simples: bool
+) -> None:
     tunables = load_tunables()
     game = Game(runs_dir, graine, tunables, period_s=periode)
     annoncer(graine, game.run_dir)
@@ -59,7 +62,7 @@ async def jouer(graine: int, periode: float, runs_dir: Path, dev: bool) -> None:
     ]
     try:
         set_speed = fonction_de_vitesse(game, periode) if dev else None
-        await FourxApp(game.connect(humain), humain, set_speed).run_async()
+        await FourxApp(game.connect(humain), humain, set_speed, symboles_simples).run_async()
     finally:
         for tache in taches:
             tache.cancel()
@@ -85,13 +88,18 @@ def analyser(arguments: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="mode développement : pause, accélération, avance jusqu'à la prochaine alerte",
     )
+    analyseur.add_argument(
+        "--symboles-simples",
+        action="store_true",
+        help="remplace les icônes, qui demandent une police Nerd Font, par des symboles ordinaires",
+    )
     return analyseur.parse_args(arguments)
 
 
 def principal() -> None:
     options = analyser()
     graine = options.graine if options.graine is not None else secrets.randbelow(2**31)
-    asyncio.run(jouer(graine, options.periode, options.runs, options.dev))
+    asyncio.run(jouer(graine, options.periode, options.runs, options.dev, options.symboles_simples))
 
 
 if __name__ == "__main__":

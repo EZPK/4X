@@ -266,8 +266,8 @@ def test_etiquettes_a_partir_du_zoom_2() -> None:
     positions = {1: (0.3, 0.45), 2: (0.5, 0.45), 3: (0.6932, 0.45)}
     grille = render(vue, positions, modele, None)
     # system_1 en (7, 9), S1 en 11 et 12, ses prix à partir de 14 ; le libellé en 12.
-    assert texte(grille, 9, 11, 21) == "S1 a10 b15"
-    assert grille[9][14].fg == "ore_a" and grille[9][18].fg == "ore_b"
+    assert texte(grille, 9, 11, 29) == "S1 a ¤  10 b ¤  15"
+    assert [grille[9][x].fg for x in (14, 16, 22, 24)] == ["ore_a", "vaisseau", "ore_b", "vaisseau"]
     assert texte(grille, 10, 12, 20) == "system_1"
     # system_2 en (35, 9) : le libellé en 40, le minerai et le stock sous le cadre.
     assert texte(grille, 10, 40, 48) == "system_2"
@@ -278,23 +278,23 @@ def test_etiquettes_a_partir_du_zoom_2() -> None:
 
 def test_un_mot_ne_coupe_jamais_un_nombre() -> None:
     vue = View(2, (0.5, 0.5), 70, 23)
-    # Le cadre de system_2 occupe la colonne 19 de la ligne 9 : « b15 » n'y tient pas.
-    positions = {1: (0.3, 0.45), 2: (0.3858, 0.424), 3: (0.9, 0.9)}
+    # Le cadre de system_2 occupe la colonne 23 de la ligne 9 : le prix de b n'y tient pas.
+    positions = {1: (0.3, 0.45), 2: (0.4144, 0.424), 3: (0.9, 0.9)}
     grille = render(vue, positions, a_l_arret(), None)
-    assert texte(grille, 9, 14, 17) == "a10"
-    assert grille[9][18] == Cell("…", "texte_attenue", "fond")
-    assert "b" not in texte(grille, 9, 14, 19)
+    assert texte(grille, 9, 14, 21) == "a ¤  10"
+    assert grille[9][22] == Cell("…", "texte_attenue", "fond")
+    assert "b" not in texte(grille, 9, 14, 23)
 
 
 def test_l_espace_entre_deux_mots_ne_couvre_jamais_une_case_occupee() -> None:
     grille = _Grille(View(0, (0.5, 0.5), 30, 1))
     grille.ecrire(2, 0, "X", "texte")  # juste après le premier mot
-    _etiquette(grille, 0, 0, [("ab", "texte"), ("cd", "texte")])
+    _etiquette(grille, 0, 0, [(("ab", "texte"),), (("cd", "texte"),)])
     ligne = grille.rendre()[0]
     assert "".join(c.char for c in ligne[:5]) == "abX  "  # « cd » n'est pas écrit au-delà
     libre = _Grille(View(0, (0.5, 0.5), 30, 1))
     libre.ecrire(5, 0, "X", "texte")
-    _etiquette(libre, 0, 0, [("ab", "texte"), ("cd", "texte")])
+    _etiquette(libre, 0, 0, [(("ab", "texte"),), (("cd", "texte"),)])
     assert "".join(c.char for c in libre.rendre()[0][:6]) == "ab cdX"
 
 

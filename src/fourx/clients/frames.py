@@ -21,8 +21,8 @@ from textual.strip import Strip
 from textual.widget import Widget
 from textual.widgets import Static
 
+from fourx.clients.current import current
 from fourx.clients.force_layout import force_layout
-from fourx.clients.guide import next_step
 from fourx.clients.map_view import (
     ZOOMS,
     Cell,
@@ -36,15 +36,15 @@ from fourx.clients.map_view import (
 )
 from fourx.clients.model import ClientModel, HistoryKind, decrire
 from fourx.clients.palette import PALETTE, role_objet
-from fourx.clients.texts import duration_text, help_pages, minerai, prix_affiches, station, systeme
+from fourx.clients.texts import help_pages, minerai, prix_affiches, sauts, station, systeme
+from fourx.clients.units import amount, duration
 from fourx.policies.geometry import distances
 from fourx.schema.actors import Activity
-from fourx.schema.market import NOMBRE_DE_MINERAIS, posted_price, room_for, used_volume
-from fourx.schema.observation import Observation, OwnShipView
+from fourx.schema.market import NOMBRE_DE_MINERAIS, room_for, used_volume
+from fourx.schema.observation import Observation, OwnShipView, StationView
 
 ATTENTE = "En attente du premier tick…"
 LARGEUR_BARRE = 20
-NOMS_DES_TOUCHES = {"enter": "Entrée", "escape": "Échap", "space": "Espace"}
 COULEURS_DE_L_HISTORIQUE = {
     HistoryKind.ORDER: "accent",
     HistoryKind.SALE: "succes",
@@ -89,62 +89,62 @@ def texte_legende_carte() -> Text:
     return texte
 
 
-def texte_bulle(model: ClientModel, ident: int) -> str:
-    """La bulle d'un système survolé : son libellé, ses sites, le stock (ou « ? »), et la distance
-    en sauts, en ticks et en ≈ minutes depuis le vaisseau (pendant un saut, depuis `route[0]`,
-    plus `ticks_to_next_jump`) ; « déjà ici » sur le système du vaisseau."""
+def _ajouter_prix(texte: Text, obs: Observation, vue: StationView) -> None:
+    """Les prix des minerais dans une station : « a », l'icône de l'argent, le prix."""
+    for rang, prix in enumerate(prix_affiches(obs, vue)[:NOMBRE_DE_MINERAIS]):
+        lettre = chr(ord("a") + rang)
+        texte.append(f"  {lettre} ", style=couleur(f"ore_{lettre}"))
+        texte.append_text(amount("argent", prix))
+
+
+def trajet(n: int, ticks: int) -> Text:
+    """La distance et la durée d'un trajet."""
+    return Text.assemble(amount("distance", sauts(n)), "   ", duration(ticks))
+
+
+def texte_bulle(model: ClientModel, ident: int) -> Text:
+    """La bulle d'un système survolé : son libellé, ses sites, le stock (ou « ? »), puis la distance
+    et la durée du trajet depuis le vaisseau (pendant un saut, depuis `route[0]`, plus
+    `ticks_to_next_jump`) ; « déjà ici » sur le système du vaisseau."""
     obs = model.observation
     if obs is None:
-        return ATTENTE
-    lignes = [systeme(ident)]
-    sites = [
-        f"{station(st.id)} ("
-        + " ; ".join(
-            f"{lettre} {prix}" for lettre, prix in zip("ab", prix_affiches(obs, st), strict=False)
-        )
-        + ")"
-        for st in obs.stations
-        if st.system_id == ident
-    ]
-    sites += [
-        f"gisement de {minerai(d.ore_id)}, stock {'?' if d.stock is None else d.stock}"
-        for d in obs.deposits
-        if d.system_id == ident
-    ]
-    lignes += sites or ["aucun site"]
+        return Text(ATTENTE)
+    texte = Text(systeme(ident))
+    ici = [st for st in obs.stations if st.system_id == ident]
+    gisements = [d for d in obs.deposits if d.system_id == ident]
+    for st in ici:
+        texte.append("\n" + station(st.id))
+        _ajouter_prix(texte, obs, st)
+    for d in gisements:
+        stock = "?" if d.stock is None else d.stock
+        texte.append(f"\ngisement de {minerai(d.ore_id)}, stock {stock}")
+    if not ici and not gisements:
+        texte.append("\naucun site")
     navire = model.vaisseau()
     if navire is None:
-        return "\n".join(lignes)
-    saut = obs.public_tunables.jump_ticks
-    en_route = navire.activity is Activity.EN_ROUTE and bool(navire.route)
-    if en_route:
+        return texte
+    texte.append("\n")
+    if navire.activity is Activity.EN_ROUTE and navire.route:
         depart, deja = navire.route[0], navire.ticks_to_next_jump
+    elif ident == navire.system_id:
+        return texte.append("déjà ici")
     else:
         depart, deja = navire.system_id, 0
-    if not en_route and ident == navire.system_id:
-        lignes.append("déjà ici")
-        return "\n".join(lignes)
     n = distances(obs.systems, depart).get(ident)
     if n is None:
-        lignes.append("inaccessible")
-    else:
-        texte = f"{n} saut" + ("" if n == 1 else "s")
-        lignes.append(f"{texte}, {duration_text(deja + n * saut)}")
-    return "\n".join(lignes)
+        return texte.append("inaccessible")
+    return texte.append_text(trajet(n, deja + n * obs.public_tunables.jump_ticks))
 
 
-def texte_etape(model: ClientModel) -> Text:
-    """La prochaine étape : son titre (en couleur `vaisseau` pour une alerte), son détail et ses
-    touches, par leur nom français."""
-    etape = next_step(model)
-    alerte = etape.keys == ("enter",) and bool(model.alerts)
-    texte = Text(etape.title, style=f"bold {couleur('vaisseau' if alerte else 'texte')}")
-    if etape.detail:
-        texte.append("\n" + etape.detail, style=couleur("texte_attenue"))
-    if etape.keys:
-        noms = " ".join(NOMS_DES_TOUCHES.get(k, k) for k in etape.keys)
-        texte.append("\nTouche : ", style=couleur("texte_attenue"))
-        texte.append(noms, style=f"bold {couleur('accent')}")
+def texte_en_cours(model: ClientModel) -> Text:
+    """Où en est le joueur ; une alerte est en couleur `vaisseau`."""
+    en_cours = current(model)
+    role = "vaisseau" if en_cours.alert else "texte"
+    texte = Text.assemble((en_cours.title, f"bold {couleur(role)}"))
+    if en_cours.detail:
+        texte.append("\n" + en_cours.detail, style=couleur("texte_attenue"))
+    if en_cours.ticks is not None:
+        texte.append(" ").append_text(duration(en_cours.ticks))
     return texte
 
 
@@ -175,11 +175,10 @@ def _progres(model: ClientModel, navire: OwnShipView) -> tuple[str, int, int]:
 
 
 def texte_vaisseau(model: ClientModel) -> Text:
-    """Le cadre Vaisseau, six lignes : l'état ; la barre du saut ou du minage en cours, et les
-    ticks restants ; la barre de la cargaison ; sa composition ; l'estimation de la durée
-    restante ; l'ordre envoyé. Les barres viennent juste après l'état : une ligne trop longue pour
-    le cadre, qui passe sur deux lignes, ne les pousse jamais hors du cadre ; seul l'ordre envoyé,
-    en dernier, peut être long."""
+    """Le cadre Vaisseau, six lignes : l'état ; la barre du saut ou du minage en cours ; la barre
+    de la cargaison ; sa composition ; la durée restante ; l'ordre envoyé. Les barres viennent juste
+    après l'état : une ligne trop longue pour le cadre, qui passe sur deux lignes, ne les pousse
+    jamais hors du cadre ; seul l'ordre envoyé, en dernier, peut être long."""
     navire = model.vaisseau()
     if model.observation is None or navire is None:
         return Text(ATTENTE)
@@ -197,23 +196,21 @@ def texte_vaisseau(model: ClientModel) -> Text:
     libelle, fait, total = _progres(model, navire)
     texte.append(f"{libelle:<10}", style=couleur("texte_attenue"))
     _ajouter_barre(texte, fait, total)
-    if restants is not None:
-        unite = "tick" if restants == 1 else "ticks"
-        texte.append(f" {restants} {unite}", style=couleur("texte"))
     texte.append("\ncargaison ", style=couleur("texte_attenue"))
     charge = used_volume(navire.cargo, objets)
     _ajouter_barre(texte, charge, navire.capacity)
-    texte.append(f" {charge}/{navire.capacity}\n", style=couleur("texte"))
+    texte.append(" ").append_text(amount("volume", f"{charge}/{navire.capacity}")).append("\n")
     for rang, q in enumerate(navire.cargo):
         if rang:
             texte.append("  ")
         cle = objets[rang].key
         texte.append(f"{cle} {q}", style=couleur(role_objet(cle)))
-    if restants is None or not debut_estimation:
-        estimation = "aucun trajet ni minage en cours"
+    if restants is None:
+        texte.append("\naucun trajet ni minage en cours", style=couleur("texte_attenue"))
     else:
-        estimation = f"{debut_estimation} {duration_text(restants).split(' (', 1)[1][:-1]}"
-    texte.append(f"\n{estimation}\n", style=couleur("texte_attenue"))
+        texte.append(f"\n{debut_estimation} ", style=couleur("texte_attenue"))
+        texte.append_text(duration(restants))
+    texte.append("\n")
     envoyes = [decrire(c, model.observation) for _, c in model.pending]
     texte.append("ordre envoyé : " + (" ; ".join(envoyes) if envoyes else "aucun"))
     return texte
@@ -226,36 +223,17 @@ def _ajouter_barre(texte: Text, fait: int, total: int) -> None:
     texte.append(trace[pleines:], style=couleur("trait_faible"))
 
 
-def _meilleurs_prix(obs: Observation) -> list[list[int]]:
-    """Par minerai, les stations au plus haut prix affiché."""
-    publics = obs.public_tunables
-    resultat = []
-    for rang, o in enumerate(publics.items[:NOMBRE_DE_MINERAIS]):
-        prix = {
-            s.id: posted_price(o.base_prices[s.id - 1], s.stocks[rang], publics.price_rules)
-            for s in obs.stations
-        }
-        resultat.append([s for s in prix if prix[s] == max(prix.values())])
-    return resultat
-
-
 def texte_stations(model: ClientModel) -> Text:
-    """Une ligne par station, le meilleur prix de chaque minerai marqué ★ (toutes les stations à
-    égalité le sont) ; puis, par minerai, les systèmes de ses gisements et leur stock, « ? » hors
-    de portée."""
+    """Une ligne par station et ses prix ; puis, par minerai, les systèmes de ses gisements et leur
+    stock, « ? » hors de portée. Rien ne désigne la meilleure station (J1, objectif 10)."""
     obs = model.observation
     if obs is None:
         return Text(ATTENTE)
-    meilleurs = _meilleurs_prix(obs)
     texte = Text()
     for s in obs.stations:
         texte.append(f"{station(s.id)} ", style=f"bold {couleur('station')}")
         texte.append(systeme(s.system_id), style=couleur("texte"))
-        for rang, prix in enumerate(prix_affiches(obs, s)[:NOMBRE_DE_MINERAIS]):
-            lettre = chr(ord("a") + rang)
-            texte.append(f"  {lettre} {prix}", style=couleur(f"ore_{lettre}"))
-            if s.id in meilleurs[rang]:
-                texte.append("★", style=couleur("succes"))
+        _ajouter_prix(texte, obs, s)
         texte.append("\n")
     for rang in range(2):
         lieux = [
@@ -284,8 +262,9 @@ def texte_historique(model: ClientModel, nombre: int = 4) -> Text:
     return texte
 
 
-def destinations(observation: Observation, depart: int) -> list[tuple[int, str]]:
-    """Chaque système, avec ses sites ; le stock des gisements proches, « ? » pour les autres."""
+def destinations(observation: Observation, depart: int) -> list[tuple[int, Text]]:
+    """Chaque système, sa distance et ses sites ; le stock des gisements proches, « ? » pour les
+    autres."""
     lignes = []
     dist = distances(observation.systems, depart)
     for s in observation.systems:
@@ -295,36 +274,38 @@ def destinations(observation: Observation, depart: int) -> list[tuple[int, str]]
             for d in observation.deposits
             if d.system_id == s.id
         ]
-        sauts = dist.get(s.id)
-        loin = "?" if sauts is None else f"{sauts} saut" + ("" if sauts == 1 else "s")
-        lignes.append((s.id, f"[{s.id}] {systeme(s.id)}  {loin}  {' '.join(sites)}".rstrip()))
+        n = dist.get(s.id)
+        ligne = Text.assemble(f"[{s.id}] {systeme(s.id)}  ", amount("distance", _loin(n)))
+        lignes.append((s.id, ligne.append("".join(f"  {site}" for site in sites))))
     return lignes
 
 
-def texte_destinations(model: ClientModel, choix: int, hauteur: int) -> str:
-    """Pour la ligne choisie, sauts, ticks et ≈ minutes ; puis la liste des destinations, dont
-    une fenêtre de `hauteur` − 1 lignes suit la ligne choisie (toute la liste si la hauteur
+def _loin(n: int | None) -> str:
+    return "?" if n is None else sauts(n)
+
+
+def texte_destinations(model: ClientModel, choix: int, hauteur: int) -> Text:
+    """Pour la ligne choisie, la distance et la durée du trajet ; puis la liste des destinations,
+    dont une fenêtre de `hauteur` − 1 lignes suit la ligne choisie (toute la liste si la hauteur
     n'est pas encore connue)."""
     obs = model.observation
     navire = model.vaisseau()
     if obs is None or navire is None:
-        return ATTENTE
+        return Text(ATTENTE)
     lignes = destinations(obs, navire.system_id)
     cible = lignes[choix][0]
-    sauts = distances(obs.systems, navire.system_id).get(cible)
-    if sauts is None:
-        tete = f"{systeme(cible)} : inaccessible"
+    n = distances(obs.systems, navire.system_id).get(cible)
+    texte = Text(f"{systeme(cible)} : ")
+    if n is None:
+        texte.append("inaccessible")
     else:
-        cout = duration_text(sauts * obs.public_tunables.jump_ticks)
-        tete = f"{systeme(cible)} : {sauts} saut{'' if sauts == 1 else 's'}, {cout}"
+        texte.append_text(trajet(n, n * obs.public_tunables.jump_ticks))
     place = max(hauteur - 1, 1) if hauteur > 0 else len(lignes)
     premier = min(max(choix - place // 2, 0), max(len(lignes) - place, 0))
-    fenetre = [
-        ("> " if i == choix else "  ") + ligne
-        for i, (_, ligne) in enumerate(lignes)
-        if premier <= i < premier + place
-    ]
-    return "\n".join([tete, *fenetre])
+    for i, (_, ligne) in enumerate(lignes):
+        if premier <= i < premier + place:
+            texte.append("\n> " if i == choix else "\n  ").append_text(ligne)
+    return texte
 
 
 def texte_barre(model: ClientModel, vitesse: str | None, aide: str) -> Text:
@@ -336,11 +317,10 @@ def texte_barre(model: ClientModel, vitesse: str | None, aide: str) -> Text:
         texte.append("Tick —", style=f"bold {couleur('texte')}")
         texte.append(" │ Solde —", style=couleur("texte"))
     else:
-        estimation = "(" + duration_text(obs.tick).split(" (", 1)[1]
         texte.append(f"Tick {obs.tick}", style=f"bold {couleur('texte')}")
-        texte.append(f" {estimation}", style=couleur("texte_attenue"))
+        texte.append("  ").append_text(duration(obs.tick))
         texte.append(" │ ", style=couleur("texte_attenue"))
-        texte.append(f"Solde {obs.wallet_balance}", style=f"bold {couleur('succes')}")
+        texte.append_text(amount("argent", f"{obs.wallet_balance:,}".replace(",", " ")))
     if vitesse is not None:
         texte.append(" │ ", style=couleur("texte_attenue"))
         texte.append(f"dev {vitesse}", style=couleur("vaisseau"))
@@ -576,12 +556,12 @@ class Bulle(Static):
         super().__init__("", markup=False, id="bulle")
 
 
-class CadreEtape(Cadre):
+class CadreEnCours(Cadre):
     def __init__(self) -> None:
-        super().__init__("Prochaine étape", "etape")
+        super().__init__("En cours", "en-cours")
 
     def montrer(self, model: ClientModel) -> None:
-        self.update(texte_etape(model))
+        self.update(texte_en_cours(model))
 
 
 class CadreVaisseau(Cadre):
