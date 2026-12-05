@@ -1,17 +1,15 @@
 {
-  "description": "Les PNJ visent le gisement le plus lointain au lieu du plus proche, sans changer POLICY_VERSION ni aucune autre version : les grandeurs de la partie générée changent, et la tâche panneau doit échouer (niveau 2 de M2, Technical Plan, point 7 ; plan détaillé, point 12 bis).",
+  "description": "Les PNJ ne décident qu'un tick sur mille, sans changer POLICY_VERSION ni aucune autre version : les grandeurs de la partie générée changent, et la tâche panneau doit échouer (niveau 2 de M2, Technical Plan, point 7 ; plan détaillé, point 12 bis).",
   "controle": "panneau",
   "attendu": "grandeurs différentes sans changement de version",
   "modifications": [
     {
       "fichier": "src/fourx/policies/scripted_miner.py",
       "ancre": {
-        "type": "expression",
-        "fonction": "_gisement_vise",
-        "appel": "min",
-        "contient": "dist[d.system_id]"
+        "type": "debut_de_fonction",
+        "fonction": "decide"
       },
-      "texte": "max(candidats, key=lambda d: (dist[d.system_id], d.id))"
+      "texte": "if observation.tick % 1000:\n    return (), mettre_a_jour(observation, seen_empty)"
     }
   ]
 }

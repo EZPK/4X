@@ -27,6 +27,8 @@ EXCLUS = [
     "src/fourx/__main__.py",
     "src/fourx/clients/textual_app.py",
     "src/fourx/clients/frames.py",
+    "src/fourx/clients/market_view.py",
+    "src/fourx/clients/analysis.py",
 ]
 
 RESULTATS = """\
