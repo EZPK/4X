@@ -68,8 +68,7 @@ class Tunables(msgspec.Struct, frozen=True):
             raise ValueError("price_low_bp dépasse price_high_bp")
         if len(self.items) < NOMBRE_DE_MINERAIS:
             raise ValueError("la liste des objets commence par les deux minerais")
-        cles = sorted(objet.key for objet in self.items)
-        if any(a == b for a, b in zip(cles, cles[1:], strict=False)):
+        if len({objet.key: objet for objet in self.items}) < len(self.items):
             raise ValueError("deux objets ont la même clé")
         for objet in self.items:
             if len(objet.base_prices) < self.stations_max:

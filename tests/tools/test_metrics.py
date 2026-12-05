@@ -20,7 +20,15 @@ from fourx.schema.ledger import LedgerEntry, Reason
 from fourx.server.game import Game
 from fourx.server.tunables_loader import load_tunables
 from fourx.tools import metrics
-from fourx.tools.metrics import Metrics, WindowMetrics, compute, gini, principal, run_metrics
+from fourx.tools.metrics import (
+    Metrics,
+    WindowMetrics,
+    compute,
+    gini,
+    ligne,
+    principal,
+    run_metrics,
+)
 from tests.aide_evenements import evenement
 
 RACINE = Path(__file__).resolve().parents[2]
@@ -161,6 +169,38 @@ def test_un_achat_est_une_destruction_attendue() -> None:
     achat = Purchase(ship_id=1, station_id=1, item_id=1, quantity=4, payment=40)
     f._ajoute(6, achat)
     assert f.calcule().whole.destruction_tax_gap == 0
+
+
+def test_un_achat_dans_une_fenetre_sans_vente() -> None:
+    f = Fabrique()
+    f.vente(5, 3, minerai=1, quantite=10, prix=10)
+    f._ajoute(10_006, Purchase(ship_id=1, station_id=1, item_id=1, quantity=4, payment=40))
+    f.ecriture(10_006, 3, DESTRUCTION, 40, Reason.ITEM_PURCHASE)
+    assert [w.destruction_tax_gap for w in f.calcule().windows] == [0, 0]
+
+
+def test_ligne_affichee() -> None:
+    mesures = WindowMetrics(
+        first_tick=1,
+        money_supply=11,
+        money_supply_growth=12,
+        issued_by_reason=(21, 22, 23),
+        destroyed_by_reason=(31, 32, 33),
+        destruction_tax_gap=41,
+        price_index=51,
+        velocity=52,
+        idle_share=53,
+        inequality=None,
+    )
+    emis, detruit = (
+        ", ".join(f"{motif.value} {dizaine + i}" for i, motif in enumerate(Reason, start=1))
+        for dizaine in (20, 30)
+    )
+    assert ligne("fenêtre", mesures) == (
+        "fenêtre : masse monétaire 11 (croissance 12) ; "
+        f"émission {emis} ; destruction {detruit} ; écart destruction-taxes 41 ; "
+        "indice de prix 51 ‰ ; vitesse 52 ‰ ; argent inactif 53 ‰ ; inégalité non mesurable"
+    )
 
 
 def test_l_indice_ne_compte_que_les_minerais() -> None:

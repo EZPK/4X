@@ -4,6 +4,7 @@ Plan, point 5 ; plan détaillé, point 8). Les états sont construits avec `test
 from pathlib import Path
 
 import msgspec.structs
+import pytest
 
 from fourx.core.state import State
 from fourx.core.step import step
@@ -14,6 +15,7 @@ from fourx.tools.invariants import (
     COMPTEUR_DE_DESTRUCTION,
     InvariantChecker,
     Violation,
+    possede,
     read_violations,
 )
 from tests.aide_monde import GRAINE, REGLAGES, monde, ordre, station, vaisseau
@@ -174,6 +176,24 @@ def test_la_consommation_des_stations_est_comptee() -> None:
     ]
     assert InvariantChecker(avant).check(avant, apres, evenements) == ()
     assert InvariantChecker(avant).check(avant, apres, ())[0].invariant == 3
+
+
+def test_un_minage_commence_et_fini_dans_le_meme_tick() -> None:
+    """Le minerai vient du début de minage : l'état précédent n'en a pas."""
+    avant = monde((vaisseau(1, 1, system=3, cargo=(95, 0)),))
+    apres, evenements = step(
+        avant, (ordre(avant, 1, 1, Mine(ship_id=1, ore_id=2)),), GRAINE, REGLAGES
+    )
+    assert apres.ships[0].cargo == (95, 5)
+    assert MiningEnded(ship_id=1, quantity=5) in [e.payload for e in evenements]
+    assert InvariantChecker(avant).check(avant, apres, evenements) == ()
+
+
+def test_des_tables_d_objets_de_longueurs_differentes_sont_refusees() -> None:
+    etat = monde((vaisseau(1, 1, system=1, cargo=(4, 5)),))
+    assert possede(etat) == [4, 5]
+    with pytest.raises(ValueError, match="zip"):
+        possede(msgspec.structs.replace(etat, stations=(station(1, 1, (0,)),)))
 
 
 def test_read_violations(tmp_path: Path) -> None:

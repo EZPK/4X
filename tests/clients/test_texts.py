@@ -8,9 +8,16 @@ system_1, gisement de ore_a dans system_2, de ore_b dans system_3.
 import msgspec
 import pytest
 
-from fourx.clients.texts import duration_text, help_pages, objet, refusal_text
+from fourx.clients.texts import (
+    duration_text,
+    help_pages,
+    objet,
+    prix_affiches,
+    refusal_text,
+)
 from fourx.schema.actors import Activity, ActorKind
 from fourx.schema.ids import OrderId
+from fourx.schema.market import PriceRules
 from fourx.schema.observation import DepositView, Observation, SystemView
 from fourx.schema.orders import Buy, Command, CreateCharacter, Mine, Move, Sell
 from fourx.schema.results import OrderResult, RefusalCode
@@ -191,6 +198,9 @@ def test_quantite_superieure_a_la_cargaison() -> None:
     commande = Sell(ship_id=1, item_id=2, quantity=10)
     texte = refusal_text(refus(RefusalCode.QUANTITY_EXCEEDS_CARGO), commande, obs)
     assert texte == "quantité supérieure à la cargaison (4 à bord)"
+    commande = Sell(ship_id=1, item_id=1, quantity=31)
+    texte = refusal_text(refus(RefusalCode.QUANTITY_EXCEEDS_CARGO), commande, obs)
+    assert texte == "quantité supérieure à la cargaison (30 à bord)"
 
 
 @pytest.mark.parametrize(
@@ -222,6 +232,20 @@ def test_refus_d_un_vaisseau_absent_ou_ordre_accepte() -> None:
 def test_nom_d_un_objet() -> None:
     noms = [objet(observation(), ident) for ident in (0, 1, 2, 3)]
     assert noms == ["objet inconnu", "ore_a", "ore_b", "objet inconnu"]
+
+
+def test_prix_affiches_avec_ou_sans_centimes() -> None:
+    # De 150 % (stock vide) à 50 % (stock de 100) : 1 % du prix de base par unité en stock.
+    obs = observation()
+    publics = msgspec.structs.replace(
+        obs.public_tunables,
+        price_rules=PriceRules(high_bp=15_000, low_bp=5_000, full_stock=100),
+    )
+    obs = msgspec.structs.replace(obs, public_tunables=publics)
+    vue = msgspec.structs.replace(obs.stations[0], stocks=(50, 48))
+    assert prix_affiches(obs, vue) == ("10", "15,30")
+    with pytest.raises(ValueError, match="zip"):
+        prix_affiches(obs, msgspec.structs.replace(vue, stocks=(50,)))
 
 
 def test_refus_d_un_achat() -> None:

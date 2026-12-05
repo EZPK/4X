@@ -21,7 +21,15 @@ from fourx.clients.model import (
 )
 from fourx.policies.geometry import distances
 from fourx.schema.actors import Activity, ActorKind
-from fourx.schema.events import Arrived, Event, MiningEnded, MiningStarted, Payload, Sale
+from fourx.schema.events import (
+    Arrived,
+    Event,
+    MiningEnded,
+    MiningStarted,
+    Payload,
+    Purchase,
+    Sale,
+)
 from fourx.schema.ids import OrderId
 from fourx.schema.observation import Observation
 from fourx.schema.orders import Buy, CreateCharacter, Mine, Move, OrderCategory, Sell
@@ -152,6 +160,12 @@ def test_a_quantites_egales_le_plus_petit_minerai_d_abord() -> None:
     assert commandes(modele.sell_all()) == [Sell(ship_id=1, item_id=1, quantity=50)]
 
 
+def test_une_seule_unite_se_vend_aussi() -> None:
+    modele = ClientModel(ACTEUR)
+    modele.on_update(mise_a_jour(observation((navire(system=1, cargo=(1, 0)),))))
+    assert commandes(modele.sell_all()) == [Sell(ship_id=1, item_id=1, quantity=1)]
+
+
 def test_cargaison_vide_aucune_vente() -> None:
     modele = ClientModel(ACTEUR)
     modele.on_update(mise_a_jour(observation((navire(system=1),))))
@@ -215,6 +229,16 @@ def test_une_vente_dans_l_historique() -> None:
     )
 
 
+def test_un_achat_dans_l_historique() -> None:
+    modele = ClientModel(ACTEUR)
+    achat = evenement(Purchase(ship_id=1, station_id=1, item_id=2, quantity=10, payment=150))
+    autre = evenement(
+        Purchase(ship_id=2, station_id=1, item_id=1, quantity=5, payment=50), acteur=2
+    )
+    modele.on_update(mise_a_jour(observation((navire(system=1),), evenements=(achat, autre))))
+    assert modele.history == (HistoryEntry(7, HistoryKind.SALE, "achat : 10 ore_b, paiement 150"),)
+
+
 def test_alerte_d_arrivee_seulement_quand_la_route_est_vide() -> None:
     modele = ClientModel(ACTEUR)
     intermediaire = observation(
@@ -242,12 +266,13 @@ def test_l_arrivee_d_un_autre_vaisseau_n_alerte_pas() -> None:
 
 def test_alerte_de_fin_de_minage_avec_le_minerai_de_l_observation_precedente() -> None:
     modele = ClientModel(ACTEUR)
+    # ore_a reste le plus abondant : le minerai ne vient donc pas de la cargaison.
     en_minage = msgspec.structs.replace(
-        navire(system=3, activity=Activity.MINING, cargo=(0, 90)), mining_ore_id=2
+        navire(system=3, activity=Activity.MINING, cargo=(60, 30)), mining_ore_id=2
     )
     modele.on_update(mise_a_jour(observation((en_minage,))))
     fini = observation(
-        (navire(system=3, cargo=(0, 100)),),
+        (navire(system=3, cargo=(60, 40)),),
         evenements=(evenement(MiningEnded(ship_id=1, quantity=100)),),
     )
     modele.on_update(mise_a_jour(fini))
@@ -261,7 +286,7 @@ def test_minage_commence_et_fini_dans_le_meme_tick() -> None:
     """Le minerai vient de l'événement de début de minage ; la cargaison mêlée donne le total."""
     modele = ClientModel(ACTEUR)
     fini = observation(
-        (navire(system=2, cargo=(95, 5)),),
+        (navire(system=2, cargo=(5, 95)),),
         evenements=(
             evenement(MiningStarted(ship_id=1, ore_id=1, rate=10)),
             evenement(MiningEnded(ship_id=1, quantity=5)),

@@ -21,7 +21,6 @@ Pour chaque vaisseau :
 from fourx.policies.cargo import most_abundant
 from fourx.policies.gain import best_deposit, best_station
 from fourx.schema.actors import Activity
-from fourx.schema.market import used_volume
 from fourx.schema.observation import Observation, OwnShipView
 from fourx.schema.orders import Command, Mine, Move, Order, OrderCategory, Sell
 
@@ -47,9 +46,8 @@ def mettre_a_jour(observation: Observation, seen_empty: frozenset[int]) -> froze
     return frozenset(vus)
 
 
-def _vendre(observation: Observation, navire: OwnShipView, partir: bool) -> Command | None:
-    """Vendre l'objet le plus abondant si la meilleure station est ici ; sinon y aller, si
-    `partir`."""
+def _vendre(observation: Observation, navire: OwnShipView) -> Command | None:
+    """Vendre l'objet le plus abondant si la meilleure station est ici ; sinon y aller."""
     abondant = most_abundant(navire.cargo)
     if abondant is None:
         return None
@@ -59,9 +57,7 @@ def _vendre(observation: Observation, navire: OwnShipView, partir: bool) -> Comm
         return None
     if station.system_id == navire.system_id:
         return Sell(ship_id=navire.id, item_id=item_id, quantity=quantite)
-    if partir:
-        return Move(ship_id=navire.id, target_system_id=station.system_id)
-    return None
+    return Move(ship_id=navire.id, target_system_id=station.system_id)
 
 
 def _commande(
@@ -69,14 +65,13 @@ def _commande(
 ) -> Command | None:
     if navire.activity is not Activity.IDLE:
         return None
-    pleine = used_volume(navire.cargo, observation.public_tunables.items) >= navire.capacity
-    if pleine or any(s.system_id == navire.system_id for s in observation.stations):
-        vente = _vendre(observation, navire, partir=pleine)
-        if vente is not None:
-            return vente
+    vente = _vendre(observation, navire)
+    if isinstance(vente, Sell):
+        return vente
+    # Soute pleine : aucun gisement ne convient, et le vaisseau part vendre.
     choix = best_deposit(observation, navire, seen_empty)
     if choix is None:
-        return _vendre(observation, navire, partir=True)
+        return vente
     gisement, _ = choix
     if gisement.system_id != navire.system_id:
         return Move(ship_id=navire.id, target_system_id=gisement.system_id)

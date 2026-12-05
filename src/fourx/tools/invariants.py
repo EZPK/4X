@@ -23,7 +23,6 @@ import msgspec.json
 
 from fourx.core.ledger import money_supply
 from fourx.core.state import State
-from fourx.schema.actors import Activity
 from fourx.schema.events import Event, MiningEnded, MiningStarted, StationConsumed
 from fourx.schema.ledger import AccountKind
 
@@ -87,18 +86,18 @@ class InvariantChecker:
                 violations.append(Violation(3, tick, f"stock négatif de la station {station.id}"))
         # Le minerai d'une fin de minage est celui du minage commencé dans ce tick, sinon celui de
         # l'état précédent.
-        en_minage = {v.id: v.mining_ore_id for v in before.ships}
+        en_minage = {v.id: v.mining_ore_id for v in before.ships if v.mining_ore_id is not None}
         for event in events:
             charge = event.payload
             if isinstance(charge, MiningStarted):
                 en_minage[charge.ship_id] = charge.ore_id
             elif isinstance(charge, MiningEnded):
-                self._extrait[(en_minage[charge.ship_id] or 1) - 1] += charge.quantity
+                self._extrait[en_minage[charge.ship_id] - 1] += charge.quantity
             elif isinstance(charge, StationConsumed):
                 self._consomme[charge.item_id - 1] += charge.quantity
         en_cours = [0] * len(self._depart)
         for vaisseau in after.ships:
-            if vaisseau.activity is Activity.MINING and vaisseau.mining_ore_id is not None:
+            if vaisseau.mining_ore_id is not None:
                 en_cours[vaisseau.mining_ore_id - 1] += vaisseau.mined_since_start
         for rang, present in enumerate(possede(after)):
             entre = self._depart[rang] + self._extrait[rang] + en_cours[rang]

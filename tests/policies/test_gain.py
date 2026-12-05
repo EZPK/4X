@@ -5,6 +5,7 @@ de 100 se remplit en 10 ticks, la taxe est de 10 %."""
 import msgspec
 
 from fourx.policies.gain import Destination, best_deposit, best_station, net_amount
+from fourx.schema.market import PriceRules
 from fourx.schema.observation import Observation, SystemView
 from tests.aide_observation import avec_stations, navire, observation
 
@@ -24,6 +25,17 @@ def test_montant_net_taxe_deduite() -> None:
     obs = observation()
     assert net_amount(obs, obs.stations[0], 1, 100) == 900
     assert net_amount(obs, obs.stations[0], 2, 1) == 13  # 15, moins une taxe de 2
+
+
+def test_montant_net_selon_le_stock_de_l_objet() -> None:
+    obs = observation()
+    publics = msgspec.structs.replace(
+        obs.public_tunables, price_rules=PriceRules(high_bp=15_000, low_bp=5_000, full_stock=100)
+    )
+    obs = msgspec.structs.replace(obs, public_tunables=publics)
+    station = msgspec.structs.replace(obs.stations[0], stocks=(100, 0))
+    # Stock plein : 50 % de 10, soit 500 pour 100 unités, moins une taxe de 50.
+    assert net_amount(obs, station, 1, 100) == 450
 
 
 def test_la_meilleure_station_compte_le_trajet_et_le_remplissage() -> None:
@@ -61,11 +73,15 @@ def test_le_gisement_au_plus_grand_gain_par_tick() -> None:
     obs = observation((navire(),))
     choix = best_deposit(obs, obs.own_ships[0], frozenset())
     assert choix is not None and choix[1] == Destination(2, 3, 1350, 31)
+    # ore_b à 11 : 990 ÷ 31 ≈ 31,9. Le plus gros montant n'est pas le meilleur gain par tick.
+    assert gisement(observation((navire(),), prix=((10, 11),))) == 1
 
 
 def test_un_gisement_vide_vu_vide_ou_inaccessible_est_ecarte() -> None:
     assert gisement(observation((navire(),), stocks=(20000, 0))) == 1
+    assert gisement(observation((navire(),), stocks=(0, 20000))) == 2
     assert gisement(observation((navire(),), stocks=(20000, None)), frozenset({2})) == 1
+    assert gisement(observation((navire(),), stocks=(None, 20000)), frozenset({1})) == 2
     obs = msgspec.structs.replace(observation((navire(),)), systems=ISOLE)
     assert gisement(obs) == 1
     assert gisement(observation((navire(),), stocks=(0, 0))) is None

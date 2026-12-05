@@ -91,6 +91,12 @@ def test_cargaison_pleine_vers_la_station_qui_paie_le_mieux_ce_minerai(
     assert commandes(obs) == [Move(ship_id=1, target_system_id=cible)]
 
 
+def test_reste_de_cargaison_et_meilleure_station_ailleurs_repartir_miner() -> None:
+    """La soute n'est pas pleine : le vaisseau ne fait pas le trajet pour vendre si peu."""
+    obs = avec_stations(observation((navire(system=1, cargo=(5, 0)),)), (1, (1, 15)), (3, (99, 15)))
+    assert commandes(obs) == [Move(ship_id=1, target_system_id=2)]
+
+
 def test_champs_de_l_ordre() -> None:
     obs = observation((navire(1, system=1), navire(2, system=3, activity=Activity.MINING)), tick=7)
     (seul,) = decide(obs)[0]

@@ -24,6 +24,7 @@ from fourx.schema.events import (
     OrderRefused,
     Purchase,
     Sale,
+    StationConsumed,
 )
 from fourx.schema.ids import OrderId
 from fourx.schema.ledger import Reason
@@ -800,6 +801,26 @@ def test_un_achat_avec_exactement_le_prix() -> None:
         ship_id=1, station_id=1, item_id=1, quantity=50, payment=500
     )
     assert _raisons(evenements) == [(Reason.ITEM_PURCHASE, 500)]
+
+
+def test_enveloppe_d_un_achat_et_de_son_ecriture() -> None:
+    etat = avec_argent(monde((vaisseau(1, 1, 1),)), {1: 500})
+    etat = msgspec.structs.replace(etat, stations=(station(1, 1, (50, 0)),))
+    soumis = ordre(etat, 1, 6, Buy(ship_id=1, item_id=1, quantity=5), policy_id="p")
+    apres, evenements = avancer(etat, (soumis,))
+    cause = OrderId(actor_id=1, tick=1, number=6)
+    assert [e.causation_id for e in evenements] == [cause, cause]
+    assert [(e.policy_id, e.policy_version) for e in evenements] == [("p", 1)] * 2
+    assert [e.actor_id for e in evenements] == [1, 1]
+    assert [e.cause for e in apres.ledger.tick_entries] == [cause]
+
+
+def test_une_station_consomme_meme_une_seule_unite() -> None:
+    reglages = msgspec.structs.replace(REGLAGES, consumption_ticks=1, consumption_bp=273)
+    etat = msgspec.structs.replace(monde(), stations=(station(1, 1, (1, 0)),))
+    apres, evenements = avancer(etat, reglages=reglages)
+    assert apres.stations[0].stocks == (0, 0)
+    assert [e.payload for e in evenements] == [StationConsumed(station_id=1, item_id=1, quantity=1)]
 
 
 def test_second_controle_l_argent_manque_apres_l_achat_d_un_autre_vaisseau() -> None:
