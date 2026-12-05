@@ -220,6 +220,7 @@ def help_pages(observation: Observation | None, dev: bool) -> tuple[str, ...]:
         "1 : revenir à la carte",
         "Au marché : / chercher un objet · ↑ ↓ choisir l'objet · ← → changer la quantité · "
         "Début, Fin : rien, ou le plus possible · Tab : vendre ou acheter · Entrée : envoyer",
+        "g, au marché : voir l'évolution des prix (↑ ↓ station · ← → période · o outils)",
         "h : ouvrir ou fermer cette aide",
         "z / x : zoomer, dézoomer la carte",
         "c : recentrer la carte sur ton vaisseau",

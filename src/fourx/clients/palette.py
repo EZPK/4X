@@ -51,6 +51,8 @@ GRAPHIC_PAIRS: tuple[tuple[str, str], ...] = (
     ("trait_faible", "fond"),
     ("accent", "cadre"),
     ("trait_faible", "cadre"),
+) + tuple(  # les courbes de la fenêtre d'analyse, sur le fond coloré sous la courbe choisie
+    (courbe, "cadre_clair") for courbe in ("accent", "station", "ore_a", "succes", "vaisseau")
 )
 
 

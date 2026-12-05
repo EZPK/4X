@@ -11,18 +11,16 @@ haut à gauche en (7, 9), (28, 9) et (49, 9), et leur centre en (8,5 ; 10), (29,
 import msgspec
 import pytest
 
+from fourx.clients.braille import Cell
 from fourx.clients.map_view import (
     VIDE,
     ZOOMS,
-    Cell,
     View,
     _cases_du_trait,
     _centre_du_cadre,
     _etiquette,
     _Grille,
-    _points,
     anchor,
-    case_du_point,
     center_on,
     in_range,
     initial_view,
@@ -97,16 +95,6 @@ def test_systeme_sous_le_pointeur_le_cadre_entier() -> None:
     assert system_at(VUE, POSITIONS, 11, 10) is None
     assert system_at(VUE, POSITIONS, 7, 12) is None
     assert system_at(VUE, POSITIONS, 50, 10) == 3
-
-
-def test_les_points_braille_d_un_trait() -> None:
-    # Le trait de (0, 0) à (5, 2), en points : Bresenham, dans l'ordre.
-    assert _points((0.0, 0.0), (5.0, 2.0)) == [(0, 0), (1, 0), (2, 1), (3, 1), (4, 2), (5, 2)]
-    assert _points((3.0, 3.0), (3.0, 3.0)) == [(3, 3)]
-    assert case_du_point((5, 9)) == (2, 2)  # 2 points par colonne, 4 par ligne
-
-
-# --- Portée et position du vaisseau
 
 
 def test_portee_et_position_du_vaisseau() -> None:

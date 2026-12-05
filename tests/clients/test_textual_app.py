@@ -419,6 +419,30 @@ def test_une_quantite_devenue_impossible_est_reduite_au_tick_suivant() -> None:
     jouer(observation((navire(system=1, cargo=(90, 0)),)), scenario)
 
 
+def test_la_fenetre_d_analyse() -> None:
+    async def scenario(app: FourxApp, pilot: Pilot[None], connexion: ConnexionFactice) -> None:
+        for tick in range(2, 400, 50):
+            suivante = observation((navire(system=1),), tick=tick)
+            await connexion.file.put(mise_a_jour(suivante))
+            await pilot.pause()
+        await pilot.press("2", "down", "g")
+        assert app.saisie == "analyse" and app.query_one("#analyse").display
+        assert place(app, "#analyse") == (16, 3, 88, 30)
+        texte = lire(app, "#analyse")
+        assert texte.splitlines()[0].startswith("● station_1  ¤  15")
+        assert "outil : courbes" in texte and "livré" in texte and "maintenant" in texte
+        assert app.query_one("#analyse").border_title == "ore_b : évolution du prix"
+        assert lire(app, "#touches") == " ↑↓ station · ←→ période · o outils · Échap fermer"
+        await pilot.press("o", "o", "o")
+        assert "outil : écart entre stations : station_1 − station_1" in lire(app, "#analyse")
+        await pilot.press("o", "right", "down", "up")
+        assert app.analyse.tool == 0 and app.analyse.period.name == "DAY"
+        await pilot.press("escape")
+        assert app.saisie is None and not app.query_one("#analyse").display
+
+    jouer(observation((navire(system=1),)), scenario)
+
+
 def test_l_infobulle_d_un_objet() -> None:
     async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
         await pilot.press("2")
@@ -760,8 +784,8 @@ def test_texte_touches() -> None:
         " écris le nom d'un objet · Entrée ou Échap fermer la recherche"
     )
     assert texte_touches(None, False, "marche") == (
-        " 1 carte · / chercher · ↑↓ objet · ←→ Début Fin quantité · Tab vendre ou acheter · "
-        "Entrée envoyer · h aide · q quitter"
+        " 1 carte · / chercher · ↑↓ objet · ←→ Début Fin quantité · Tab acheter · "
+        "Entrée envoyer · g analyse · h aide · q quitter"
     )
     assert len(texte_touches(None, False, "marche")) <= TAILLE[0]
 

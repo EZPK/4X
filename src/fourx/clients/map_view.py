@@ -18,6 +18,16 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
+from fourx.clients.braille import (
+    POINTS_PAR_CASE,
+    Cell,
+    Position,
+    Trace,
+    caractere,
+    case_du_point,
+    points,
+    poser,
+)
 from fourx.clients.model import ClientModel
 from fourx.clients.texts import minerai, prix_affiches, systeme
 from fourx.clients.units import amount
@@ -32,7 +42,6 @@ POINTS_DE_SUSPENSION = "…"
 LARGEUR_CADRE = 4
 HAUTEUR_CADRE = 3
 
-Position = tuple[float, float]
 Positions = dict[int, Position]
 
 
@@ -42,13 +51,6 @@ class View:
     center: tuple[float, float]
     width: int
     height: int
-
-
-@dataclass(frozen=True)
-class Cell:
-    char: str
-    fg: str
-    bg: str
 
 
 VIDE = Cell(" ", "texte", "fond")
@@ -157,18 +159,6 @@ def ship_position(model: ClientModel, positions: Positions) -> Position | None:
     )
 
 
-# Les points d'une case Braille : (colonne du point, ligne du point) → bit du caractère U+2800.
-BITS_BRAILLE = {
-    (0, 0): 0x01,
-    (0, 1): 0x02,
-    (0, 2): 0x04,
-    (1, 0): 0x08,
-    (1, 1): 0x10,
-    (1, 2): 0x20,
-    (0, 3): 0x40,
-    (1, 3): 0x80,
-}
-POINTS_PAR_CASE = (2, 4)
 PRIORITE = {"trait_faible": 1, "trait_fort": 2, "vaisseau": 3}
 POINTILLE = 3  # hors de portée, un point sur trois
 
@@ -182,38 +172,10 @@ def _centre_du_cadre(view: View, position: Position) -> Position:
     )
 
 
-def _points(a: Position, b: Position) -> list[tuple[int, int]]:
-    """Les points Braille d'un trait de a à b, dans l'ordre (tracé de Bresenham). La boucle est
-    bornée par |dx| + |dy| + 1 points, le plus long tracé possible : aucune erreur ne peut la
-    faire tourner sans fin."""
-    x0, y0 = math.floor(a[0]), math.floor(a[1])
-    x1, y1 = math.floor(b[0]), math.floor(b[1])
-    dx, dy = abs(x1 - x0), -abs(y1 - y0)
-    sx, sy = (1 if x0 < x1 else -1), (1 if y0 < y1 else -1)
-    erreur = dx + dy
-    points = []
-    for _ in range(dx - dy + 1):
-        points.append((x0, y0))
-        if (x0, y0) == (x1, y1):
-            break
-        double = 2 * erreur
-        if double >= dy:
-            erreur += dy
-            x0 += sx
-        if double <= dx:
-            erreur += dx
-            y0 += sy
-    return points
-
-
-def case_du_point(point: tuple[int, int]) -> tuple[int, int]:
-    return point[0] // POINTS_PAR_CASE[0], point[1] // POINTS_PAR_CASE[1]
-
-
 def _cases_du_trait(a: Position, b: Position) -> list[tuple[int, int]]:
     """Les cases que traverse un trait, dans l'ordre, sans doublon."""
     cases: list[tuple[int, int]] = []
-    for point in _points(a, b):
+    for point in points(a, b):
         case = case_du_point(point)
         if not cases or cases[-1] != case:
             cases.append(case)
@@ -225,7 +187,7 @@ class _Grille:
 
     def __init__(self, view: View) -> None:
         self.view = view
-        self.braille: dict[tuple[int, int], tuple[int, str]] = {}
+        self.braille: Trace = {}
         self.cases: dict[tuple[int, int], Cell] = {}
 
     def dedans(self, colonne: int, ligne: int) -> bool:
@@ -236,18 +198,13 @@ class _Grille:
         de la fraction `depuis` du trait seulement (0 : tout le trait). Une case traversée par
         plusieurs liens prend la couleur du plus important (route, puis lien à portée, puis lien
         lointain)."""
-        points = _points(a, b)
-        premier = round(depuis * (len(points) - 1))  # depuis est entre 0 et 1
-        for rang, point in enumerate(points):
+        trait = points(a, b)
+        premier = round(depuis * (len(trait) - 1))  # depuis est entre 0 et 1
+        for rang, point in enumerate(trait):
             if rang < premier or (not plein and rang % POINTILLE):
                 continue
-            case = case_du_point(point)
-            if not self.dedans(*case):
-                continue
-            bit = BITS_BRAILLE[(point[0] % POINTS_PAR_CASE[0], point[1] % POINTS_PAR_CASE[1])]
-            bits, ancien = self.braille.get(case, (0, role))
-            garde = ancien if PRIORITE[ancien] > PRIORITE[role] else role
-            self.braille[case] = (bits | bit, garde)
+            if self.dedans(*case_du_point(point)):
+                poser(self.braille, point, role, PRIORITE)
 
     def ecrire(self, colonne: int, ligne: int, char: str, fg: str, bg: str = "fond") -> None:
         if self.dedans(colonne, ligne):
@@ -264,7 +221,7 @@ class _Grille:
         if (colonne, ligne) not in self.braille:
             return VIDE
         bits, role = self.braille[(colonne, ligne)]
-        return Cell(chr(0x2800 + bits), role, "fond")
+        return Cell(caractere(bits), role, "fond")
 
     def rendre(self) -> tuple[tuple[Cell, ...], ...]:
         return tuple(

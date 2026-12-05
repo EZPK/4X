@@ -46,7 +46,7 @@ def test_les_couples_de_texte_sont_ceux_du_point_7_ter() -> None:
         ("trait_faible", "fond"),
         ("accent", "cadre"),
         ("trait_faible", "cadre"),
-    }
+    } | {(c, "cadre_clair") for c in ("accent", "station", "ore_a", "succes", "vaisseau")}
 
 
 @pytest.mark.parametrize(("texte", "fond"), CONTRAST_PAIRS)

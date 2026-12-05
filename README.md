@@ -78,6 +78,7 @@ Au marché :
 | Début, Fin | quantité nulle, quantité la plus grande possible |
 | Tab | passer de « vendre » à « acheter » |
 | Entrée | envoyer les ordres |
+| `g` | voir l'évolution des prix : `↑` `↓` station, `←` `→` période, `o` outils, Échap fermer |
 
 Sur un clavier AZERTY, `&`, `é` et `:` remplacent `1`, `2` et `/`, sans Majuscule.
 

@@ -21,11 +21,11 @@ from textual.strip import Strip
 from textual.widget import Widget
 from textual.widgets import Static
 
+from fourx.clients.braille import Cell
 from fourx.clients.current import current
 from fourx.clients.force_layout import force_layout
 from fourx.clients.map_view import (
     ZOOMS,
-    Cell,
     View,
     in_range,
     initial_view,
@@ -365,12 +365,14 @@ def texte_touches(saisie: str | None, aide_ouverte: bool, onglet: str) -> str:
         return " Entrée confirmer · Échap annuler"
     if saisie == "minerai":
         return " a ou b : minerai · Échap annuler"
+    if saisie == "analyse":
+        return " ↑↓ station · ←→ période · o outils · Échap fermer"
     if saisie == "recherche":
         return " écris le nom d'un objet · Entrée ou Échap fermer la recherche"
     if onglet == "marche":
         return (
-            " 1 carte · / chercher · ↑↓ objet · ←→ Début Fin quantité · Tab vendre ou acheter · "
-            "Entrée envoyer · h aide · q quitter"
+            " 1 carte · / chercher · ↑↓ objet · ←→ Début Fin quantité · Tab acheter · "
+            "Entrée envoyer · g analyse · h aide · q quitter"
         )
     return " 2 marché · d déplacer · m miner · h aide · q quitter"
 

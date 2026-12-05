@@ -157,6 +157,30 @@ def test_gisement_vide_et_tous_les_autres_connus_vides() -> None:
     assert texte == "gisement vide ; tous les gisements de ore_a connus sont vides"
 
 
+def test_gisement_vide_un_gisement_d_une_unite_n_est_pas_vide() -> None:
+    obs = etoile(
+        (
+            DepositView(id=1, system_id=1, ore_id=1, stock=0),
+            DepositView(id=2, system_id=4, ore_id=1, stock=1),
+        )
+    )
+    texte = refusal_text(refus(RefusalCode.DEPOSIT_EMPTY), Mine(ship_id=1, ore_id=1), obs)
+    assert texte.endswith("est dans system_4 (1 saut)")
+
+
+def test_gisement_vide_jamais_celui_du_systeme_du_vaisseau() -> None:
+    """Même si son stock n'est pas connu, le gisement du système du vaisseau vient d'être refusé
+    comme vide : il n'est pas proposé."""
+    obs = etoile(
+        (
+            DepositView(id=1, system_id=1, ore_id=1, stock=None),
+            DepositView(id=2, system_id=4, ore_id=1, stock=None),
+        )
+    )
+    texte = refusal_text(refus(RefusalCode.DEPOSIT_EMPTY), Mine(ship_id=1, ore_id=1), obs)
+    assert texte.endswith("est dans system_4 (1 saut)")
+
+
 def deux_stations(systeme: int) -> Observation:
     """S1 dans system_1, S2 dans system_3 : à égale distance de system_2."""
     obs = avec_stations(
@@ -215,7 +239,8 @@ def test_quantite_superieure_a_la_cargaison() -> None:
 )
 def test_refus_sans_rapport_avec_la_commande(code: RefusalCode, commande: Command) -> None:
     obs = observation((navire(system=1),))
-    with pytest.raises(ValueError, match=f"^refus {code.name} inattendu pour la commande "):
+    attendu = f"^refus {code.name} inattendu pour la commande {type(commande).__name__}$"
+    with pytest.raises(ValueError, match=attendu):
         refusal_text(refus(code), commande, obs)
 
 
@@ -289,6 +314,7 @@ AIDE_ATTENDUE = (
     "1 : revenir à la carte",
     "Au marché : / chercher un objet · ↑ ↓ choisir l'objet · ← → changer la quantité · "
     "Début, Fin : rien, ou le plus possible · Tab : vendre ou acheter · Entrée : envoyer",
+    "g, au marché : voir l'évolution des prix (↑ ↓ station · ← → période · o outils)",
     "h : ouvrir ou fermer cette aide",
     "z / x : zoomer, dézoomer la carte",
     "c : recentrer la carte sur ton vaisseau",

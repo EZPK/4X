@@ -28,6 +28,7 @@ from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical
 from textual.widgets import Static
 
+from fourx.clients.analysis import TAILLE_ANALYSE, Analysis, CadreAnalyse
 from fourx.clients.frames import (
     BarreEtat,
     BarreTouches,
@@ -45,7 +46,7 @@ from fourx.clients.frames import (
     texte_objet,
 )
 from fourx.clients.map_view import center_on, pan, ship_position, zoom
-from fourx.clients.market import Draft, station_here
+from fourx.clients.market import Draft, offers, station_here
 from fourx.clients.market_view import CadreEchange, CadreMarche, CadreObjets, CadreSoute
 from fourx.clients.model import ClientModel
 from fourx.clients.palette import PALETTE
@@ -70,7 +71,7 @@ TOUCHES_CARTE = ("z", "x", "c", "left", "right", "up", "down")
 TOUCHES_ONGLETS = {"1": "carte", "ampersand": "carte", "2": "marche", "é": "marche"}
 TOUCHES_RECHERCHE = ("slash", "colon")
 TOUCHES_QUANTITE = ("left", "right", "home", "end")
-TOUCHES_MARCHE = (*TOUCHES_RECHERCHE, *TOUCHES_QUANTITE, "up", "down", "tab", "enter")
+TOUCHES_MARCHE = (*TOUCHES_RECHERCHE, *TOUCHES_QUANTITE, "up", "down", "tab", "enter", "g")
 PAS_DE_QUANTITE = 100
 TAILLE_BULLE = (40, 7)
 
@@ -131,6 +132,16 @@ def feuille_de_style() -> str:
         border: round {p["accent"]};
         padding: 0 1;
     }}
+    #analyse {{
+        position: absolute;
+        layer: ombre;
+        display: none;
+        width: {TAILLE_ANALYSE[0]};
+        height: {TAILLE_ANALYSE[1]};
+        border: round {p["accent"]};
+        border-title-color: {p["accent"]};
+        border-subtitle-color: {p["texte_attenue"]};
+    }}
     #ombre {{ layer: ombre; background: {p["ombre"]}; }}
     """
 
@@ -154,6 +165,7 @@ class FourxApp(App[None]):
         self.set_speed = set_speed
         self.onglet = "carte"
         self.brouillon = Draft()
+        self.analyse = Analysis(station_id=1)
         self.saisie: str | None = None
         self.aide_ouverte = True
         self.petite_fenetre = False
@@ -182,6 +194,7 @@ class FourxApp(App[None]):
             yield CadreHistorique()
             yield BarreTouches()
         yield Static("", id="ombre")
+        yield CadreAnalyse()
         yield CadreAide()
         yield Bulle()
 
@@ -196,6 +209,7 @@ class FourxApp(App[None]):
             "#marche",
             "#soute",
             "#echange",
+            "#analyse",
         ):
             self.query_one(ident).add_class("cadre")
         self.placer(self.size.width, self.size.height)
@@ -214,6 +228,9 @@ class FourxApp(App[None]):
         y = max((hauteur - TAILLE_AIDE[1]) // 2, 0)
         self.query_one("#aide").styles.offset = (x, y)
         self.query_one("#ombre").styles.offset = (x + 2, y + 1)
+        x = max((largeur - TAILLE_ANALYSE[0]) // 2, 0)
+        y = max((hauteur - TAILLE_ANALYSE[1]) // 2, 0)
+        self.query_one("#analyse").styles.offset = (x, y)
 
     async def recevoir(self) -> None:
         while True:
@@ -252,6 +269,8 @@ class FourxApp(App[None]):
         aide_visible = self.aide_ouverte and not self.petite_fenetre
         self.query_one(CadreAide).display = aide_visible
         self.query_one("#ombre").display = aide_visible
+        fenetre = self.query_one(CadreAnalyse)
+        fenetre.display = self.saisie == "analyse" and not self.petite_fenetre
         if self.petite_fenetre:
             message = message_petite_fenetre(*self.taille)
             petite.update(message + ("\n\n" + QUITTER if self.saisie == "quitter" else ""))
@@ -270,6 +289,8 @@ class FourxApp(App[None]):
                 self.model, self.brouillon, self.saisie == "recherche"
             )
             self.query_one(CadreSoute).montrer(self.model)
+            if self.saisie == "analyse":
+                fenetre.montrer(self.model, self.analyse, self.brouillon.item_id)
             self.query_one(CadreEchange).montrer(self.model, self.brouillon)
         else:
             self.query_one(CadreCarte).montrer(self.model)
@@ -405,6 +426,10 @@ class FourxApp(App[None]):
             self.saisie = "recherche"
         elif touche in ("up", "down"):
             self.brouillon.select(obs, 1 if touche == "down" else -1)
+        elif touche == "g":
+            self.saisie = "analyse"
+            self.query_one(Bulle).display = False
+            self.analyse.station_id = offers(obs, self.brouillon.item_id)[0].station_id
         elif station_here(obs) is None:
             self.aide = "va dans une station pour vendre ou acheter"
         elif touche == "tab":
@@ -499,7 +524,7 @@ class FourxApp(App[None]):
         """La bulle : deux cases à droite et en dessous du pointeur ; à gauche ou au-dessus près
         des bords."""
         bulle = self.query_one(Bulle)
-        if texte is None or self.aide_ouverte:
+        if texte is None or self.aide_ouverte or self.saisie == "analyse":
             bulle.display = False
             return
         largeur, hauteur = self.taille
@@ -525,6 +550,8 @@ class FourxApp(App[None]):
                 self.aide = QUITTER
         elif navire is None or obs is None:
             self.saisie = None
+        elif self.saisie == "analyse":
+            self.analyse.key(self.model, self.brouillon.item_id, touche)
         elif self.saisie == "destination":
             lignes = destinations(obs, navire.system_id)
             self.aide = AIDE_LISTE
