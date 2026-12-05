@@ -59,7 +59,7 @@ make jouer
 | :-- | :-- |
 | `d` | déplacer le vaisseau (liste des destinations ; Entrée envoie, Échap annule). Un clic sur la carte marche aussi |
 | `m` | miner le gisement du système |
-| `v` | vendre toute la cargaison, dans le système d'une station |
+| `1`, `2` | afficher la carte, ou le marché. `v` ouvre aussi le marché |
 | `z` / `x` | zoomer, dézoomer la carte |
 | `c` | recentrer la carte sur son vaisseau |
 | flèches | déplacer la carte |
@@ -67,6 +67,19 @@ make jouer
 | Échap | annuler |
 | `h` | ouvrir ou fermer l'aide |
 | `q` | quitter |
+
+Au marché :
+
+| Touche | Action |
+| :-- | :-- |
+| `/` | chercher un objet ; Entrée ou Échap ferme la recherche |
+| `↑` `↓` | choisir l'objet |
+| `←` `→` | changer la quantité de 100 |
+| Début, Fin | quantité nulle, quantité la plus grande possible |
+| Tab | passer de « vendre » à « acheter » |
+| Entrée | envoyer les ordres |
+
+Sur un clavier AZERTY, `&`, `é` et `:` remplacent `1`, `2` et `/`, sans Majuscule.
 
 En mode développement (`DEV=1`) :
 - `p` met en pause ;

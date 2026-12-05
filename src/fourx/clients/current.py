@@ -9,7 +9,7 @@ minage, puis l'arrêt.
 from dataclasses import dataclass
 
 from fourx.clients.model import ClientModel, decrire
-from fourx.clients.texts import minerai, systeme
+from fourx.clients.texts import minerai, nom_de_station, systeme
 from fourx.schema.actors import Activity
 from fourx.schema.market import used_volume
 from fourx.schema.observation import Observation, OwnShipView
@@ -27,7 +27,7 @@ class Current:
 
 def _a_l_arret(observation: Observation, navire: OwnShipView) -> Current:
     ici = [s.id for s in observation.stations if s.system_id == navire.system_id]
-    lieu = f"station_{ici[0]}" if ici else systeme(navire.system_id)
+    lieu = nom_de_station(ici[0]) if ici else systeme(navire.system_id)
     charge = used_volume(navire.cargo, observation.public_tunables.items)
     if charge == 0:
         soute = "vide"

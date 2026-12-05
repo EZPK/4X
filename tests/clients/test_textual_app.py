@@ -37,9 +37,12 @@ from fourx.clients.palette import PALETTE
 from fourx.clients.texts import prix_affiches
 from fourx.clients.textual_app import (
     AIDE,
+    AIDE_ACHAT,
     AIDE_DEV,
     AIDE_LISTE,
+    AIDE_MARCHE,
     AIDE_OUVERTE,
+    AIDE_VENTE,
     QUITTER,
     FourxApp,
     message_petite_fenetre,
@@ -49,7 +52,7 @@ from fourx.schema.actors import Activity, ActorKind
 from fourx.schema.events import Arrived, Event, Payload, Sale
 from fourx.schema.ids import OrderId
 from fourx.schema.observation import Observation, SystemView
-from fourx.schema.orders import Command, Mine, Move, OrderCategory, Sell
+from fourx.schema.orders import Buy, Command, Mine, Move, OrderCategory, Sell
 from fourx.schema.protocol import PROTOCOL_VERSION, SubmitOrders, TickUpdate
 from fourx.schema.results import OrderResult, RefusalCode
 from fourx.schema.visibility import Visibility
@@ -217,32 +220,12 @@ def test_m_sans_gisement_choisit_le_minerai() -> None:
     assert commandes(connexion) == [[Mine(ship_id=1, ore_id=1)], [Mine(ship_id=1, ore_id=2)]]
 
 
-def test_v_vend_toute_la_cargaison_une_vente_apres_l_autre() -> None:
-    plein = observation((navire(system=1, cargo=(30, 70)),), tick=12000)
-
-    async def scenario(app: FourxApp, pilot: Pilot[None], connexion: ConnexionFactice) -> None:
-        await pilot.press("v")
-        assert "ordre envoyé : vendre 70 ore_b" in lire(app, "#vaisseau")
-        vendu = observation(
-            (navire(system=1, cargo=(30, 0)),), tick=12001, resultats=(resultat(1),)
-        )
-        await connexion.file.put(mise_a_jour(vendu))
-        await pilot.pause()
-        assert "ordre envoyé : vendre 30 ore_a" in lire(app, "#vaisseau")
-
-    connexion = jouer(plein, scenario)
-    assert commandes(connexion) == [
-        [Sell(ship_id=1, item_id=2, quantity=70)],
-        [Sell(ship_id=1, item_id=1, quantity=30)],
-    ]
-
-
-def test_v_cargaison_vide() -> None:
+def test_v_ouvre_le_marche_sans_rien_vendre() -> None:
     async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
         await pilot.press("v")
-        assert "cargaison vide : rien à vendre" in lire(app, "#barre")
+        assert app.query_one("#marche").display and not app.query_one("#carte").display
 
-    assert jouer(observation((navire(system=1),)), scenario).soumis == []
+    assert jouer(observation((navire(system=1, cargo=(30, 70)),)), scenario).soumis == []
 
 
 def test_q_demande_confirmation_puis_quitte() -> None:
@@ -267,7 +250,7 @@ def test_q_demande_confirmation_puis_quitte() -> None:
 def test_quitter_avant_le_premier_tick() -> None:
     async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
         assert lire(app, "#vaisseau") == ATTENTE
-        await pilot.press("d", "m", "v")
+        await pilot.press("d", "m")
         assert "en attente du premier tick" in lire(app, "#barre")
         await pilot.press("q", "enter")
 
@@ -305,21 +288,157 @@ def test_touche_sans_effet_ligne_d_aide() -> None:
 
 def test_un_refus_traduit_dans_l_historique() -> None:
     async def scenario(app: FourxApp, pilot: Pilot[None], connexion: ConnexionFactice) -> None:
-        await pilot.press("v")
+        await pilot.press("m", "b")
         refuse = observation(
-            (navire(system=3, cargo=(0, 40)),),
+            (navire(system=1),),
             tick=5000,
-            resultats=(resultat(1, RefusalCode.NOT_AT_STATION),),
+            resultats=(resultat(1, RefusalCode.NO_DEPOSIT_FOR_ORE),),
         )
         await connexion.file.put(mise_a_jour(refuse))
         await pilot.pause()
         assert (
-            "t5000 ordre « vendre 40 ore_b » : refusé : pas de station ici ; la plus proche est "
-            "S1, dans system_1 (2 sauts)"
+            "t5000 ordre « miner ore_b » : refusé : pas de gisement de ore_b ici ; le plus proche "
+            "est dans system_3 (2 sauts)"
         ) in lire(app, "#historique").replace("\n", " ")
         assert "ordre envoyé : aucun" in lire(app, "#vaisseau")
 
-    jouer(observation((navire(system=3, cargo=(0, 40)),)), scenario)
+    jouer(observation((navire(system=1),)), scenario)
+
+
+# --- L'onglet Marché (niveau 2 de J1, plan détaillé, point 7)
+
+
+def test_les_onglets() -> None:
+    async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
+        carte = ("#carte", "#vaisseau", "#stations", "#historique")
+        marche = ("#marche", "#soute", "#echange")
+        for touche, ouverts, fermes in (
+            ("2", marche, carte),
+            ("1", carte, marche),
+            ("é", marche, carte),
+            ("ampersand", carte, marche),
+        ):
+            await pilot.press(touche)
+            assert all(app.query_one(ident).display for ident in ouverts), touche
+            assert not any(app.query_one(ident).display for ident in fermes), touche
+            assert app.query_one("#en-cours").display
+        await pilot.press("2")
+        assert place(app, "#marche") == (0, 2, 72, 33)
+        assert place(app, "#soute") == (73, 7, 47, 8)
+        assert place(app, "#echange") == (73, 15, 47, 20)
+        await pilot.press("d", "m", "v", "z")
+        assert AIDE_MARCHE in lire(app, "#barre") and app.saisie is None
+        await pilot.press("q")
+        assert QUITTER in lire(app, "#barre")
+
+    assert jouer(observation((navire(system=1),)), scenario).soumis == []
+
+
+def test_le_marche_avant_le_premier_tick() -> None:
+    async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
+        await pilot.press("2", "slash")
+        assert lire(app, "#marche") == lire(app, "#soute") == lire(app, "#echange") == ATTENTE
+        assert "en attente du premier tick" in lire(app, "#barre") and app.saisie is None
+
+    jouer(None, scenario)
+
+
+def test_dans_la_recherche_les_lettres_ne_commandent_rien() -> None:
+    async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
+        await pilot.press("2", "slash", *"ore_bq1")
+        assert app.brouillon.text == "ore_bq1" and app.onglet == "marche"
+        await pilot.press("backspace", "backspace", "home")
+        assert app.brouillon.text == "ore_b" and app.brouillon.item_id == 2
+        assert lire(app, "#marche").startswith("Chercher : ore_b▏")
+        await pilot.press("enter")
+        assert app.saisie is None
+        assert lire(app, "#marche").startswith("Chercher : ore_b\n")
+        await pilot.press("colon", "escape")
+        assert app.saisie is None and app.brouillon.text == "ore_b"
+
+    assert jouer(observation((navire(system=1, cargo=(9, 9)),)), scenario).soumis == []
+
+
+def test_vendre_deux_objets_a_la_suite_et_garder_le_reste() -> None:
+    async def scenario(app: FourxApp, pilot: Pilot[None], connexion: ConnexionFactice) -> None:
+        await pilot.press("2", "enter")
+        assert "choisis d'abord une quantité" in lire(app, "#barre")
+        await pilot.press("right", "right")
+        assert app.brouillon.quantities == {1: 200}
+        await pilot.press("left", "down", "end")
+        assert app.brouillon.quantities == {1: 100, 2: 250}
+        await pilot.press("right")
+        assert AIDE_VENTE in lire(app, "#barre")
+        await pilot.press("home", "end", "enter")
+        assert app.brouillon.quantities == {}
+        assert "Ordre envoyé : vendre 100 ore_a" in lire(app, "#en-cours")
+        vendu = observation(
+            (navire(system=1, cargo=(200, 250), capacity=1000),), resultats=(resultat(1),)
+        )
+        await connexion.file.put(mise_a_jour(vendu))
+        await pilot.pause()
+
+    plein = observation((navire(system=1, cargo=(300, 250), capacity=1000),))
+    assert commandes(jouer(plein, scenario)) == [
+        [Sell(ship_id=1, item_id=1, quantity=100)],
+        [Sell(ship_id=1, item_id=2, quantity=250)],
+    ]
+
+
+def test_acheter() -> None:
+    async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
+        await pilot.press("2", "tab", "down", "end", "right")
+        assert AIDE_ACHAT in lire(app, "#barre")
+        await pilot.press("up", "enter")
+
+    obs = observation((navire(system=1),), solde=600)
+    obs = msgspec.structs.replace(
+        obs, stations=(msgspec.structs.replace(obs.stations[0], stocks=(500, 500)),)
+    )
+    assert commandes(jouer(obs, scenario)) == [[Buy(ship_id=1, item_id=2, quantity=40)]]
+
+
+def test_loin_d_une_station_rien_ne_s_echange() -> None:
+    async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
+        await pilot.press("2", "down", "end")
+        assert "va dans une station" in lire(app, "#barre")
+        assert app.brouillon.item_id == 2 and app.brouillon.quantities == {}
+        await pilot.press("enter")
+
+    assert jouer(observation((navire(system=2, cargo=(9, 9)),)), scenario).soumis == []
+
+
+def test_une_quantite_devenue_impossible_est_reduite_au_tick_suivant() -> None:
+    async def scenario(app: FourxApp, pilot: Pilot[None], connexion: ConnexionFactice) -> None:
+        await pilot.press("2", "end")
+        assert app.brouillon.quantities == {1: 90}
+        await connexion.file.put(mise_a_jour(observation((navire(system=1, cargo=(20, 0)),))))
+        await pilot.pause()
+        assert app.brouillon.quantities == {1: 20}
+
+    jouer(observation((navire(system=1, cargo=(90, 0)),)), scenario)
+
+
+def test_l_infobulle_d_un_objet() -> None:
+    async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
+        await pilot.press("2")
+        await pilot.hover("#marche", offset=(6, 4))
+        await pilot.pause()
+        assert app.query_one("#bulle").display
+        assert lire(app, "#bulle").splitlines() == [
+            "ore_b   minerai",
+            "◫  1 par unité",
+            "¤  15 selon la station",
+        ]
+        assert app.query_one("#bulle").region.height == 5
+        await pilot.hover("#marche", offset=(40, 20))
+        await pilot.pause()
+        assert not app.query_one("#bulle").display
+        await pilot.hover("#marche", offset=(6, 4))
+        await pilot.press("1")
+        assert not app.query_one("#bulle").display
+
+    jouer(observation((navire(system=1),)), scenario)
 
 
 # --- Mode développement
@@ -614,21 +733,37 @@ def test_destinations_et_fenetre_de_la_liste() -> None:
 
 def test_texte_barre() -> None:
     modele = ClientModel(ACTEUR)
-    assert texte_barre(modele, None, "").plain == " Tick — │ Solde —\n "
+    assert texte_barre(modele, None, "", "carte").plain == (
+        " 1 Carte  2 Marché   Tick — │ Solde —\n "
+    )
     modele.on_update(mise_a_jour(observation((navire(),), tick=840, solde=1500)))
-    assert texte_barre(modele, "×10", "aide").plain == (
-        " Tick 840  ◔  42 min │ ¤  1 500 │ dev ×10\n aide"
+    assert texte_barre(modele, "×10", "aide", "marche").plain == (
+        " 1 Carte  2 Marché   Tick 840  ◔  42 min │ ¤  1 500 │ dev ×10\n aide"
     )
 
 
 def test_texte_touches() -> None:
-    assert texte_touches(None, False) == " d déplacer · m miner · v vendre · h aide · q quitter"
-    assert texte_touches("destination", False) == " ↑↓ choisir · Entrée confirmer · Échap annuler"
-    assert texte_touches("miner", False) == " Entrée confirmer · Échap annuler"
-    assert texte_touches("quitter", False) == " Entrée confirmer · Échap annuler"
-    assert texte_touches("minerai", False) == " a ou b : minerai · Échap annuler"
-    assert texte_touches(None, True) == " ↑↓ défiler · Entrée, Échap ou h fermer"
-    assert texte_touches("destination", True) == texte_touches(None, True)
+    assert (
+        texte_touches(None, False, "carte")
+        == " 2 marché · d déplacer · m miner · h aide · q quitter"
+    )
+    assert (
+        texte_touches("destination", False, "carte")
+        == " ↑↓ choisir · Entrée confirmer · Échap annuler"
+    )
+    assert texte_touches("miner", False, "carte") == " Entrée confirmer · Échap annuler"
+    assert texte_touches("quitter", False, "carte") == " Entrée confirmer · Échap annuler"
+    assert texte_touches("minerai", False, "carte") == " a ou b : minerai · Échap annuler"
+    assert texte_touches(None, True, "carte") == " ↑↓ défiler · Entrée, Échap ou h fermer"
+    assert texte_touches("destination", True, "carte") == texte_touches(None, True, "carte")
+    assert texte_touches("recherche", False, "marche") == (
+        " écris le nom d'un objet · Entrée ou Échap fermer la recherche"
+    )
+    assert texte_touches(None, False, "marche") == (
+        " 1 carte · / chercher · ↑↓ objet · ←→ Début Fin quantité · Tab vendre ou acheter · "
+        "Entrée envoyer · h aide · q quitter"
+    )
+    assert len(texte_touches(None, False, "marche")) <= TAILLE[0]
 
 
 # --- Disposition de l'écran (Technical Plan, point 7 ter)
@@ -646,7 +781,7 @@ def test_disposition_en_120_x_36() -> None:
         assert place(app, "#stations") == (73, 15, 47, 14)
         assert place(app, "#historique") == (0, 29, 120, 6)
         assert place(app, "#touches") == (0, 35, 120, 1)
-        assert lire(app, "#touches") == " d déplacer · m miner · v vendre · h aide · q quitter"
+        assert lire(app, "#touches") == " 2 marché · d déplacer · m miner · h aide · q quitter"
         await pilot.press("d")
         assert place(app, "#destinations") == (73, 15, 47, 14)
         assert lire(app, "#touches") == " ↑↓ choisir · Entrée confirmer · Échap annuler"

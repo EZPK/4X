@@ -206,6 +206,17 @@ def test_un_resultat_d_un_autre_ordre_ne_fait_pas_partir_la_vente_suivante() -> 
     ]
 
 
+def test_des_echanges_partent_l_un_apres_l_autre_dans_l_ordre_recu() -> None:
+    modele = ClientModel(ACTEUR)
+    modele.on_update(mise_a_jour(observation((navire(system=1, cargo=(30, 70)),))))
+    assert modele.trade(()) is None and modele.pending == ()
+    vente = Sell(ship_id=1, item_id=1, quantity=10)
+    achat = Buy(ship_id=1, item_id=2, quantity=5)
+    assert commandes(modele.trade((vente, achat))) == [vente]
+    suite = observation((navire(system=1, cargo=(20, 70)),), resultats=(resultat(1),))
+    assert commandes(modele.on_update(mise_a_jour(suite))) == [achat]
+
+
 def test_sans_vaisseau_aucune_vente_ni_duree() -> None:
     modele = ClientModel(ACTEUR)
     assert modele.remaining_ticks() is None

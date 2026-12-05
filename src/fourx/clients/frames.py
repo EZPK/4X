@@ -36,7 +36,16 @@ from fourx.clients.map_view import (
 )
 from fourx.clients.model import ClientModel, HistoryKind, decrire
 from fourx.clients.palette import PALETTE, role_objet
-from fourx.clients.texts import help_pages, minerai, prix_affiches, sauts, station, systeme
+from fourx.clients.texts import (
+    fourchette,
+    help_pages,
+    minerai,
+    nombre,
+    prix_affiches,
+    sauts,
+    station,
+    systeme,
+)
 from fourx.clients.units import amount, duration
 from fourx.policies.geometry import distances
 from fourx.schema.actors import Activity
@@ -45,6 +54,7 @@ from fourx.schema.observation import Observation, OwnShipView, StationView
 
 ATTENTE = "En attente du premier tick…"
 LARGEUR_BARRE = 20
+ONGLETS = {"carte": "Carte", "marche": "Marché"}
 COULEURS_DE_L_HISTORIQUE = {
     HistoryKind.ORDER: "accent",
     HistoryKind.SALE: "succes",
@@ -136,6 +146,18 @@ def texte_bulle(model: ClientModel, ident: int) -> Text:
     return texte.append_text(trajet(n, deja + n * obs.public_tunables.jump_ticks))
 
 
+def texte_objet(observation: Observation, item_id: int) -> Text:
+    """L'infobulle d'un objet : son nom, son volume et ses prix. « minerai » s'affiche si un
+    gisement le donne."""
+    objet = observation.public_tunables.items[item_id - 1]
+    texte = Text.assemble((objet.key, f"bold {couleur(role_objet(objet.key))}"))
+    if any(d.ore_id == item_id for d in observation.deposits):
+        texte.append("   minerai", style=couleur("texte_attenue"))
+    texte.append("\n").append_text(amount("volume", f"{objet.volume} par unité"))
+    prix = f"{fourchette(observation, item_id)} selon la station"
+    return texte.append("\n").append_text(amount("argent", prix))
+
+
 def texte_en_cours(model: ClientModel) -> Text:
     """Où en est le joueur ; une alerte est en couleur `vaisseau`."""
     en_cours = current(model)
@@ -195,10 +217,10 @@ def texte_vaisseau(model: ClientModel) -> Text:
     texte.append(f"  {etat}\n", style=couleur("texte"))
     libelle, fait, total = _progres(model, navire)
     texte.append(f"{libelle:<10}", style=couleur("texte_attenue"))
-    _ajouter_barre(texte, fait, total)
+    ajouter_barre(texte, fait, total)
     texte.append("\ncargaison ", style=couleur("texte_attenue"))
     charge = used_volume(navire.cargo, objets)
-    _ajouter_barre(texte, charge, navire.capacity)
+    ajouter_barre(texte, charge, navire.capacity)
     texte.append(" ").append_text(amount("volume", f"{charge}/{navire.capacity}")).append("\n")
     for rang, q in enumerate(navire.cargo):
         if rang:
@@ -216,7 +238,7 @@ def texte_vaisseau(model: ClientModel) -> Text:
     return texte
 
 
-def _ajouter_barre(texte: Text, fait: int, total: int) -> None:
+def ajouter_barre(texte: Text, fait: int, total: int) -> None:
     trace = barre(fait, total)
     pleines = trace.count("█")
     texte.append(trace[:pleines], style=couleur("accent"))
@@ -308,11 +330,16 @@ def texte_destinations(model: ClientModel, choix: int, hauteur: int) -> Text:
     return texte
 
 
-def texte_barre(model: ClientModel, vitesse: str | None, aide: str) -> Text:
-    """Ligne 1 : tick, durée de jeu estimée, solde ; en mode développement, la vitesse demandée.
-    Ligne 2 : la ligne d'aide d'une touche sans effet, ou l'invite de la saisie en cours."""
+def texte_barre(model: ClientModel, vitesse: str | None, aide: str, onglet: str) -> Text:
+    """Ligne 1 : les onglets, le tick, la durée de jeu estimée, le solde ; en mode développement,
+    la vitesse demandée. Ligne 2 : la ligne d'aide d'une touche sans effet, ou l'invite de la saisie
+    en cours."""
     obs = model.observation
-    texte = Text(" ")
+    texte = Text()
+    for rang, (ident, nom) in enumerate(ONGLETS.items(), start=1):
+        ouvert = f"{couleur('fond')} on {couleur('accent')}"
+        texte.append(f" {rang} {nom} ", ouvert if ident == onglet else couleur("texte_attenue"))
+    texte.append("  ")
     if obs is None:
         texte.append("Tick —", style=f"bold {couleur('texte')}")
         texte.append(" │ Solde —", style=couleur("texte"))
@@ -320,7 +347,7 @@ def texte_barre(model: ClientModel, vitesse: str | None, aide: str) -> Text:
         texte.append(f"Tick {obs.tick}", style=f"bold {couleur('texte')}")
         texte.append("  ").append_text(duration(obs.tick))
         texte.append(" │ ", style=couleur("texte_attenue"))
-        texte.append_text(amount("argent", f"{obs.wallet_balance:,}".replace(",", " ")))
+        texte.append_text(amount("argent", nombre(obs.wallet_balance)))
     if vitesse is not None:
         texte.append(" │ ", style=couleur("texte_attenue"))
         texte.append(f"dev {vitesse}", style=couleur("vaisseau"))
@@ -328,7 +355,7 @@ def texte_barre(model: ClientModel, vitesse: str | None, aide: str) -> Text:
     return texte
 
 
-def texte_touches(saisie: str | None, aide_ouverte: bool) -> str:
+def texte_touches(saisie: str | None, aide_ouverte: bool, onglet: str) -> str:
     """Les touches utiles dans la saisie en cours."""
     if aide_ouverte:
         return " ↑↓ défiler · Entrée, Échap ou h fermer"
@@ -338,7 +365,14 @@ def texte_touches(saisie: str | None, aide_ouverte: bool) -> str:
         return " Entrée confirmer · Échap annuler"
     if saisie == "minerai":
         return " a ou b : minerai · Échap annuler"
-    return " d déplacer · m miner · v vendre · h aide · q quitter"
+    if saisie == "recherche":
+        return " écris le nom d'un objet · Entrée ou Échap fermer la recherche"
+    if onglet == "marche":
+        return (
+            " 1 carte · / chercher · ↑↓ objet · ←→ Début Fin quantité · Tab vendre ou acheter · "
+            "Entrée envoyer · h aide · q quitter"
+        )
+    return " 2 marché · d déplacer · m miner · h aide · q quitter"
 
 
 def texte_aide(model: ClientModel, dev: bool) -> Text:
@@ -548,7 +582,7 @@ class CadreCarte(Vertical):
 
 
 class Bulle(Static):
-    """La bulle d'information d'un système survolé, 40 × 7, près du pointeur."""
+    """La bulle d'information d'un système ou d'un objet survolé, près du pointeur."""
 
     can_focus = False
 
@@ -612,8 +646,8 @@ class BarreEtat(Static):
     def __init__(self) -> None:
         super().__init__("", markup=False, id="barre")
 
-    def montrer(self, model: ClientModel, vitesse: str | None, aide: str) -> None:
-        self.update(texte_barre(model, vitesse, aide))
+    def montrer(self, model: ClientModel, vitesse: str | None, aide: str, onglet: str) -> None:
+        self.update(texte_barre(model, vitesse, aide, onglet))
 
 
 class BarreTouches(Static):
@@ -622,8 +656,8 @@ class BarreTouches(Static):
     def __init__(self) -> None:
         super().__init__("", markup=False, id="touches")
 
-    def montrer(self, saisie: str | None, aide_ouverte: bool) -> None:
-        self.update(texte_touches(saisie, aide_ouverte))
+    def montrer(self, saisie: str | None, aide_ouverte: bool, onglet: str) -> None:
+        self.update(texte_touches(saisie, aide_ouverte, onglet))
 
 
 class CadreAide(VerticalScroll):

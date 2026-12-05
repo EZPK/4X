@@ -7,6 +7,7 @@ client garde sous le numéro de l'ordre, et l'observation. Le texte de `OrderRes
 par `step`, n'est pas repris.
 """
 
+from fourx.clients.market import price_range
 from fourx.clients.units import ICONES, amount, duration
 from fourx.clients.units import duration_text as duration_text
 from fourx.policies.geometry import distances
@@ -47,6 +48,22 @@ def objet(observation: Observation, item_id: int) -> str:
     return objets[item_id - 1].key if 1 <= item_id <= len(objets) else "objet inconnu"
 
 
+def prix(centiemes: int) -> str:
+    """« 15 » ou « 13,40 »."""
+    return f"{centiemes // 100}" + (f",{centiemes % 100:02d}" if centiemes % 100 else "")
+
+
+def fourchette(observation: Observation, item_id: int) -> str:
+    """Les prix d'un objet selon la station : « 10 à 16 »."""
+    bas, haut = price_range(observation, item_id)
+    return prix(bas) if bas == haut else f"{prix(bas)} à {prix(haut)}"
+
+
+def nombre(n: int) -> str:
+    """« 48 200 »."""
+    return f"{n:,}".replace(",", " ")
+
+
 def prix_affiches(observation: Observation, vue: StationView) -> tuple[str, ...]:
     """Les prix affichés de la station, un par objet : « 15 » ou « 13,40 »."""
     publics = observation.public_tunables
@@ -54,12 +71,16 @@ def prix_affiches(observation: Observation, vue: StationView) -> tuple[str, ...]
         posted_price(o.base_prices[vue.id - 1], stock, publics.price_rules)
         for o, stock in zip(publics.items, vue.stocks, strict=True)
     ]
-    return tuple(f"{c // 100}" + (f",{c % 100:02d}" if c % 100 else "") for c in centiemes)
+    return tuple(prix(c) for c in centiemes)
 
 
 def station(ident: int) -> str:
     """Libellé court d'une station : S1 pour station_1."""
     return f"S{ident}"
+
+
+def nom_de_station(ident: int) -> str:
+    return f"station_{ident}"
 
 
 def sauts(n: int) -> str:
@@ -195,7 +216,10 @@ def help_pages(observation: Observation | None, dev: bool) -> tuple[str, ...]:
         "Les touches :",
         "d : déplacer (liste des destinations ; Entrée envoie, Échap annule)",
         "m : miner le gisement du système",
-        "v : vendre toute la cargaison",
+        "v, ou 2 : ouvrir le marché, pour comparer les stations, vendre et acheter",
+        "1 : revenir à la carte",
+        "Au marché : / chercher un objet · ↑ ↓ choisir l'objet · ← → changer la quantité · "
+        "Début, Fin : rien, ou le plus possible · Tab : vendre ou acheter · Entrée : envoyer",
         "h : ouvrir ou fermer cette aide",
         "z / x : zoomer, dézoomer la carte",
         "c : recentrer la carte sur ton vaisseau",

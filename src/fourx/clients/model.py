@@ -79,7 +79,7 @@ class ClientModel:
         self.observation: Observation | None = None
         self._numero = 0
         self._envoyes: dict[int, Command] = {}
-        self._file: list[Sell] = []
+        self._file: list[Sell | Buy] = []
         self._vente_en_cours: int | None = None
         self._alertes: list[Alert] = []
         self._historique: list[HistoryEntry] = []
@@ -142,10 +142,15 @@ class ClientModel:
             ),
             key=lambda v: (-v.quantity, v.item_id),
         )
-        if not ventes:
+        return self.trade(tuple(ventes))
+
+    def trade(self, orders: tuple[Sell | Buy, ...]) -> SubmitOrders | None:
+        """Des ventes et des achats, un par tick : le premier part tout de suite, chaque suivant
+        après le résultat du précédent. None si le tuple est vide."""
+        if not orders:
             return None
-        message = self.send(ventes[0])
-        self._file = ventes[1:]
+        message = self.send(orders[0])
+        self._file = list(orders[1:])
         self._vente_en_cours = self._numero
         return message
 

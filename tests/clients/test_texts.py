@@ -285,7 +285,10 @@ AIDE_ATTENDUE = (
     "Les touches :",
     "d : déplacer (liste des destinations ; Entrée envoie, Échap annule)",
     "m : miner le gisement du système",
-    "v : vendre toute la cargaison",
+    "v, ou 2 : ouvrir le marché, pour comparer les stations, vendre et acheter",
+    "1 : revenir à la carte",
+    "Au marché : / chercher un objet · ↑ ↓ choisir l'objet · ← → changer la quantité · "
+    "Début, Fin : rien, ou le plus possible · Tab : vendre ou acheter · Entrée : envoyer",
     "h : ouvrir ou fermer cette aide",
     "z / x : zoomer, dézoomer la carte",
     "c : recentrer la carte sur ton vaisseau",
