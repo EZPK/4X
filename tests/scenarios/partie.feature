@@ -2,7 +2,7 @@
 # Volet B de M1, réécrit par l'amendement 1 (docs/designs/niveau-2-m1-noyau.md, plan détaillé, points 20 et 23 ter).
 # Les scénarios passent par le serveur en mémoire, en mode sans horloge, et par le protocole, sans le client Textual.
 # Ils ne supposent pas la carte : les étapes lisent la géométrie dans l'observation. Réglages de test : ceux de
-# tunables.toml, sauf jump_ticks = 5 et mining_rate = 10.
+# tunables.toml, sauf jump_ticks = 5, mining_rate = 10 et des prix fixes.
 
 Fonctionnalité: Une partie jouée à travers le serveur en mémoire
 

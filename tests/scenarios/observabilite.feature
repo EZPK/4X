@@ -12,7 +12,7 @@ Fonctionnalité: Les segments d'événements, les métriques et la page d'accuei
     Quand le serveur joue 500 ticks
     Alors la partie du serveur est en cours, et son dossier ne contient aucun segment
     Quand on ferme la partie du serveur
-    Alors le dossier events de la partie du serveur contient exactement un segment par type d'événement, pour les neuf types
+    Alors le dossier events de la partie du serveur contient exactement un segment par type d'événement, pour chaque type
     Et le dossier de la partie du serveur ne contient aucun fichier temporaire
     Et la partie du serveur est complète, et n'est plus verrouillée
     Et read_events rend, sur le dossier de la partie du serveur, les événements de Game.events, dans le même ordre

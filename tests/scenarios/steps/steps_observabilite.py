@@ -12,8 +12,8 @@ Plan, point 13. Elles réutilisent la partie du serveur en mémoire des étapes 
 étape n'appelle le réseau.
 
 Conventions que ces étapes figent :
-- les neuf segments d'une partie fermée sont `events/<type>.parquet`, un par type d'événement
-  (`TYPES`), et le dossier `events/` ne contient rien d'autre ;
+- les segments d'une partie fermée sont `events/<type>.parquet`, un par type d'événement
+  (`event_columns`), et le dossier `events/` ne contient rien d'autre ;
 - une *partie plantée* est jouée dans un processus à part, qui s'arrête par `os._exit` sans
   appeler `Game.close` : le système libère alors le verrou de partie ;
 - `python -m fourx.tools.segments regenerer <dossier>` finit avec le code 0 quand il a régénéré
@@ -57,21 +57,11 @@ import msgspec
 import pytest
 from pytest_bdd import given, parsers, then, when
 
+from tests.scenarios.steps import compat_j1
 from tests.scenarios.steps.steps_partie import Serveur
 
 RACINE = Path(__file__).resolve().parents[3]
 DELAI_S = 300
-TYPES = (
-    "character_created",
-    "order_refused",
-    "departed",
-    "arrived",
-    "mining_started",
-    "mining_ended",
-    "sale",
-    "deposit_regenerated",
-    "ledger_entry_recorded",
-)
 ETAPES_DE_CONSTRUCTION = ("partie_generee", "conservation", "github", "page")
 STATUTS = {"vert": "green", "orange": "orange", "rouge": "red"}
 DOMAINES = {"économie et jeu": "economie", "avancement du projet": "avancement"}
@@ -375,7 +365,7 @@ def vente(tunables: Any, tick: int, seq: int, ore: str, quantite: int, prix: int
     visibility = importer("fourx.schema.visibility")
     version = importer("fourx.core.version")
     ore_id = ord(ore[4]) - ord("a") + 1
-    paiement = quantite * prix
+    taxe = -(-quantite * prix * tunables.tax_rate_bp // 10_000)
     return events.Event(
         tick=tick,
         seq=seq,
@@ -387,14 +377,7 @@ def vente(tunables: Any, tick: int, seq: int, ore: str, quantite: int, prix: int
         policy_version=2,
         causation_id=ids.OrderId(actor_id=1, tick=tick, number=1),
         visibility=visibility.Visibility.PRIVATE,
-        payload=events.Sale(
-            ship_id=1,
-            ore_id=ore_id,
-            quantity=quantite,
-            price=prix,
-            payment=paiement,
-            tax=-(-paiement * tunables.tax_rate_bp // 10_000),
-        ),
+        payload=compat_j1.evenement_de_vente(ore_id, quantite, prix, taxe),
     )
 
 
@@ -589,11 +572,12 @@ def serveur_en_cours(serveur: Serveur) -> None:
 
 @then(
     "le dossier events de la partie du serveur contient exactement un segment par type "
-    "d'événement, pour les neuf types"
+    "d'événement, pour chaque type"
 )
-def neuf_segments(serveur: Serveur) -> None:
+def un_segment_par_type(serveur: Serveur) -> None:
+    types = [t.name for t in importer("fourx.schema.events").event_columns()]
     dossier = dossier_du_serveur(serveur) / "events"
-    assert sorted(p.name for p in dossier.iterdir()) == sorted(f"{t}.parquet" for t in TYPES)
+    assert sorted(p.name for p in dossier.iterdir()) == sorted(f"{t}.parquet" for t in types)
 
 
 @then("le dossier de la partie du serveur ne contient aucun fichier temporaire")

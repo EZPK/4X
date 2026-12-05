@@ -16,12 +16,7 @@ Conventions que ces étapes figent :
 - le compte débité d'une écriture est celui d'où part l'argent (« émission → portefeuille ») ;
 - après `step`, `ledger.tick_entries` contient les écritures du tick produit.
 
-Amendement 1 (plan détaillé, point 23 ter) : les réglages de test prennent `station_ore_prices` et
-les fourchettes de la génération du monde. `Partie.construire` ne passe à `Tunables` que les champs
-qu'il déclare : sur le code d'origine, `ore_prices` reçoit la première ligne de
-`station_ore_prices` et les champs nouveaux sont omis ; après le point 23 quater, tous les champs
-passent. Les scénarios du noyau restent ainsi valables avant et après l'amendement, et ne sont pas
-en attente.
+Les noms qui changent avec J1 passent par `compat_j1.py`, qui donne aussi des prix fixes.
 """
 
 import importlib
@@ -29,9 +24,10 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-import msgspec
 import pytest
 from pytest_bdd import given, parsers, then, when
+
+from tests.scenarios.steps import compat_j1
 
 GRAINE = 1
 REGLAGES_M1: dict[str, Any] = {
@@ -55,34 +51,6 @@ REGLAGES_M1: dict[str, Any] = {
     "extra_links_max": 3,
     "max_neighbors": 4,
 }
-# Champs de REGLAGES_M1 que le code d'origine ne déclare pas encore (Technical Plan, point 2).
-CHAMPS_DE_L_AMENDEMENT = frozenset(
-    {
-        "station_ore_prices",
-        "systems_min",
-        "systems_max",
-        "deposits_min",
-        "deposits_max",
-        "stations_min",
-        "stations_max",
-        "npc_min",
-        "npc_max",
-        "extra_links_max",
-        "max_neighbors",
-    }
-)
-
-
-def construire_tunables(tunables_mod: Any, reglages: dict[str, Any]) -> Any:
-    """`Tunables` à partir des réglages de test, sur le code d'origine comme sur celui de
-    l'amendement (voir l'en-tête du module)."""
-    champs = {f.name for f in msgspec.structs.fields(tunables_mod.Tunables)}
-    valeurs = dict(reglages)
-    if "ore_prices" in champs:
-        valeurs["ore_prices"] = tuple(valeurs["station_ore_prices"][0])
-    omis = set(valeurs) - champs
-    assert omis <= CHAMPS_DE_L_AMENDEMENT, omis
-    return tunables_mod.Tunables(**{k: v for k, v in valeurs.items() if k in champs})
 
 
 def m(nom: str) -> Any:
@@ -109,6 +77,8 @@ class Partie:
     reglages: dict[str, Any] = field(default_factory=lambda: dict(REGLAGES_M1))
     systemes: list[int] = field(default_factory=list)
     station: int = 0
+    autres_stations: list[int] = field(default_factory=list)  # systèmes des stations 2, 3…
+    stocks: dict[int, int] = field(default_factory=dict)  # objet → stock de la station 1
     # minerai → [id, système, stock] ; stock None : deposit_stock des réglages
     gisements: dict[int, list[int | None]] = field(default_factory=dict)
     acteurs: dict[int, int | None] = field(default_factory=dict)  # acteur → budget (None : maximum)
@@ -129,12 +99,11 @@ class Partie:
         """Construit l'état initial à partir de ce que les étapes « Étant donné » ont décrit."""
         if self.etat is not None:
             return
-        tunables_mod = m("fourx.core.tunables")
         state = m("fourx.core.state")
         ledger = m("fourx.core.ledger")
         actors = m("fourx.schema.actors")
         schema_ledger = m("fourx.schema.ledger")
-        self.tunables = construire_tunables(tunables_mod, self.reglages)
+        self.tunables = compat_j1.construire_tunables(self.reglages)
         systemes = tuple(
             state.System(
                 id=s,
@@ -151,13 +120,11 @@ class Partie:
             )
             for o, g in sorted(self.gisements.items())
         )
-        stations = (
-            state.Station(
-                id=1,
-                system_id=self.station,
-                ore_prices=tuple(self.reglages["station_ore_prices"][0]),
-            ),
+        stations = tuple(
+            compat_j1.station(self.tunables, i, s, self.stocks if i == 1 else {})
+            for i, s in enumerate([self.station, *self.autres_stations], start=1)
         )
+        objets = compat_j1.nombre_d_objets(self.tunables)
         acteurs = tuple(
             state.Actor(
                 id=a,
@@ -175,7 +142,7 @@ class Partie:
                 activity=actors.Activity.IDLE,
                 route=(),
                 ticks_to_next_jump=0,
-                cargo=tuple(d[2]),
+                cargo=(*d[2], *(0,) * (objets - len(d[2]))),
                 mining_ore_id=None,
                 mined_since_start=0,
             )
@@ -396,8 +363,7 @@ def ordre_miner(partie: Partie, acteur: str, vaisseau: str, ore: str, num: str |
 def ordre_vendre(
     partie: Partie, acteur: str, vaisseau: str, q: str, ore: str, num: str | None
 ) -> None:
-    orders = m("fourx.schema.orders")
-    commande = orders.Sell(ship_id=numero(vaisseau), ore_id=minerai(ore), quantity=int(q))
+    commande = compat_j1.ordre_de_vente(numero(vaisseau), minerai(ore), int(q))
     partie.ordonner(numero(acteur), commande, None if num is None else int(num))
 
 
@@ -486,10 +452,10 @@ def gisement_vaut(partie: Partie, ore: str, n: str) -> None:
     )
 )
 def ecriture_vente(partie: Partie, montant: str, acteur: str) -> None:
-    raison = m("fourx.schema.ledger").Reason
+    motif = compat_j1.motif_de_vente()
     portefeuille = partie.portefeuille(numero(acteur)).id
     assert any(
-        e.reason == raison.ORE_SALE
+        e.reason == motif
         and e.amount == int(montant)
         and e.debit_account_id == 1
         and e.credit_account_id == portefeuille
