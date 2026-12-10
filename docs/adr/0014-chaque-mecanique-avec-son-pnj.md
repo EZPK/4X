@@ -1,0 +1,26 @@
+# ADR 0014 — Chaque mécanique arrive avec un PNJ qui la joue
+
+- **Numéro :** 0014
+- **Titre :** Chaque mécanique arrive avec un PNJ qui la joue
+- **Statut :** proposée
+- **Date :** 2026-12-09
+- **Décideur :** le propriétaire
+- **Contexte :**
+  - Le principe 4 du niveau 1 fait passer humains, joueurs IA et PNJ par la même porte : mêmes ordres, mêmes limites, mêmes refus. Il n'oblige pourtant aucun PNJ à se servir d'une mécanique nouvelle. Dans J1, l'achat aux stations est ouvert à tous, mais aucun PNJ n'achète.
+  - Après la partie d'essai de J1, le propriétaire a demandé le 2026-12-09 que les PNJ aient exactement les mêmes possibilités que les joueurs, et qu'à chaque mécanique nouvelle, pour le joueur ou dans l'univers, un PNJ soit écrit pour la jouer. Ces PNJ font vivre l'univers, et ils éprouvent la mécanique avant les parties d'essai du propriétaire.
+  - Vocabulaire du niveau 1 : ce PNJ est piloté par un script, c'est-à-dire une politique du paquet `policies`. Les joueurs IA, pilotés par un réseau de neurones, restent prévus à M4.
+- **Options :**
+  - **(a) Chaque mécanique arrive avec sa politique de PNJ, dans le même jalon :** l'univers est vivant dès la livraison, et chaque mécanique est jouée par un script avant d'être jouée par le propriétaire. Chaque jalon est plus long.
+  - **(b) Les PNJ rattrapent les mécaniques dans des jalons à part :** les jalons de fonctionnalité sont plus courts. Mais une mécanique arrive sans personne en face du joueur, et ses défauts ne se voient qu'à la partie d'essai.
+  - **(c) Les mécaniques ne sont jouées que par les joueurs IA, à partir de M4 :** aucun script à écrire. Mais rien n'est joué avant M4, et l'entraînement n'a aucune référence scriptée à battre.
+- **Décision :** l'option (a).
+  - Toute action ouverte à un joueur l'est aussi à un PNJ, par la même porte (principe 4). Un PNJ n'a aucune action ni aucune information de plus qu'un joueur.
+  - Chaque document de niveau 2 qui ajoute une mécanique nomme la politique de PNJ qui la joue (`policy_id`, `policy_version`), nouvelle ou mise à jour, et la livre dans le même jalon.
+  - *Vérification :* pour chaque mécanique nouvelle, un test lance une partie sans écran où ne jouent que des PNJ, et vérifie que chaque ordre nouveau y est envoyé et accepté au moins une fois.
+- **Conséquences :**
+  - chaque jalon compte une politique de PNJ de plus, ou une version de plus d'une politique existante ;
+  - l'hôte des PNJ fait tourner plusieurs politiques à la fois ; le document de niveau 2 qui en a besoin le premier fixe comment ;
+  - ces politiques serviront de références scriptées aux joueurs IA, à partir de M4 ;
+  - les entités du monde qui ne sont pas des acteurs, comme les stations, peuvent agir par des règles : elles ne sont pas des PNJ, et cette ADR ne les vise pas.
+- **Condition de révision :** une mécanique qu'un script ne peut pas jouer de façon utile. Le document de niveau 2 le dit alors, et le propriétaire décide de l'exception.
+- **Section du niveau 1 modifiée :** Overview, principe 4, dans la pull request qui accepte cette ADR.

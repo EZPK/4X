@@ -33,3 +33,6 @@ Fichier `docs/adr/NNNN-titre-court.md` :
 0011 — La conservation des biens compte les stocks des stations — acceptée
 0012 — Des courbes en caractères Braille et des icônes d'unités — acceptée
 0013 — Le calcul du prix vit dans `schema` — acceptée
+0014 — Chaque mécanique arrive avec un PNJ qui la joue — proposée
+0015 — La conservation des ordres et les calculs du marché — proposée
+0016 — Les jalons de jeu J2 à J4 — proposée
