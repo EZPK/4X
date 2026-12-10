@@ -465,13 +465,16 @@ def jusqua_pleine(serveur: Serveur) -> None:
 
 @when("le propriétaire ordonne à son vaisseau de vendre toute sa cargaison")
 def vendre_tout(serveur: Serveur) -> None:
-    """Une cargaison d'un seul minerai : une seule vente."""
+    """Une cargaison d'un seul minerai : une seule vente. Avec l'amendement 1 de J1, le vaisseau
+    s'amarre d'abord, en 1 tick (`compat_j1.amarrer`)."""
+    compat_j1.amarrer(serveur, "propriétaire")
     navire = serveur.vaisseau("propriétaire")
     charges = [(rang + 1, q) for rang, q in enumerate(navire.cargo) if q > 0]
     assert len(charges) == 1, navire.cargo
     ore_id, quantite = charges[0]
     serveur.vente = {"ore_id": ore_id, "quantite": quantite}
-    serveur.envoyer("propriétaire", compat_j1.ordre_de_vente(navire.id, ore_id, quantite))
+    vente = compat_j1.ordre_de_vente(navire.id, ore_id, quantite, serveur.tunables)
+    serveur.envoyer("propriétaire", vente)
 
 
 @when(
@@ -557,11 +560,8 @@ def duree_minage(serveur: Serveur) -> None:
 
 
 def vente_du_proprietaire(serveur: Serveur) -> Any:
-    events = importer("fourx.schema.events")
     ventes = [
-        e.payload
-        for e in serveur.derniere("propriétaire").events
-        if isinstance(e.payload, events.Sale)
+        e.payload for e in serveur.derniere("propriétaire").events if compat_j1.est_vente(e.payload)
     ]
     assert len(ventes) == 1, ventes
     return ventes[0]
@@ -597,6 +597,8 @@ def portefeuille(serveur: Serveur) -> None:
 
 @then("aucune mise à jour de l'autre acteur ne montre la vente du propriétaire")
 def autre_ne_voit_pas(serveur: Serveur) -> None:
+    """Avec l'amendement 1 de J1, l'exécution publique (`Trade`) n'est pas une vente du
+    propriétaire : elle ne nomme aucun acteur."""
     events = importer("fourx.schema.events")
     visibility = importer("fourx.schema.visibility")
     proprietaire = serveur.acteurs["propriétaire"]
@@ -607,7 +609,8 @@ def autre_ne_voit_pas(serveur: Serveur) -> None:
     assert ticks_autre == ticks_proprietaire and ticks_autre, (ticks_autre, ticks_proprietaire)
     for maj in serveur.enregistreurs["autre"].mises_a_jour:
         for e in maj.observation.events:
-            assert not isinstance(e.payload, (events.Sale, events.LedgerEntryRecorded))
+            assert not compat_j1.est_vente(e.payload)
+            assert not isinstance(e.payload, events.LedgerEntryRecorded)
             assert not (
                 e.actor_id == proprietaire and e.visibility is visibility.Visibility.PRIVATE
             )
@@ -723,8 +726,5 @@ def ordres_non_refuses(serveur: Serveur, a: str, b: str, code: str) -> None:
 
 @then("le journal des événements contient au moins une vente du PNJ")
 def vente_du_pnj(serveur: Serveur) -> None:
-    events = importer("fourx.schema.events")
     pnj = serveur.acteurs["PNJ"]
-    assert any(
-        isinstance(e.payload, events.Sale) and e.actor_id == pnj for e in serveur.evenements()
-    )
+    assert any(compat_j1.est_vente(e.payload) and e.actor_id == pnj for e in serveur.evenements())

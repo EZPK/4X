@@ -1,1 +1,10 @@
 # Une entrée par ligne : <fichier>.feature::<titre du scénario>. Voir docs/designs/niveau-2-m0-garde-fous.md, Technical Plan, point 10.
+marche.feature::La file d'achat sert le meilleur prix, puis l'échelle de la station, puis l'ordre le plus ancien
+marche.feature::Acheter à une station puis lui revendre aussitôt fait perdre de l'argent
+marche.feature::Un achat exécuté arrive au hangar de la station de l'ordre, même si l'acheteur est parti
+marche.feature::Annuler rend le séquestre et pas les frais, un ordre exécuté tout de suite n'en paie pas, un ordre de vente expiré rend ses objets au hangar
+marche.feature::À quai, on ne part ni ne mine ; hors quai, on ne place pas d'ordre et on ne transfère pas
+marche.feature::Consulté de loin, le marché d'un objet montre les stations de la plus proche à la plus lointaine
+marche.feature::L'historique d'un objet dans une station se construit à partir des exécutions
+marche.feature::Les PNJ jouent chaque ordre nouveau du marché
+marche.feature::Un objet ajouté aux seuls réglages a un carnet dans chaque station, s'achète, se charge et se revend ailleurs

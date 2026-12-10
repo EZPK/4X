@@ -17,6 +17,10 @@ Conventions que ces étapes figent :
 - après `step`, `ledger.tick_entries` contient les écritures du tick produit.
 
 Les noms qui changent avec J1 passent par `compat_j1.py`, qui donne aussi des prix fixes.
+
+Amendement 1 de J1 (plan détaillé, point 8 quater) : une vente demande d'être à quai. Quand une
+vente est le premier ordre du scénario, le vaisseau est amarré dès l'état initial, s'il est dans le
+système d'une station (`compat_j1.a_quai`) ; avec le code de J1, rien ne change.
 """
 
 import importlib
@@ -82,6 +86,8 @@ class Partie:
     # minerai → [id, système, stock] ; stock None : deposit_stock des réglages
     gisements: dict[int, list[int | None]] = field(default_factory=dict)
     acteurs: dict[int, int | None] = field(default_factory=dict)  # acteur → budget (None : maximum)
+    argent: dict[int, int] = field(default_factory=dict)  # acteur → portefeuille de départ
+    amarres: set[int] = field(default_factory=set)  # vaisseaux à quai dans l'état initial
     vaisseaux: dict[int, list[Any]] = field(
         default_factory=dict
     )  # vaisseau → [acteur, système, cargaison]
@@ -149,14 +155,21 @@ class Partie:
             for v, d in sorted(self.vaisseaux.items())
         )
         raisons = len(schema_ledger.Reason)
+        # L'argent de départ vient du compte d'émission : la somme des comptes reste nulle.
+        emis = sum(self.argent.values())
         comptes = [
-            ledger.Account(id=1, kind=schema_ledger.AccountKind.ISSUANCE, owner_id=None, balance=0),
+            ledger.Account(
+                id=1, kind=schema_ledger.AccountKind.ISSUANCE, owner_id=None, balance=-emis
+            ),
             ledger.Account(
                 id=2, kind=schema_ledger.AccountKind.DESTRUCTION, owner_id=None, balance=0
             ),
         ] + [
             ledger.Account(
-                id=2 + a, kind=schema_ledger.AccountKind.PERSONAL_WALLET, owner_id=a, balance=0
+                id=2 + a,
+                kind=schema_ledger.AccountKind.PERSONAL_WALLET,
+                owner_id=a,
+                balance=self.argent.get(a, 0),
             )
             for a in sorted(self.acteurs)
         ]
@@ -175,8 +188,19 @@ class Partie:
             ),
             last_tick=state.LastTick(events=(), results=()),
         )
+        for vaisseau in sorted(self.amarres):
+            self.etat = compat_j1.a_quai(self.etat, vaisseau)
         self.initial = self.etat
         self.verificateur = m("fourx.tools.invariants").InvariantChecker(self.initial)
+
+    def amarrer_au_depart(self, vaisseau: int) -> None:
+        """Amarre le vaisseau dans l'état initial, tant qu'aucun tick n'est passé ; ensuite, un
+        scénario amarre ses vaisseaux par des ordres."""
+        if self.etat is None:
+            self.amarres.add(vaisseau)
+        elif not self.journal:
+            self.etat = self.initial = compat_j1.a_quai(self.etat, vaisseau)
+            self.verificateur = m("fourx.tools.invariants").InvariantChecker(self.initial)
 
     def ordonner(self, acteur: int, commande: Any, num: int | None) -> None:
         self.construire()
@@ -333,13 +357,15 @@ def sans_action(partie: Partie, acteur: str) -> None:
 @when(
     parsers.re(
         r"(?P<acteur>actor_\d+) ordonne à (?P<vaisseau>ship_\d+) "
-        r"d'aller dans (?P<systeme>system_\d+)"
+        r"d'aller dans (?P<systeme>system_\d+)(?:, avec le numéro (?P<num>\d+))?"
     )
 )
-def ordre_deplacer(partie: Partie, acteur: str, vaisseau: str, systeme: str) -> None:
+def ordre_deplacer(
+    partie: Partie, acteur: str, vaisseau: str, systeme: str, num: str | None
+) -> None:
     orders = m("fourx.schema.orders")
     commande = orders.Move(ship_id=numero(vaisseau), target_system_id=numero(systeme))
-    partie.ordonner(numero(acteur), commande, None)
+    partie.ordonner(numero(acteur), commande, None if num is None else int(num))
 
 
 @when(
@@ -363,7 +389,9 @@ def ordre_miner(partie: Partie, acteur: str, vaisseau: str, ore: str, num: str |
 def ordre_vendre(
     partie: Partie, acteur: str, vaisseau: str, q: str, ore: str, num: str | None
 ) -> None:
-    commande = compat_j1.ordre_de_vente(numero(vaisseau), minerai(ore), int(q))
+    partie.amarrer_au_depart(numero(vaisseau))
+    partie.construire()
+    commande = compat_j1.ordre_de_vente(numero(vaisseau), minerai(ore), int(q), partie.tunables)
     partie.ordonner(numero(acteur), commande, None if num is None else int(num))
 
 
