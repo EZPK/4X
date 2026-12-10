@@ -1,0 +1,25 @@
+# ADR 0015 — La conservation des ordres et les calculs du marché
+
+- **Numéro :** 0015
+- **Titre :** La conservation des ordres et les calculs du marché
+- **Statut :** proposée
+- **Date :** 2026-12-10 (réduite au périmètre de l'amendement 1 après la revue EGM)
+- **Décideur :** le propriétaire
+- **Contexte :**
+  - L'amendement 1 de J1 remplace le prix unique des stations par des files d'ordres. Un objet peut désormais être dans un hangar de station, ou bloqué dans un ordre de vente. De l'argent peut être bloqué par un ordre d'achat.
+  - L'[ADR 0011](0011-conservation-des-biens.md) fixe l'invariant 3 du niveau 1 : « pour chaque objet, stock de départ + extrait = en soute + en stock dans les stations + consommé ». Cette égalité ne tient plus.
+  - L'[ADR 0013](0013-calcul-du-prix-dans-schema.md) met le calcul du prix, de la taxe et de la place en soute dans `schema/market.py`, et interdit toute autre règle du jeu dans `schema` sans nouvelle ADR. Or l'écran et les PNJ doivent estimer ce qu'ils paieront : l'échelle d'une station (les offres qu'elle présente, tirées de son stock), l'argent bloqué et les frais de mise en file.
+- **Options :**
+  - **(a) Étendre l'égalité de l'ADR 0011, et les calculs de l'ADR 0013 :** une seule égalité, vérifiée à chaque tick ; un seul calcul pour les règles, les PNJ et l'écran. `schema` contient plus de règles du jeu, qu'un portage en Rust devra reprendre.
+  - **(b) Étendre l'égalité, mais précalculer les montants dans l'observation :** `schema` ne change pas. Mais l'écran ne peut estimer que les quantités prévues d'avance, ce que l'ADR 0013 a déjà écarté.
+  - **(c) Vérifier les hangars et les ordres par des invariants séparés :** chaque mécanique a son contrôle. Mais un objet qui passerait d'un lieu à l'autre en se dédoublant ne serait vu par aucun des contrôles.
+- **Décision :** l'option (a).
+  - L'invariant 3 devient : « les biens se conservent : aucune quantité n'est négative, et pour chaque objet, stock de départ + extrait = en soute + en stock dans les stations + dans les hangars + bloqué dans les ordres de vente + consommé ».
+  - L'argent bloqué par un ordre d'achat est sur un compte de séquestre (type `ESCROW`, déjà prévu par le niveau 1), compté dans la masse monétaire. Le séquestre de chaque ordre égale celui que demande sa quantité restante. Le compte de destruction reçoit « taxes, frais de mise en file et achats aux stations ».
+  - `schema/market.py` contient en plus les prix et les quantités de l'échelle d'une station, le montant d'une exécution, le séquestre d'un ordre d'achat et les frais de mise en file, en nombres entiers. Le rapprochement des ordres, l'expiration et l'amarrage restent dans `core`.
+- **Conséquences :**
+  - `tools/invariants.py` vérifie la nouvelle égalité à chaque tick de la partie générée, objet par objet, et le séquestre ordre par ordre ;
+  - l'analyse qui interdit les flottants et le hasard dans `core` couvre toujours `schema/market.py` ;
+  - aucune autre règle du jeu n'entre dans `schema` sans nouvelle ADR.
+- **Condition de révision :** la fabrication (J2) transforme des objets en d'autres, ou des modules montés sur les vaisseaux (amendement suivant de J1) deviennent un lieu de plus : l'égalité devra en tenir compte ; ou un portage de `core` en Rust.
+- **Section du niveau 1 modifiée :** §4, invariant 3 et types de comptes ; §1, la ligne de `schema` ; dans la pull request qui accepte cette ADR.

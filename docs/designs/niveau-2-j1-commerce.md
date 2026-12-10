@@ -1,11 +1,22 @@
 # J1 : le marché des stations (document de niveau 2)
 
 *   **Auteur :** Thomas
-*   **Statut :** Approved
-*   **Date :** 2026-12-04 ; corrigé après la revue EGM et approuvé le même jour ([rapport](../revues/2026-12-04-niveau-2-j1-commerce/consolidated_review_report.md))
-*   **Niveau 1 :** [architecture-niveau-1.md](./architecture-niveau-1.md) (§1, §2, §4, §11 ligne J1). Il fait foi en cas d'écart.
+*   **Statut :** Approved ; amendement 1 au statut Proposed
+*   **Date :** 2026-12-04 ; corrigé après la revue EGM et approuvé le même jour ([rapport](../revues/2026-12-04-niveau-2-j1-commerce/consolidated_review_report.md)) ; amendement 1 rédigé le 2026-12-10, après la partie d'essai du 2026-12-09
+*   **Niveau 1 :** [architecture-niveau-1.md](./architecture-niveau-1.md) (§1, §2, §4, §11 ligne J1 ; amendement 1 : Overview, principe 4 ; §1, contenu de `schema` ; §4, invariant 3 et types de comptes ; §11, voie jeu). Il fait foi en cas d'écart.
 *   **Jalons précédents :** [M1](./niveau-2-m1-noyau.md) (le noyau et l'écran) et [M2](./niveau-2-m2-observabilite.md) (les métriques).
 *   **ADR liées, acceptées le 2026-12-04 :** [0011](../adr/0011-conservation-des-biens.md), la conservation des biens ; [0012](../adr/0012-courbes-en-braille-et-icones.md), les courbes et les icônes ; [0013](../adr/0013-calcul-du-prix-dans-schema.md), la place du calcul du prix.
+*   **ADR liées à l'amendement 1, proposées :** [0014](../adr/0014-chaque-mecanique-avec-son-pnj.md), chaque mécanique arrive avec un PNJ qui la joue ; [0015](../adr/0015-conservation-des-ordres-et-calculs-du-marche.md), la conservation des ordres et les calculs du marché ; [0016](../adr/0016-jalons-de-jeu-j2-a-j4.md), les jalons de jeu J2 à J4.
+*   **Amendements :** amendement 1 du 2026-12-10 (un marché à files d'ordres, des hangars, l'amarrage, un PNJ transporteur et un écran de station), voir « Amendements » ci-dessous. Maquettes validées par le propriétaire le 2026-12-10 : [carte](./maquettes/carte-j1a1.png), [marché à quai](./maquettes/station-marche-j1a1.png), [hangar et soute](./maquettes/station-hangar-j1a1.png), [marché de loin](./maquettes/marche-j1a1.png), [couleurs et icônes](./maquettes/couleurs-j1a1.png).
+
+**Amendements.** Un amendement ne renumérote jamais les passages existants. Un point inséré entre deux points existants prend le numéro du point qui le précède, suivi de « bis », « ter »… (2 bis ; 8 bis à 8 nonies) ; une alternative nouvelle prend une lettre, à la suite des lettres existantes (J à Z pour l'amendement 1). Un palier inséré suit la même règle (paliers 3 bis à 3 quater). L'en-tête et ce paragraphe sont modifiés sans marque, et figurent dans le tableau des amendements. La convention est celle du [niveau 2 de M2](./niveau-2-m2-observabilite.md) :
+- **Préséance.** En cas de conflit dans ce document, un passage ajouté ou précisé par l'amendement N l'emporte sur le texte d'origine, et un amendement plus récent l'emporte sur un plus ancien.
+- **Marques :** « (amendement N) » : passage ajouté ; « (amendement N, précisé) » : le passage d'origine reste vrai, sauf ce que l'amendement remplace explicitement, et l'amendement le complète à la suite ; « **Ajoutés par l'amendement N :** » : éléments ajoutés à la suite d'une liste ou d'un tableau d'origine ; « **Risques ajoutés par l'amendement N :** » : tableau de risques ajouté à la suite du tableau d'origine. Une marque placée en tête d'un paragraphe, d'une puce, d'un objectif ou d'une section couvre tout ce qu'elle ouvre.
+- **Scénarios.** L'amendement 1 réécrit `marche.feature` : ses scénarios S1 à S9 remplacent S1 à S7 de J1. Un renvoi à S1 à S7 dans le texte d'origine vise l'ancienne version.
+
+| N | Date | Objet | Passages touchés | Revue |
+| :-- | :-- | :-- | :-- | :-- |
+| 1 | 2026-12-10 | un marché à files d'ordres, à la suite de la partie d'essai du 2026-12-09 (critère de sortie non atteint) ; périmètre réduit après la revue EGM du même jour | en-tête ; Overview ; The Problem ; objectifs 1 à 3, 5 à 10 et 12 à 21 ; Non-Goals ; Open Questions ; CUJ A à D ; Technical Plan, points 1 à 9 ; Risks & Mitigations ; alternatives J à Z ; plan détaillé, préface, interfaces, paliers 3 bis à 3 quater (points 8 bis à 8 nonies), point 9 | [revue EGM du 2026-12-10](../revues/2026-12-10-niveau-2-j1-commerce-amendement-1/consolidated_review_report.md), sur le périmètre complet (non prêt) ; nouvelle passe de l'étape 9 à faire |
 
 --------------------------------------------------------------------------------
 
@@ -22,6 +33,28 @@ J1 pose aussi la base du reste de l'économie : une seule liste décrit tous les
 
 **Place de J1 dans la feuille de route.** Le propriétaire a accepté le 2026-12-04 une suite en trois jalons : J2 (fabrication, échanges entre joueurs et PNJ), J3 (pirates) et J4 (entreprises et bourse). Ils reprennent une partie de ce que le niveau 1 prévoit à M6. Une ADR l'inscrira dans le niveau 1 avant J2.
 
+### L'amendement 1 (amendement 1)
+
+L'amendement 1 remplace le prix unique de chaque station par un marché à files d'ordres, sur le modèle d'EVE Online :
+- **les files :** pour chaque objet et chaque station, une file d'ordres d'achat et une file d'ordres de vente. L'ordre d'achat le plus haut est en tête des acheteurs, l'ordre de vente le plus bas en tête des vendeurs. Un ordre dont le prix atteint celui d'un ordre opposé s'exécute ;
+- **les participants :** les stations y présentent leurs propres offres, tirées de leur stock. Les joueurs et les PNJ y placent leurs ordres ;
+- **les lieux :** chaque objet est quelque part : en soute, dans un hangar de station, ou bloqué dans un ordre de vente. Les files se voient de partout ; un ordre se passe à quai, c'est-à-dire amarré à la station.
+
+L'écran change en conséquence : un écran de station quand on est à quai, une carte où les stations se repèrent d'un coup d'œil, et une barre qui met en avant les actions possibles.
+
+L'amendement applique aussi l'ADR 0014 : chaque mécanique nouvelle (les ordres, le hangar, l'amarrage) arrive avec un PNJ qui la joue. Un PNJ transporteur, la politique `hauler`, place des ordres en face du joueur.
+
+Le monde ne change pas : 8 à 12 systèmes, deux minerais, 2 à 3 stations, 3 à 5 PNJ (ADR 0004). Le propriétaire a décidé le 2026-12-10, après la revue EGM, de garder pour un amendement suivant les 14 ressources, le monde d'une soixantaine de systèmes, les modules d'extraction et le loyer du hangar : chaque étape aura sa partie d'essai, et une partie d'essai qui échoue désignera une cause.
+
+**Vocabulaire nouveau :**
+- Un *ordre de marché* est l'ordre `PlaceOrder` : une offre d'acheter ou de vendre une quantité d'un objet, à un prix limite, dans une station. Ce qui n'est pas exécuté tout de suite reste dans sa *file* jusqu'à son exécution, son annulation ou son expiration. « Ordre » seul garde son sens du glossaire : un message d'un acteur.
+- Le *carnet* d'un objet dans une station est l'ensemble de ses deux files.
+- L'*échelle* d'une station est l'ensemble des offres qu'elle présente dans un carnet, tirées de son stock (Technical Plan, point 2 bis).
+- Le *hangar* est ce qu'un acteur possède dans une station, hors de sa soute.
+- Être *à quai*, c'est être amarré à une station (Technical Plan, point 3).
+
+**Place de J1 dans la feuille de route (amendement 1, précisé).** Le 2026-12-10, le propriétaire a décidé que J1 absorbe les échanges entre joueurs et PNJ. J2 ne garde que la fabrication. J3 (pirates) et J4 (entreprises et bourse) ne changent pas. L'ADR 0016 l'inscrit dans le niveau 1. Le lore et les noms restent dans U1 (ADR 0010).
+
 ## The Problem
 
 **Choisir quoi vendre, et où, n'a pas d'enjeu.** Les prix d'une station ne changent jamais. Une fois ces prix lus, la réponse est la même toute la partie. Dans la partie générée du 2026-12-04 (graine 1, 100 000 ticks), les 159 ventes des PNJ portent toutes sur le même minerai.
@@ -30,32 +63,96 @@ J1 pose aussi la base du reste de l'économie : une seule liste décrit tous les
 
 **Le code ne connaît que des minerais.** Un carburant ou une pièce de vaisseau n'y a pas sa place, alors que la mécanique principale du jeu sera de fabriquer des objets et de se les échanger.
 
+### Les constats de la partie d'essai (amendement 1)
+
+**Le critère de sortie de J1 n'est pas atteint.** Le 2026-12-09, après une partie de 20 000 ticks sur le code des points 1 à 8, le propriétaire a dit ne pas savoir facilement où vendre. Ses constats :
+
+- **Les prix sont mal présentés.** « L'information n'était pas claire » ; la présentation des ventes est « pas terrible ». L'achat-revente entre stations est « verbeux » et « pas clair ».
+- **Les stations sont dures à trouver,** sur la carte, et on ne voit pas ce qu'on peut y faire.
+- **Les actions ne se voient pas.** Rien n'attire l'œil pour dire qu'une action est possible, comment la valider, comment l'annuler.
+- **Le marché est au mauvais endroit.** Il est dans une fenêtre de l'onglet Marché ; le propriétaire l'aurait mis dans l'écran principal, ou dans un écran propre à la station où l'on est.
+
+**Le prix unique cache ce qui se passe.** Chaque station affiche un prix par objet, calculé à partir de son stock. Le joueur voit le résultat, pas les acheteurs et les vendeurs qui le produisent. Le propriétaire juge qu'un marché à files d'ordres, où l'on voit qui achète et qui vend, et à quel prix, est plus clair.
+
+**Le joueur est seul en face des stations.** Les PNJ mineurs vendent, mais aucun PNJ n'achète ni ne revend.
+
+Chaque mécanique de l'amendement répond à l'un de ces constats :
+
+| Mécanique | Constat |
+| :-- | :-- |
+| files d'ordres et carnets visibles (points 2 bis, 3, 5) | prix mal présentés ; prix unique |
+| écran de station, marché à quai (point 7) | marché au mauvais endroit |
+| carte à losanges, cadre du système (point 7) | stations dures à trouver |
+| barre des actions (point 7) | actions invisibles |
+| hangar et amarrage (points 3, 5 bis) | prix mal présentés : un achat-revente lisible demande de savoir où sont les objets et où l'on est |
+| transporteur (point 6) | joueur seul en face des stations |
+| frais, durées, expiration (point 3) | décision du propriétaire du 2026-12-10 : sans eux, des ordres oubliés s'accumulent et rien ne freine les changements de prix incessants |
+
 ## Goals
 
 1. **Les prix suivent l'offre et la demande.** Dans une station, le prix d'un objet baisse quand on en livre plus qu'elle n'en consomme. Il monte dans le cas contraire.
    *Vérification :* scénario S1, et test de propriétés.
+   **(amendement 1, précisé)** **Les prix suivent l'offre et la demande.** Le prix affiché d'un objet dans une station est celui de sa dernière exécution ; tant qu'il n'y en a pas eu, c'est la meilleure offre de vente de la station. L'échelle de la station est tirée de son stock : plus elle en a, plus ses prix d'achat et de vente sont bas.
+   *Vérification :* scénario S1, et test de propriétés.
 2. **Le joueur achète et vend.** Une station ne revend que ce qu'on lui a livré : elle ne crée aucun objet.
    *Vérification :* la conservation des biens, vérifiée à chaque tick, objet par objet.
+   **(amendement 1, précisé)** **Le joueur achète et vend, par des ordres de marché.** Une station ne vend que ce qu'on lui a livré, ou son stock de départ (Technical Plan, point 1).
+   *Vérification :* la conservation des biens, vérifiée à chaque tick, objet par objet, hangars et ordres en file compris (objectif 16).
 3. **Aucun gain immédiat sans transport.** Acheter, puis revendre au tick suivant dans la même station, ne rapporte jamais d'argent si personne d'autre n'y échange.
    *Vérification :* test de propriétés, y compris quand la station consomme entre les deux.
+   **(amendement 1, précisé)** **Aucun gain immédiat sans transport.** Acheter à une station puis lui revendre aussitôt ne rapporte jamais d'argent si personne d'autre n'y échange : son prix de vente est toujours au moins égal à son prix d'achat, et la taxe s'y ajoute.
+   *Vérification :* scénario S2, et test de propriétés.
 4. **Un nouvel objet s'ajoute sans toucher au code.** Une entrée dans la liste des objets suffit pour le transporter, l'acheter, le vendre, le chercher et l'afficher. Son effet particulier (faire avancer un vaisseau, par exemple) n'est pas compris.
    *Vérification :* scénario S4. Le test ajoute un objet aux seuls réglages, et construit un état où une station en a en stock.
 5. **Le joueur peut chercher un objet et comparer les stations :** prix, quantité disponible et durée du trajet.
    *Vérification :* scénario S5, et validation du propriétaire sur la maquette (faite), puis sur l'écran réel.
+   **(amendement 1, précisé)** **Le joueur cherche un objet et compare les stations,** de partout : meilleur prix d'achat, meilleur prix de vente, quantités en tête des files, et durée du trajet.
+   *Vérification :* scénario S6, et validation du propriétaire sur maquette, puis sur l'écran réel.
 6. **Le joueur voit pourquoi un prix est haut ou bas.**
+   *Vérification :* validation du propriétaire, comme à l'objectif 5.
+   **(amendement 1, précisé)** **Le joueur voit pourquoi un prix est haut ou bas :** il voit les files, et qui y est (station, joueur, joueur IA ou PNJ).
    *Vérification :* validation du propriétaire, comme à l'objectif 5.
 7. **Le joueur voit le contenu de sa soute, et choisit ce qu'il vend et ce qu'il garde.**
    *Vérification :* scénario S6, et validation du propriétaire, comme à l'objectif 5.
+   **(amendement 1, précisé)** **Le joueur voit sa soute et ses hangars,** et choisit ce qu'il met en vente et ce qu'il garde.
+   *Vérification :* scénario S3, et validation du propriétaire, comme à l'objectif 5.
 8. **L'ordre de passage ne dépend pas du numéro du vaisseau.** Quand plusieurs vaisseaux échangent au même tick, leur ordre est tiré au sort avec le générateur à clé.
    *Vérification :* test de propriétés.
+   **(amendement 1, précisé : remplace le texte d'origine)** **L'ordre de passage ne dépend pas du numéro du vaisseau.** Dans une file, la priorité va au meilleur prix ; à prix égal, l'échelle de la station passe avant les ordres des acteurs, puis le plus ancien ordre. Les ordres de marché d'un même tick sont examinés dans un ordre tiré par le générateur à clé, et leur rang dans ce tirage les départage.
+   *Vérification :* scénario S1, et test de propriétés.
 9. **L'économie reste stable quand les PNJ jouent seuls.** Les métriques restent dans leurs fourchettes, et aucun prix ne reste au plus bas plus de 25 % du temps.
+   *Vérification :* contrôle obligatoire, sur la partie de référence (Technical Plan, point 8).
+   **(amendement 1, précisé)** **L'économie reste stable quand les PNJ jouent seuls,** transporteur compris. La mesure ne change pas : les métriques restent dans leurs fourchettes, et le stock d'un objet dans une station n'est pas plein plus de 25 % du temps.
    *Vérification :* contrôle obligatoire, sur la partie de référence (Technical Plan, point 8).
 10. **Critère de sortie (niveau 1, §11).** Le propriétaire joue une partie et dit savoir où vendre, et pourquoi. Aucun élément de l'écran ne désigne la station à sa place.
     *Vérification :* validation explicite du propriétaire, après au moins 20 000 ticks joués en mode développement.
+   **(amendement 1, précisé)** **Critère de sortie.** Le propriétaire joue une partie et dit savoir où vendre, et pourquoi. Il dit aussi savoir passer un ordre de marché, le suivre et l'annuler. Aucun élément de l'écran ne désigne la station à sa place.
+   *Vérification :* validation explicite du propriétaire, après au moins 20 000 ticks joués en mode développement.
 11. **Chaque grandeur a son icône, la même dans tout le jeu :** argent, distance, durée, volume et poids. L'icône précède le nombre.
     *Vérification :* une seule fonction écrit ces icônes ; un test les refuse ailleurs dans le client.
 12. **Le joueur analyse les prix dans une fenêtre ouverte par-dessus le marché :** courbes, bougies, moyenne mobile, livraisons et écart entre stations.
     *Vérification :* scénario S7. Le propriétaire a validé la fenêtre et ses courbes sur maquette ; il validera les autres outils sur l'écran réel.
+   **(amendement 1, précisé)** **La fenêtre d'analyse** porte sur le prix des exécutions d'un objet dans une station, et sur les quantités échangées.
+   *Vérification :* scénario S7.
+
+13. **(amendement 1) Un marché à files d'ordres.** Un acteur place un ordre de marché : objet, quantité, prix limite, durée. Un ordre qui rencontre la file opposée s'exécute, entièrement ou en partie, au prix de l'offre déjà présente. Le reste entre dans la file. Un ordre en file s'annule à quai, et expire au bout de sa durée.
+    *Vérification :* scénarios S1 et S4, et tests de propriétés sur le rapprochement.
+14. **(amendement 1) Les stations sont dans les files.** Chaque station présente, pour chaque objet, son échelle d'achat et de vente, tirée de son stock (Technical Plan, point 2 bis).
+    *Vérification :* test de propriétés : le total des offres de vente d'une station ne dépasse jamais son stock.
+15. **(amendement 1) Les objets sont situés, et l'on est à quai pour échanger.** Chaque acteur a un hangar dans chaque station. Un objet acheté arrive dans le hangar de la station de l'ordre, même si l'acheteur est loin. Un objet mis en vente quitte la soute ou le hangar et attend dans l'ordre. On s'amarre pour placer, annuler, charger ou décharger.
+    *Vérification :* scénarios S3 et S5.
+16. **(amendement 1) La conservation couvre les hangars et les ordres.** Les objets bloqués dans un ordre de vente et l'argent bloqué par un ordre d'achat entrent dans les invariants de conservation (ADR 0015).
+    *Vérification :* l'assertion de conservation à chaque tick, en test, et les tests de propriétés.
+17. **(amendement 1) Les stations se repèrent sur la carte.** Le joueur voit d'un coup d'œil où sont les stations, où est son vaisseau, et ce que contient un système.
+    *Vérification :* validation du propriétaire sur maquette (faite), puis sur l'écran réel.
+18. **(amendement 1) Un écran de station.** À quai, un écran propre à la station montre ses carnets, le hangar du joueur, sa soute et ses ordres.
+    *Vérification :* validation du propriétaire sur maquette (faite), puis sur l'écran réel.
+19. **(amendement 1) Chaque action possible se voit.** À tout moment, l'écran montre les actions possibles, avec la touche qui valide et celle qui annule. Une action qui vient de devenir possible attire l'œil.
+    *Vérification :* validation du propriétaire sur maquette (faite), puis sur l'écran réel.
+20. **(amendement 1) L'écran et les règles du marché sont modulaires.** Chaque écran est décrit par une liste de cadres, qu'on ajoute, retire ou déplace sans toucher aux autres. Le rapprochement, les frais, l'expiration, le hangar et l'amarrage sont des fonctions à part, remplaçables chacune seule.
+    *Vérification :* revue du code ; un test ajoute un cadre par la seule liste des cadres.
+21. **(amendement 1) Chaque mécanique nouvelle a son PNJ (ADR 0014).** Le transporteur place, annule et laisse expirer des ordres de marché, charge son hangar et s'amarre. Le mineur s'amarre et vend par des ordres de marché.
+    *Vérification :* scénario S8 : une partie sans écran où ne jouent que des PNJ ; chaque ordre nouveau y est envoyé et accepté au moins une fois.
 
 ## Non-Goals
 
@@ -68,9 +165,21 @@ J1 pose aussi la base du reste de l'économie : une seule liste décrit tous les
 *   **Un effet du poids.** Le poids a son icône, mais aucun objet n'a encore de poids.
 *   **L'historique des prix sur un mois et un an.** Il faut pour cela le monde en ligne (M5). Ces deux périodes sont affichées, grisées.
 
+**(amendement 1, précisé)** Les échanges entre joueurs et PNJ entrent dans J1 ; J2 ne garde que la fabrication (ADR 0016).
+
+**Ajoutés par l'amendement 1 :**
+
+*   **Les 14 ressources, le monde d'une soixantaine de systèmes, les modules d'extraction, le loyer du hangar et le « retrait seulement ».** Décidés le 2026-12-10, ils passent à un amendement suivant, avec sa propre partie d'essai (décision du propriétaire, après la revue EGM du même jour).
+*   **Les noms et le lore** (U1).
+*   **Placer ou annuler un ordre à distance.** Les files se voient de partout ; les ordres se passent à quai.
+*   **Le transport pour autrui (contrats de livraison).**
+*   **Le stock de départ et la dotation des PNJ du monde en ligne.** Ce sont des réglages de développement (Technical Plan, point 1) ; leurs valeurs pour le monde en ligne appartiennent au jalon du monde en ligne.
+
 ## Open Questions
 
 Aucune. Les points à surveiller sont dans « Risks & Mitigations ».
+
+**(amendement 1)** Une seule : le sort de M6, que l'ADR 0016 propose de retirer de la voie jeu. Le propriétaire la tranche avant l'approbation (point 8 ter). Les autres décisions sont datées dans le Technical Plan et dans les alternatives J à Z.
 
 ## Critical User Journeys (CUJs)
 
@@ -80,17 +189,29 @@ Aucune. Les points à surveiller sont dans « Risks & Mitigations ».
 *   **When :** il ouvre le marché, compare les stations, vend le second minerai et garde le premier.
 *   **Then :** il reçoit le montant annoncé, si personne d'autre n'a échangé cet objet dans la station au même tick et si elle n'en a pas consommé. Le prix du minerai vendu baisse, et l'écran en donne la raison.
 
+**(amendement 1, précisé)** Le joueur est amarré à la station. Il compare les carnets de l'objet dans toutes les stations, puis place un ordre de vente depuis sa soute. La part qui rencontre les ordres d'achat, échelle de la station comprise, s'exécute au prix de ces offres ; le reste entre dans la file et paie les frais de mise en file. Avant l'envoi, « Ce qui va se passer » annonce la quantité exécutée tout de suite, le prix moyen, les frais et le montant reçu, si personne d'autre n'échange cet objet dans la station au même tick.
+
 ### CUJ B : acheter ici, revendre ailleurs
 
 *   **Given :** un objet est en stock dans une station, et nettement plus cher dans une autre.
 *   **When :** le joueur l'achète, le transporte et le revend.
 *   **Then :** il gagne l'écart, moins la taxe de vente (10 %) et la baisse de prix due à sa propre vente. S'il revend aussitôt sur place, il perd la taxe.
 
+**(amendement 1, précisé)** L'achat arrive dans le hangar du joueur, dans la station de l'ordre. Il le charge par un transfert, se désamarre, voyage, s'amarre et revend. Un ordre exécuté en entier tout de suite ne paie aucun frais. S'il revend aussitôt sur place, il perd l'écart entre les offres d'achat et de vente de la station, et la taxe.
+
 ### CUJ C : ajouter un objet
 
 *   **Given :** la liste des objets contient les deux minerais.
 *   **When :** on y ajoute une entrée, sans toucher au code.
 *   **Then :** l'objet apparaît dans la recherche. Dès qu'une station en a, on peut l'acheter, le transporter et le revendre.
+
+**(amendement 1, précisé)** L'objet ajouté a un carnet dans chaque station. Dès qu'une station en a, par son stock de départ ou par une livraison, on peut l'acheter par un ordre de marché, le charger, le transporter et le revendre (scénario S9).
+
+### CUJ D (amendement 1) : placer un ordre, le suivre, l'annuler
+
+*   **Given :** le joueur est amarré à une station, avec un minerai en soute ; le meilleur ordre d'achat de la station est plus bas que ce qu'il espère.
+*   **When :** il place un ordre de vente à un prix plus haut, pour un jour, se désamarre et part miner, puis revient, s'amarre et l'annule.
+*   **Then :** tant qu'il est en file, l'ordre est dans le carnet et dans « Tes ordres ici », avec ce qui en reste. À l'annulation, les objets restants reviennent dans son hangar, et les frais sont perdus.
 
 ## Technical Plan (Architecture)
 
@@ -104,12 +225,35 @@ réglages (liste des objets) ──► step ──► stock des stations ──�
                                  └──── acheter, vendre ─────────────────────────┘
 ```
 
+**(amendement 1)** Le schéma devient :
+
+```text
+réglages (objets, échelle, ordres) ──► world.generate ──► état : stations, gisements, vaisseaux,
+                                                                 hangars, ordres en file
+                                                                       │
+ ordres des acteurs ──► step ── rapprochement ◄── échelle de chaque station (tirée du stock)
+ (s'amarrer, placer,     │      frais, expiration, consommation
+  annuler, transférer)   ▼
+                    observation : carnets de partout, ses ordres, ses hangars
+                         │
+          ┌──────────────┼───────────────────────┐
+          ▼              ▼                       ▼
+   PNJ mineurs (v4)  PNJ transporteur (v1)   écran : carte, écran de station,
+                                             fenêtre d'analyse
+```
+
 ### 1. La liste des objets
 
 - `tunables.toml` décrit chaque objet : une clé (`ore_a`), un volume et un prix de base par station. Cette liste remplace `station_ore_prices`.
 - Le numéro d'un objet est son rang dans la liste. Les minerais sont les premiers, et leur numéro sert aussi à miner.
 - La soute a une capacité en volume. Les deux minerais ont un volume de 1 : rien ne change pour eux.
 - Ajouter un objet change `rules_version`, comme tout réglage.
+
+#### Amendement 1, précisé
+
+- La liste des objets ne change pas : `ore_a` et `ore_b`, avec un prix de base par station.
+- **Le stock de départ (décidé le 2026-12-10).** Chaque objet gagne un réglage `start_stock` : le stock de cet objet dans chaque station à la création du monde. C'est un réglage de développement, qu'on remplit avec les objets dont les essais ont besoin. Sa valeur dans `tunables.toml` reste 0, comme à J1 : une station ne vend alors que ce qu'on lui a livré. Dans le monde en ligne, les joueurs rempliront les stations, et le stock de départ se réduira à un peu de matériel de premier niveau pour lancer le serveur : cette valeur appartient au jalon du monde en ligne. Le stock de départ compte dans « stock de départ » de la conservation (ADR 0011).
+- **La dotation des PNJ (décidée le 2026-12-10).** Le réglage `npc_start_money` donne à chaque PNJ, à sa création, de l'argent émis par le compte d'émission (motif `STARTING_GRANT`). C'est un réglage de développement : il fournit aux PNJ ce que les essais demandent. Sa valeur est de 60 000, de quoi acheter une soute pleine au prix le plus haut des stations (27 × 2 000 = 54 000), frais compris (540). Quand la boucle de jeu sera finalisée, les PNJ commenceront à zéro, comme un joueur ; cette valeur appartient au jalon du monde en ligne.
 
 ### 2. Le prix
 
@@ -132,6 +276,25 @@ Tous les 200 ticks (10 minutes), chaque station consomme une part de chacun de s
 - **L'achat-revente reste loin derrière le minage.** Sur 60 mondes, un joueur qui ne fait que cela gagne 4 % de ce que rapporte le minage en médiane, et 33 % au plus. Aucun réglage en plus n'est nécessaire.
 - Aucun achat suivi d'une revente au tick suivant ne rapporte d'argent. C'était possible avec 6,7 % tous les 500 ticks.
 
+#### Amendement 1, précisé
+
+La courbe de J1 ne change pas : le prix d'un objet dans une station dépend de son stock, de 150 % du prix de base à stock nul à 50 % à partir du stock plein. Elle n'est plus appliquée directement : elle produit l'**échelle** de la station (point 2 bis). La consommation, le stock plein et les prix de base gardent leurs valeurs de J1.
+
+**La raison du prix** (point 7 d'origine) compare désormais le prix de la dernière exécution à l'habitude de la station.
+
+### 2 bis (amendement 1). L'échelle d'une station
+
+Pour chaque objet, une station présente de chaque côté au plus **5 offres de 1 000 unités** (réglages `ladder_steps` et `ladder_block`) :
+
+- **côté vente :** la première offre couvre les 1 000 unités au-dessous de son stock. Son prix est le coût d'achat de cette tranche sur la courbe (`purchase_cost`), en centièmes par unité, arrondi vers le haut. L'offre suivante couvre les 1 000 unités d'en dessous, plus cher. Quand le stock ne suffit plus pour une offre entière, la dernière offre est partielle : elle couvre ce qui reste ;
+- **côté achat :** la première offre couvre les 1 000 unités au-dessus de son stock, au montant de vente de cette tranche (`sale_amount`), en centièmes par unité, arrondi vers le bas. L'offre suivante est moins chère. Le côté achat a toujours 5 offres entières.
+
+La courbe descend quand le stock monte : le prix de vente d'une station est donc toujours au moins égal à son prix d'achat. Au-delà du stock plein, les deux sont égaux ; la taxe de vente empêche alors tout gain sans transport (objectif 3).
+
+L'échelle n'est pas gardée dans l'état : elle se recalcule à partir du stock. Une exécution contre une offre change le stock, et fait apparaître l'offre suivante.
+
+Les stations ne paient ni frais ni taxe : ce ne sont pas des acteurs. Comme à J1, une station qui achète crée l'argent qu'elle paie (compte d'émission), et une station qui vend détruit l'argent qu'elle reçoit (compte de destruction).
+
 ### 3. Les règles (`core`)
 
 - **État :** chaque station garde son stock par objet.
@@ -141,9 +304,64 @@ Tous les 200 ticks (10 minutes), chaque station consomme une part de chacun de s
 - **Argent :** une vente crée de l'argent, comme aujourd'hui. Un achat en détruit, car la station n'a pas de portefeuille.
 - **Événements nouveaux :** l'achat (privé) et la consommation d'une station (public).
 
+#### Amendement 1, précisé
+
+**État.** Deux tables nouvelles :
+- les **ordres en file**, triés par identifiant : identifiant, acteur, type de l'acteur, vaisseau, station, objet, côté, prix limite, quantité restante, tick d'arrivée, rang de départage, tick d'expiration, séquestre ;
+- les **hangars**, triés par (acteur, station) : quantité par objet. Seuls les hangars non vides sont gardés.
+
+Chaque vaisseau gagne la **station où il est amarré**, s'il l'est. L'état gagne le prochain identifiant d'ordre. Ces champs ont une valeur par défaut (aucun ordre, aucun hangar, pas amarré), pour que les états construits par les tests de J1 restent valables.
+
+**L'amarrage (décidé le 2026-12-10, et gardé après la revue EGM).**
+- `Dock` amarre un vaisseau arrêté à une station de son système ; s'il minait, le minage s'arrête, comme pour un départ. `Undock` le rend libre dans le même système.
+- À quai, le vaisseau ne peut ni partir ni miner. Hors quai, il ne peut ni placer, ni annuler, ni transférer.
+- Le vaisseau d'un personnage créé démarre libre, dans son système de départ.
+- Comme l'amarrage désigne sa station, un système pourra contenir plusieurs stations sans changer les ordres. Le monde de J1 en a au plus une par système.
+
+**Ordres nouveaux du protocole.** `Sell` et `Buy` disparaissent : un échange immédiat est un ordre de marché dont le prix rencontre déjà la file.
+- `Dock` : s'amarrer à une station du système ; `Undock` : se désamarrer.
+- `PlaceOrder` : côté, objet, quantité, prix limite, durée parmi celles des réglages. Pour une vente, la marchandise vient de la soute du vaisseau ou de son hangar dans la station, au choix.
+- `CancelOrder` : annuler un de ses ordres en file, amarré à la station de l'ordre.
+- `Transfer` : charger du hangar vers la soute, ou décharger de la soute vers le hangar.
+
+**Un ordre par vaisseau et par tick.** Comme à J1 pour `Move`, `Mine`, `Sell` et `Buy`, un vaisseau n'a qu'un ordre examiné par tick, quel qu'il soit ; les suivants sont refusés (`SUPERSEDED`). Chaque ordre coûte une action.
+
+**Quand un ordre est contrôlé.** Comme à J1, les contrôles se font au début du tick, sur l'état de ce moment. Ceux qui dépendent de l'argent, de la marchandise et du carnet sont refaits quand l'ordre passe, à la phase des échanges, comme l'achat à J1 ; le résultat de l'ordre est écrit à ce moment-là. Un ordre dont un reste devrait entrer en file alors que l'acteur a déjà le maximum d'ordres est refusé en entier, sans aucune exécution (le détail est dans les interfaces du plan détaillé).
+
+**Le tick, dans l'ordre :**
+1. phase des déplacements : les désamarrages, puis les déplacements, puis les amarrages, chacun par identifiant de vaisseau ;
+2. phase du minage, comme à J1 ;
+3. phase des échanges : les annulations, puis les transferts, chacun par identifiant de vaisseau ; puis les ordres de marché, un par un, dans l'ordre que J1 emploie déjà pour les échanges : le tirage à clé de motif `commerce`, avec le vaisseau pour entité, puis l'identifiant du vaisseau. La position dans ce tirage est le **rang de départage** de l'ordre ;
+4. phase du règlement : le budget d'actions, la reconstitution des gisements, la consommation des stations, puis le **rapprochement des stations** (ci-dessous), puis les expirations, par identifiant d'ordre. Le tick d'expiration d'un ordre est le tick de son arrivée plus sa durée ; l'ordre expire au règlement de ce tick, après le rapprochement des stations, qui peut encore l'exécuter.
+
+**Le rapprochement d'un ordre de marché.** L'ordre rencontre la file opposée de sa station et de son objet, échelle de la station comprise. Il *rencontre* une offre quand son prix limite l'atteint : au moins égal pour un achat, au plus égal pour une vente. La priorité va au meilleur prix ; à prix égal, l'échelle de la station passe avant les ordres des acteurs, puis le tick d'arrivée le plus ancien, puis le rang de départage. Chaque exécution se fait **au prix de l'offre déjà présente**. Un ordre ne rencontre jamais un ordre du même acteur : il passe à l'offre suivante. Ce qui reste entre dans la file, avec son tick d'arrivée, son rang de départage et son tick d'expiration.
+
+**Le rapprochement des stations.** La consommation change le stock, donc l'échelle : une offre de la station peut alors rencontrer un ordre d'acteur déjà en file. À chaque règlement, après la consommation, chaque station, par identifiant puis par objet, présente son échelle comme un ordre nouveau ; les exécutions se font au prix des ordres d'acteurs déjà en file. Ainsi deux files ne restent jamais croisées d'un tick à l'autre.
+
+**Argent d'un ordre.** Les montants sont en unités d'argent entières ; les prix unitaires sont en centièmes.
+- **Paiement d'une exécution :** l'acheteur paie quantité × prix ÷ 100, arrondi vers le bas. Le vendeur, s'il est un acteur, paie la taxe de vente de J1 sur ce montant. Les exécutions d'un ordre contre l'échelle d'une station, dans un même tick, sont réglées ensemble : un paiement et une taxe pour leur total.
+- **Séquestre d'un ordre d'achat :** ce qui entre en file bloque quantité restante × prix limite ÷ 100, arrondi vers le haut, sur le compte de séquestre de l'acteur (type `ESCROW`, créé à son premier ordre d'achat en file). Pour chaque exécution de l'ordre, le montant payé est d'abord rendu du séquestre au portefeuille, puis payé comme un achat ordinaire. Après chaque exécution, le séquestre de l'ordre est ramené au montant que demande sa quantité restante ; la différence revient au portefeuille. Une annulation ou une expiration rend tout le séquestre restant.
+- **Frais de mise en file (corrigés le 2026-12-10) :** seule la part d'un ordre qui entre en file paie des frais : 1 % de sa valeur (quantité qui entre × prix limite ÷ 100), arrondi vers le haut, au moins 1 si `order_fee_bp` est positif (réglage `order_fee_bp`, qui peut valoir 0). Un ordre exécuté en entier tout de suite ne paie aucun frais. Les frais vont au compte de destruction ; ils ne sont pas rendus à l'annulation. Une vente à prix limite bas ne contourne pas les frais : elle rencontre aussitôt l'échelle d'achat de la station, qui achète toujours, et n'entre pas en file.
+- **Durées possibles :** un jour, trois jours ou sept jours de jeu (28 800, 86 400 ou 201 600 ticks ; réglage `order_durations`).
+- **Au plus 50 ordres en file par acteur** (réglage `max_open_orders`), pour borner la taille de l'état.
+
+**Où arrivent les objets.** Un achat exécuté arrive toujours dans le hangar de l'acheteur, dans la station de l'ordre, qu'il y soit ou non. Il le charge ensuite par `Transfer`. Les objets d'un ordre de vente annulé ou expiré reviennent au hangar du vendeur dans la station de l'ordre.
+
+**Refus nouveaux** (la liste et l'ordre des contrôles sont dans les interfaces du plan détaillé) : vaisseau à quai qui veut partir ou miner, ou s'amarrer de nouveau ; vaisseau pas à quai, ou pas à la station de l'ordre ; station inconnue ou hors du système ; ordre inconnu ou à un autre ; argent insuffisant pour le paiement, le séquestre et les frais, ou, pour une vente, pour les frais ; objets insuffisants en soute ou au hangar ; trop d'ordres en file ; durée inconnue ; prix non positif.
+
+**Fonctions séparées (objectif 20).** Le marché vit dans un sous-paquet `core/market/`, une fonction par mécanique : l'échelle, le rapprochement, les frais, l'expiration, le hangar, l'amarrage. Le rapprochement rend la liste des exécutions ; c'est `step` qui les applique, dans sa fonction `_commerce`, qui écrit les paiements et la taxe.
+
 ### 4. La conservation des biens
 
 Le niveau 1 (§4) compte le minerai « stocké + transporté + vendu ». L'[ADR 0011](../adr/0011-conservation-des-biens.md) le remplace par : **pour chaque objet, stock de départ + extrait = en soute + en stock dans les stations + consommé**. Le niveau 1 est modifié en conséquence.
+
+#### Amendement 1, précisé
+
+**Pour chaque objet :** stock de départ + extrait = en soute + en stock dans les stations + dans les hangars + bloqué dans les ordres de vente + consommé.
+
+**Pour l'argent :** l'argent bloqué par les ordres d'achat est sur les comptes de séquestre, déjà comptés dans la masse monétaire. Le séquestre de chaque ordre égale celui que demande sa quantité restante. Les frais de mise en file s'ajoutent aux motifs de destruction, à côté de la taxe et des achats aux stations.
+
+Ce changement modifie la formule de l'ADR 0011 : il passe par l'ADR 0015.
 
 ### 5. Le calcul du prix et ce que chacun voit
 
@@ -153,9 +371,40 @@ L'observation montre à chaque joueur les stocks de toutes les stations et les r
 
 **Conséquence assumée :** une hausse de stock révèle qu'un vaisseau vient de livrer, et combien. L'ADR 0005 cache pourtant les vaisseaux lointains. Cacher le stock ne servirait à rien : le prix est public, et il révèle le stock.
 
+#### Amendement 1, précisé
+
+**Les carnets se voient de partout.** L'observation donne, pour chaque station et chaque objet, les 10 meilleurs niveaux de prix de chaque côté. Pour chaque niveau : le prix, la quantité totale, et les types d'acteurs présents (station, humain, joueur IA, PNJ). L'identifiant du propriétaire d'un ordre n'est montré qu'à lui-même ; l'événement public d'exécution ne porte ni l'identifiant ni la politique des acteurs.
+
+**Conséquence assumée :** un ordre en file révèle à tous qu'un acteur de tel type est passé, à quai, dans cette station. L'ADR 0005 cache pourtant les vaisseaux lointains. Montrer qui est dans la file est ce que demande l'objectif 6 ; le type d'acteur est déjà public selon le niveau 1. Comme à J1 pour le stock, cacher la file ne servirait à rien : le prix et la quantité de chaque niveau la révèlent déjà en partie.
+
+**Ce qui reste privé :** ses propres ordres en détail, ses hangars. La station où un vaisseau est amarré se voit à proximité, comme le vaisseau.
+
+**Les calculs partagés.** La courbe reste dans `schema/market.py` (ADR 0013). Les prix de l'échelle, le paiement d'une exécution, le séquestre et les frais de mise en file y entrent aussi, pour que l'écran et les PNJ estiment ce qu'ils paieront (ADR 0015). Le rapprochement, l'expiration et l'amarrage restent dans `core`.
+
+### 5 bis (amendement 1). Le hangar
+
+- Un acteur a un hangar dans chaque station, gratuit et sans limite de volume. Le loyer d'un hangar viendra avec l'amendement suivant.
+- `Transfer` charge du hangar vers la soute, ou décharge de la soute vers le hangar. Le vaisseau doit être à quai. Un chargement n'est jamais partiel : sans place en soute pour toute la quantité, il est refusé.
+- Une vente peut se placer depuis le hangar, sans charger d'abord.
+
 ### 6. Les PNJ
 
 La politique `scripted_miner` passe en version 3. Elle choisit le gisement et la station qui rapportent le plus par tick, d'après le montant qu'elle toucherait maintenant. Elle vend, mais n'achète pas. La règle complète est dans le plan détaillé.
+
+#### Amendement 1, précisé
+
+Deux politiques, chacune dans `policies`. Chaque PNJ suit l'une d'elles. Le nombre de transporteurs est un réglage, `hauler_count`, de valeur 1 ; il est pris dans le nombre de PNJ de l'ADR 0004, qui ne change pas. Les transporteurs sont les PNJ de plus grands identifiants.
+
+- **`scripted_miner` version 4 :** il choisit, comme en version 3, le gisement et la station qui rapportent le plus par tick ; le montant d'une vente se calcule désormais sur le carnet observé, taxe déduite. Arrivé à la station, il s'amarre, met toute sa soute en vente par un ordre de marché dont le prix limite est le plus bas niveau d'achat qu'il faut atteindre pour tout écouler dans le carnet observé, pour la durée la plus courte, puis se désamarre et repart.
+- **`hauler` version 1 (PNJ transporteur) :** il ne garde aucune mémoire d'un tick à l'autre ; il décide à partir de l'observation seule, un ordre par tick. Son argent vient de la dotation des PNJ (point 1), puis de ses ventes. À chaque tick :
+  1. s'il est amarré à une station où l'un de ses ordres de vente est encore en file, il l'annule (`CancelOrder`) : les objets reviennent à son hangar ;
+  2. s'il est amarré à une station où son hangar contient des objets (achat livré, vente annulée ou expirée), il les charge (`Transfer`) ;
+  3. s'il est amarré à la station de vente de son voyage, avec de la marchandise en soute, il place un seul ordre de vente de toute la soute, au prix visé, pour un jour : la part qui rencontre les offres d'achat s'exécute, le reste attend ; puis il se désamarre ;
+  4. sans marchandise, il choisit un voyage. Pour chaque objet et chaque couple de stations (A, B) dont il voit les carnets, il calcule la quantité q, au plus une soute, et le gain : ce que les offres d'achat de B paient pour q, taxe déduite, moins ce que coûtent les q unités les moins chères de A. Il divise ce gain par le trajet, du vaisseau à A puis à B, en ticks (`geometry.distances`). À égalité, il prend le plus petit triplet (objet, A, B). Le prix visé est la meilleure offre d'achat de B au moment du choix ;
+  5. si aucun gain n'est positif, ou si son portefeuille ne couvre pas l'achat et les frais, il n'envoie aucun ordre ;
+  6. sinon il va à A, s'amarre, place un ordre d'achat de q au prix de la q-ième unité la moins chère, pour un jour, charge ce qui est livré (pas 2), se désamarre et part vers B.
+
+  Il ne peut ni annuler ni charger de loin : l'annulation et le transfert demandent d'être à quai (point 3).
 
 ### 7. L'écran
 
@@ -170,6 +419,26 @@ Maquettes validées par le propriétaire le 2026-12-04 : [le marché](./maquette
 
 Les icônes et les courbes dépendent de l'[ADR 0012](../adr/0012-courbes-en-braille-et-icones.md).
 
+#### Amendement 1, précisé
+
+**Maquettes validées par le propriétaire le 2026-12-10 :** [la carte](./maquettes/carte-j1a1.png), [le service Marché d'une station](./maquettes/station-marche-j1a1.png), [le service Hangar et soute](./maquettes/station-hangar-j1a1.png), [le marché consulté de loin](./maquettes/marche-j1a1.png), et [les couleurs et les icônes](./maquettes/couleurs-j1a1.png). Elles ont été dessinées pour le monde de l'amendement suivant (60 systèmes, 14 ressources, modules) : seuls leur disposition et leurs interactions valent pour l'amendement 1. Leurs chiffres sont des exemples. Ce qu'elles fixent :
+
+- **Les onglets :** 1 Carte, 2 Marché, et 3 la station où le vaisseau est à quai. L'onglet 3 n'existe qu'à quai ; s'amarrer l'ouvre.
+- **La carte :** chaque système est un losange, sans nom ni numéro. Il est violet (`station`) s'il a une station, blanc (`texte`) s'il est à portée, gris pâle (`texte_attenue`) s'il est lointain. Le vaisseau du joueur est une icône de fusée jaune (`vaisseau`), à gauche du losange de son système. La liste des stations, de la plus proche, est à côté de la carte. Le zoom et le déplacement de la vue existent déjà, avec leurs touches actuelles.
+- **Le cadre du système :** il liste ce que contient le système, une ligne et une icône par chose (station, gisement), avec ce qu'on peut y faire.
+- **La bulle de survol** d'un losange reste (demande du propriétaire, 2026-12-10) : le système, une ligne et une icône par chose qu'il contient (station, et si l'on y est amarré ; gisement, avec son minerai et son stock, ou « ? » hors de portée), puis le trajet depuis le vaisseau, ou « déjà ici ».
+- **L'écran de station :** une colonne de services à gauche (Marché, Hangar et soute, et une place pour les services à venir), le résumé du hangar et des ordres ici, et le service choisi à droite.
+- **Un seul marché, deux usages :** le même écran sert à consulter de loin (onglet 2, tous les carnets, sans ordre possible) et à acheter ou vendre à quai (service Marché). Le titre de l'écran dit lequel des deux.
+- **La barre des actions :** les touches possibles maintenant ; une action qui vient de devenir possible est précédée de la puce jaune « NOUVEAU ».
+
+**Couleurs (palette à seize, ADR 0006 inchangée).** Chaque couleur garde un seul sens, écrit dans la planche des couleurs. Les couleurs `ore_a` et `ore_b` ne changent pas de nom dans l'amendement 1 : le renommage en `minerai` et `gaz` vient avec les gaz. Rien ne se lit à la couleur seule.
+
+**Icônes.** Le registre des icônes de `units.py` (ADR 0012) s'étend aux sortes de choses : système, vaisseau, station, gisement. Les icônes des stations et des gisements sont des glyphes de la police Nerd Font ; chacune est suivie d'une espace, parce qu'elle peut déborder sur la case suivante, et a un symbole simple pour l'option `--symboles-simples`.
+
+**Une liste de cadres (objectif 20).** Chaque écran est décrit par une liste de cadres : leur nom, leur place et leur taille. Un cadre est un composant indépendant, qui ne lit que le modèle du client. Ajouter, retirer ou déplacer un cadre ne demande de changer que cette liste.
+
+La fenêtre d'analyse reste ; elle porte sur le prix et la quantité des exécutions (objectif 12).
+
 ### 8. Les versions et les fourchettes
 
 Les règles, l'instantané, le journal des ordres, les événements, le protocole et la politique des PNJ montent d'une version. Les empreintes de référence sont régénérées. Les parties jouées avant J1 restent sur la page d'accueil, marquées « version différente ».
@@ -182,6 +451,29 @@ Les règles, l'instantané, le journal des ordres, les événements, le protocol
 | indice de prix | la fourchette de M2, sur les seuls minerais, élargie de 50 % à 150 % | page d'accueil |
 | vitesse de circulation, argent inactif, inégalité | les fourchettes de M2 | page d'accueil |
 
+#### Amendement 1, précisé
+
+- Les règles, l'instantané, le journal des ordres, les événements, le protocole et la politique `scripted_miner` montent d'une version ; `hauler` commence à la version 1. Les empreintes de référence sont régénérées ; les empreintes gagnent les composants `open_orders` et `hangars`, avec une valeur par défaut.
+- **Événements :** `Sale` et `Purchase` sont remplacés par l'exécution `Trade` (station, objet, quantité, prix, type d'acteur de chaque côté), publique. S'y ajoutent, privés : l'exécution vue par chaque partie (`OrderFilled`, qui reprend la quantité, le paiement et la taxe de `Sale`, une ligne par ordre et par tick), la mise en file, l'annulation et l'expiration d'un ordre, et le transfert ; et, visibles à proximité, l'amarrage et le désamarrage.
+- **Métriques de M2 :** les ventes, les taxes et les achats aux stations se lisent dans les `OrderFilled`, l'indice de prix dans les `Trade`. Les mouvements vers et depuis le séquestre ne comptent pas comme des sorties ; les comptes de séquestre restent dans la masse monétaire, mais pas dans l'inégalité ni dans l'argent inactif.
+- **Fourchettes (précisées) :**
+
+  | Grandeur | Fourchette sur une fenêtre de 10 000 ticks | Contrôle |
+  | :-- | :-- | :-- |
+  | émission | la borne de J1, élargie pour les cycles plus courts du transporteur (plan détaillé, point 8 quinquies) | obligatoire |
+  | croissance de la masse monétaire | la borne de J1 ; la fenêtre où les PNJ sont créés y ajoute leurs dotations | obligatoire |
+  | destruction | égale aux taxes, aux achats aux stations et aux frais de mise en file de la fenêtre : l'écart `destruction_tax_gap` compte les trois, et sa fourchette reste de 0 à 0 | obligatoire |
+  | part du temps où le stock d'un objet est plein | inchangée : au plus 25 % | obligatoire |
+  | indice de prix, vitesse de circulation, argent inactif, inégalité | inchangées | page d'accueil |
+
+- **Durée de la partie de référence :** le monde ne change pas ; la durée est mesurée avant la fusion des tests protégés (plan détaillé, point 8 quinquies).
+
+### 9 (amendement 1). Les ADR
+
+- **[ADR 0014](../adr/0014-chaque-mecanique-avec-son-pnj.md)** (proposée) : chaque mécanique arrive avec un PNJ qui la joue.
+- **[ADR 0015](../adr/0015-conservation-des-ordres-et-calculs-du-marche.md)** (proposée) : la conservation des hangars et des ordres, et les calculs de l'échelle, du séquestre et des frais dans `schema`. Elle modifie la formule de l'ADR 0011 et étend l'ADR 0013.
+- **[ADR 0016](../adr/0016-jalons-de-jeu-j2-a-j4.md)** (proposée) : les jalons de jeu J2 à J4 dans le niveau 1 ; J1 absorbe les échanges entre joueurs et PNJ.
+
 ## Risks & Mitigations
 
 | Risque | Effet | Mesure |
@@ -193,6 +485,20 @@ Les règles, l'instantané, le journal des ordres, les événements, le protocol
 | Acheter quand une station est pleine, attendre, puis y revendre | Un gain sans transport, au pire un quart environ de ce que rapporte le minage | Accepté par le propriétaire, à surveiller pendant la partie d'essai |
 | Les PNJ n'achètent jamais | La partie générée n'exerce pas l'achat | Scénarios et tests de propriétés |
 | Le terminal n'a pas de police Nerd Font | Les icônes s'affichent mal | Option `--symboles-simples`, indiquée dans le README |
+
+**(amendement 1)** Risques de J1 dépassés : « Les PNJ n'achètent jamais » (le transporteur achète) ; « acheter quand une station est pleine, attendre, puis y revendre » (au-delà du stock plein, les offres d'achat et de vente de la station sont au même prix, et la taxe rend l'opération perdante).
+
+**Risques ajoutés par l'amendement 1 :**
+
+| Risque | Effet | Mesure |
+| :-- | :-- | :-- |
+| Les réglages de l'échelle et des frais viennent d'une simulation simplifiée | Un stock reste plein plus de 25 % du temps, ou une fourchette ne tient pas | Mesure sur 10 graines, sur le vrai code, avant de fusionner les tests protégés (point 8 quinquies) |
+| La partie générée s'allonge, avec les carnets et le transporteur | Le contrôle `panneau` dépasse sa limite de 10 minutes | Durée mesurée avant la fusion (point 8 quinquies) ; si elle ne tient pas, le propriétaire choisit, dans une pull request protégée, entre relever la limite et réduire la partie |
+| Le hangar et l'amarrage alourdissent le jeu | Deux ou trois actions de plus pour vendre ou charger un achat | Action « NOUVEAU » `c` pour charger ce qui vient d'arriver ; alternatives T et X à revoir après la partie d'essai |
+| L'échelle d'une station bouge à chaque exécution | Un carnet difficile à suivre | 10 niveaux agrégés par côté ; prix affiché : la dernière exécution |
+| Des tests protégés emploient des noms retirés et vendent sans s'amarrer | La pull request de fonctionnalité ne peut pas passer | Valeurs par défaut des champs nouveaux, et `compat_j1.py` (point 8 quater), essayés sur une branche locale du point 8 sexies |
+| Le canari de la taxe ne trouve plus son ancre | Le contrôle `tests-outillage` échoue | L'appel `t.passer` avec `Reason.SALE_TAX` reste dans `_commerce` (point 8 sexies) |
+| Le transporteur ne trouve aucun écart rentable | Le joueur reste seul en face des stations ; S8 ne voit pas `CancelOrder` | S8 le vérifie sur un monde généré ; mesure avant la fusion |
 
 ## Alternatives Considered
 
@@ -250,11 +556,125 @@ Les règles, l'instantané, le journal des ordres, les événements, le protocol
 *   **Inconvénient :** un onglet cache le marché ; certains terminaux n'affichent pas les images.
 *   **Raison du rejet :** le propriétaire a préféré une fenêtre par-dessus le marché. Les courbes sont tracées en caractères, comme les liens de la carte.
 
+**(amendement 1)** Les alternatives J et suivantes portent sur l'amendement 1. Le marché à files d'ordres remplace le prix unique des alternatives D et E. L'alternative A, rejetée par le document d'origine (« tout le marché dans J1, offres des joueurs et des PNJ comprises »), est désormais retenue : le propriétaire a décidé le 2026-12-10 que J1 absorbe les échanges entre joueurs et PNJ (alternative K, ADR 0016).
+
+### Alternative J (amendement 1) : garder le marché de J1 et corriger seulement l'écran
+
+*   **Avantage :** J1 est livré bien plus tôt ; les règles ne changent pas.
+*   **Inconvénient :** le prix unique cache les acheteurs et les vendeurs, ce que le propriétaire a reproché au marché.
+*   **Raison du rejet :** le constat « le prix unique cache ce qui se passe » (The Problem) ; le propriétaire veut les files d'ordres (2026-12-09).
+
+### Alternative K (amendement 1) : des files d'ordres avec seulement les stations et le joueur
+
+*   **Avantage :** pas de PNJ transporteur à écrire ; les échanges entre joueurs et PNJ restent en J2.
+*   **Inconvénient :** personne d'autre que les stations n'est en face du joueur.
+*   **Raison du rejet :** le constat « le joueur est seul en face des stations », et l'ADR 0014.
+
+### Alternative L (amendement 1) : tout l'amendement en un seul bloc
+
+*   **Avantage :** une seule version des règles et une seule régénération des références pour les files d'ordres, les 14 ressources, le monde de 60 systèmes, les modules et le loyer.
+*   **Inconvénient :** la partie d'essai ne revient qu'après une très grosse pull request ; si elle échoue, on ne sait pas quelle pièce en est la cause. La revue EGM du 2026-12-10 a aussi relevé que le loyer, les modules et le monde agrandi ne répondent à aucun constat de la partie d'essai.
+*   **Raison du rejet :** décision du propriétaire (2026-12-10), après la revue. Les mécaniques retirées passent à un amendement suivant, avec sa propre partie d'essai.
+
+### Alternative M (amendement 1) : un bloc, avec une partie d'essai au milieu
+
+*   **Avantage :** moins de réécriture que le découpage.
+*   **Inconvénient :** la partie d'essai du milieu ne vient qu'après la réécriture complète du document, et les deux moitiés restent revues ensemble : une erreur dans l'une retarde l'autre.
+*   **Raison du rejet :** même raison qu'à l'alternative L.
+
+### Alternative N (amendement 1) : un seul ordre plafonné par côté pour chaque station
+
+*   **Avantage :** une ligne par station, la plus lisible.
+*   **Inconvénient :** une grosse vente prend plusieurs ticks, le plafond est un réglage de plus, et le prix ne réagit qu'au tick suivant.
+*   **Raison du rejet :** le propriétaire a choisi l'échelle, qui garde la courbe et montre la profondeur (2026-12-10).
+
+### Alternative O (amendement 1) : une offre élastique, exécutée le long de la courbe
+
+*   **Avantage :** exact, et une ligne par côté.
+*   **Inconvénient :** exception à « exécuté au prix de l'offre » ; l'écran doit afficher un prix moyen estimé.
+*   **Raison du rejet :** même raison qu'à l'alternative N.
+
+### Alternative P (amendement 1) : sans frais, avec une seule durée d'ordre
+
+*   **Avantage :** moins de règles et de tests ; les ordres oubliés expirent quand même.
+*   **Inconvénient :** rien ne freine les changements de prix incessants, à part le budget d'actions.
+*   **Raison du rejet :** le propriétaire garde les frais et les trois durées, avec les règles corrigées (2026-12-10).
+
+### Alternative Q (amendement 1) : ni frais ni expiration
+
+*   **Avantage :** le plus simple ; seul le plafond d'ordres borne l'état.
+*   **Inconvénient :** des ordres oubliés restent dans les files ; l'expiration n'est jouée par personne.
+*   **Raison du rejet :** même raison qu'à l'alternative P.
+
+### Alternative R (amendement 1) : des frais sur la valeur de tout l'ordre, au prix limite
+
+*   **Avantage :** une seule formule, connue avant l'envoi.
+*   **Inconvénient :** un ordre exécuté en entier tout de suite paie des frais sans jamais entrer en file ; le montant dépend d'un prix limite qui n'est pas celui de l'échange.
+*   **Raison du rejet :** les frais paient la place dans la file : seule la part qui y entre les paie (2026-12-10).
+
+### Alternative S (amendement 1) : un hangar au volume limité, ou payant
+
+*   **Avantage :** le stockage devient un choix.
+*   **Inconvénient :** un loyer, un état « retrait seulement » ou une réservation de place ; des exceptions dans le rapprochement, qu'aucun PNJ ne joue encore.
+*   **Raison du rejet :** passé à l'amendement suivant (2026-12-10). Dans l'amendement 1, le hangar est gratuit et sans limite.
+
+### Alternative T (amendement 1) : « à quai » sans amarrage dans le noyau
+
+*   **Avantage :** aucun ordre ni refus nouveau : être arrêté dans le système d'une station suffit, et l'écran de station s'ouvre par une touche.
+*   **Inconvénient :** « entrer à quai » ne serait qu'un changement d'écran ; deux stations dans un même système demanderont plus tard de changer les ordres.
+*   **Raison du rejet :** le propriétaire garde l'amarrage dans le noyau (2026-12-10, avant et après la revue EGM), fidèle à « entrer à quai » des maquettes, au prix d'une mécanique de plus, jouée par les PNJ.
+
+### Alternative U (amendement 1) : un teneur de marché, en plus du transporteur
+
+*   **Avantage :** des ordres d'acteurs en permanence dans les files.
+*   **Inconvénient :** simulé le 2026-12-10, il perd à chaque échange : l'écart entre les offres d'achat et de vente d'une station est plus petit que la taxe de 10 %. Les échelles des stations tiennent déjà ce rôle.
+*   **Raison du rejet :** décision du propriétaire (2026-12-10), après la simulation.
+
+### Alternative V (amendement 1) : garder l'échelle des stations dans l'état
+
+*   **Avantage :** les offres des stations seraient des ordres comme les autres, avec leur ancienneté.
+*   **Inconvénient :** l'état grossit d'une dizaine de lignes par station et par objet, à réécrire à chaque tick, et peut diverger du stock.
+*   **Raison du rejet :** l'échelle se déduit du stock à tout moment ; la recalculer évite de garder deux fois la même information.
+
+### Alternative W (amendement 1) : garder `Sell` et `Buy` à côté des ordres de marché
+
+*   **Avantage :** les scénarios de J1 et le PNJ mineur changent moins.
+*   **Inconvénient :** deux chemins pour échanger, dont un qui contourne les files ; deux fois plus de règles et de tests.
+*   **Raison du rejet :** un échange immédiat est un ordre de marché dont le prix rencontre déjà la file : un seul chemin suffit.
+
+### Alternative X (amendement 1) : livrer un achat dans la soute quand le vaisseau est à quai
+
+*   **Avantage :** une action de moins pour le joueur.
+*   **Inconvénient :** deux destinations possibles selon l'endroit où est le vaisseau au tick de l'exécution, et un cas de soute pleine à traiter.
+*   **Raison du rejet :** une seule destination est plus simple à expliquer et à tester. À revoir si la partie d'essai trouve le chargement trop lourd.
+
+### Alternative Y (amendement 1) : montrer chaque ordre dans le carnet, et non des niveaux de prix
+
+*   **Avantage :** le détail complet de la file.
+*   **Inconvénient :** l'observation grossit avec le nombre d'ordres, sans borne fixe.
+*   **Raison du rejet :** 10 niveaux agrégés par côté donnent le prix, la profondeur et qui est là, avec une taille bornée.
+
+### Alternative Z (amendement 1) : cacher le type d'acteur dans les carnets
+
+*   **Avantage :** aucun ordre ne révèle la présence d'un acteur dans une station (ADR 0005).
+*   **Inconvénient :** le joueur ne voit plus qui est dans la file, ce que demande l'objectif 6.
+*   **Raison du rejet :** le type d'acteur est déjà public selon le niveau 1 ; la conséquence est écrite au Technical Plan, point 5.
+
 ## Detailed Implementation Plan
 
 Le plan suit le circuit des pull requests de `CLAUDE.md`. Les contrôles obligatoires réussissent sur chaque pull request. Les points se font dans l'ordre. Un fichier cité sans dossier est dans le même dossier que le précédent.
 
 **Difficulté principale :** des tests protégés emploient les noms actuels (`ore_prices`, `Sell.ore_id`, `ORE_SALE`), et une pull request de fonctionnalité ne peut pas les modifier. Les points 3 et 4 les rendent donc valables avant et après le changement. L'agent de code les essaie sur une branche locale du point 5, avant de demander leur fusion.
+
+**(amendement 1)** Le plan de J1 reste en vigueur pour les points 1 à 8, livrés. Les actions de l'amendement s'insèrent entre les points 8 et 9 : elles sont numérotées de 8 bis à 8 nonies, dans les paliers 3 bis à 3 quater. Le point 9 est précisé. Le circuit des pull requests de `CLAUDE.md` s'applique. Un fichier cité sans dossier est dans le même dossier que le précédent.
+
+**Difficulté principale de l'amendement :** des tests protégés emploient des noms que l'amendement retire (`Sell`, `Buy`, `Sale`, `Purchase`, `STOCK_TOO_LOW`), et font vendre des vaisseaux qui ne sont pas amarrés. Une pull request de fonctionnalité ne peut pas les modifier. Quatre moyens les gardent valables avant et après le changement :
+- les champs nouveaux de l'état et des empreintes ont une valeur par défaut (Technical Plan, point 3) : les états que ces tests construisent restent valables ;
+- la liste des objets, les gisements et le minage ne changent pas ;
+- l'événement privé `OrderFilled` reprend les champs de `Sale` (`quantity`, `payment`, `tax`), une ligne par ordre et par tick : les étapes qui lisent une vente ne changent que leur test de type ;
+- les réglages, ordres et événements de commerce que ces tests construisent passent par `compat_j1.py` (point 8 quater), qui suit les noms que le code déclare.
+
+L'agent de code fait passer toute la suite de tests sur une branche locale qui contient le code du point 8 sexies, avant de demander la fusion des points 8 quater et 8 quinquies.
 
 ### Interfaces
 
@@ -320,6 +740,150 @@ Le coût d'un achat est arrondi au-dessus pour que l'objectif 3 tienne aussi sur
 | `market.offers(observation, item_id)` | une `Offer` par station, de la plus proche à la plus lointaine, puis par identifiant : `station_id`, `price` (centièmes), `stock`, `jumps`, `ticks` |
 | `ClientModel.trade(orders)` | reçoit un tuple de `Sell` et de `Buy`, envoyés un par tick ; rend `SubmitOrders`, ou `None` si le tuple est vide |
 | `price_history.PriceHistory` | `record(observation)`, et `slices(station_id, item_id, period)`, où `period` vaut `Period.DAY` ou `Period.WEEK` ; rend des `Slice` : `first`, `high`, `low`, `last` (centièmes), `delivered` |
+
+### Interfaces (amendement 1)
+
+Les tests des points 8 quater et 8 quinquies sont écrits avant le code. Ils emploient les noms suivants. Les montants sont en unités d'argent entières ; les prix unitaires en centièmes.
+
+**Les réglages** (`core/tunables.py`, `tunables.toml`) ; ceux de J1 ne changent pas :
+
+| Nom | Valeur | Sens |
+| :-- | --: | :-- |
+| `ladder_steps` | 5 | nombre d'offres de l'échelle, de chaque côté |
+| `ladder_block` | 1000 | quantité d'une offre de l'échelle |
+| `order_fee_bp` | 100 | frais de mise en file, en dix-millièmes de la valeur de la part qui entre en file |
+| `order_durations` | (28800, 86400, 201600) | durées permises d'un ordre de marché, en ticks |
+| `max_open_orders` | 50 | nombre maximal d'ordres en file par acteur |
+| `hauler_count` | 1 | nombre de PNJ transporteurs, compté parmi les PNJ (`npc_min` à `npc_max`, ADR 0004) |
+| `npc_start_money` | 60000 | dotation de chaque PNJ à sa création, réglage de développement (Technical Plan, point 1) |
+
+`Item` (`schema/market.py`) gagne `start_stock` : stock de départ de l'objet dans chaque station, 0 par défaut. Il est public, avec la liste des objets (`PublicTunablesView.items`) : c'est voulu, puisque le stock de départ se voit dans les carnets.
+
+Sont refusés au chargement, en plus des contrôles de J1 : `ladder_steps` ou `ladder_block` inférieur à 1 ; une liste de durées vide, ou une durée inférieure à 1 ; `max_open_orders` inférieur à 1 ; `hauler_count` négatif ou plus grand que `npc_min` ; `npc_start_money` ou `start_stock` négatif. `order_fee_bp` à 0 est permis.
+
+**Les calculs partagés** (`schema/market.py`, ajoutés ; ADR 0015) ; ils emploient `purchase_cost` et `sale_amount` de J1 :
+
+| Fonction | Rend |
+| :-- | :-- |
+| `station_asks(base, stock, rules, steps, block)` | les offres de vente de la station : tuple de (prix en centièmes, quantité), du moins cher au plus cher. Offre k, pour k de 0 à `steps` − 1 : quantité q = min(block, stock − k × block) ; les offres de quantité nulle ou négative sont omises ; prix = `purchase_cost(base, stock − k × block, q, rules)` × 100 ÷ q, arrondi vers le haut |
+| `station_bids(base, stock, rules, steps, block)` | les offres d'achat : (prix, quantité), du plus cher au moins cher. Offre k, pour k de 0 à `steps` − 1 : quantité block ; prix = `sale_amount(base, stock + k × block, block, rules)` × 100 ÷ block, arrondi vers le bas |
+| `trade_amount(quantity, price)` | quantité × prix ÷ 100, arrondi vers le bas : ce que paie l'acheteur |
+| `escrow_amount(quantity, limit_price)` | quantité × prix limite ÷ 100, arrondi vers le haut : le séquestre d'un ordre d'achat |
+| `order_fee(queued_quantity, limit_price, fee_bp)` | `queued_quantity` × prix limite × `fee_bp` ÷ 1 000 000, arrondi vers le haut ; au moins 1 si `fee_bp` est positif, 0 si `fee_bp` vaut 0 : les frais de la part qui entre en file, en unités d'argent |
+
+**L'état** (`core/state.py`) ; tous les champs nouveaux ont une valeur par défaut :
+
+| Nom | Champs (classe de visibilité) |
+| :-- | :-- |
+| `Ship` | ajoute `docked_station_id` (de proximité), `None` par défaut |
+| `OpenOrder` (nouveau) | `id`, `actor_kind`, `station_id`, `item_id`, `side`, `limit_price`, `remaining`, `arrival_tick`, `rank` (publics) ; `actor_id`, `ship_id`, `expiry_tick`, `escrow` (privés) |
+| `Hangar` (nouveau) | `actor_id`, `station_id`, `quantities` (privés) |
+| `State` | ajoute, à la fin, `open_orders` (triés par `id`), `hangars` (triés par `actor_id` puis `station_id`) et `next_order_id` (1 par défaut) |
+
+`Fingerprints` (`core/fingerprints.py`) gagne, à la fin, `open_orders: str = ""` (la table et `next_order_id`) et `hangars: str = ""`.
+
+**Les ordres** (`schema/orders.py`) ; `Sell` et `Buy` disparaissent. Les étiquettes msgspec suivent la forme existante :
+
+| Ordre | Étiquette | Champs |
+| :-- | :-- | :-- |
+| `Dock` | `dock` | `ship_id`, `station_id` |
+| `Undock` | `undock` | `ship_id` |
+| `PlaceOrder` | `place_order` | `ship_id`, `side`, `item_id`, `quantity`, `limit_price`, `duration_ticks`, `source` (lu pour une vente seulement) |
+| `CancelOrder` | `cancel_order` | `ship_id`, `open_order_id` |
+| `Transfer` | `transfer` | `ship_id`, `item_id`, `quantity`, `direction` |
+
+Les énumérations suivent la forme d'`ActorKind` : `Side` (`BUY = "buy"`, `SELL = "sell"`) ; `Source` (`CARGO = "cargo"`, `HANGAR = "hangar"`) ; `Direction` (`LOAD = "load"` : du hangar vers la soute ; `UNLOAD = "unload"` : l'inverse) ; `Holder` (`STATION = "station"`, `HUMAN = "human"`, `AI_PLAYER = "ai_player"`, `NPC = "npc"`).
+
+**Les refus** (`schema/results.py`). Ajoutés : `SHIP_DOCKED`, `UNKNOWN_STATION`, `UNKNOWN_ORDER`, `NOT_ORDER_OWNER`, `TOO_MANY_ORDERS`, `UNKNOWN_DURATION`, `PRICE_NOT_POSITIVE`, `QUANTITY_EXCEEDS_HANGAR`. `STOCK_TOO_LOW` disparaît : un achat plus grand que l'offre s'exécute en partie, et le reste attend.
+
+`NOT_AT_STATION` veut désormais dire : amarré à aucune station (`Undock`, `PlaceOrder`, `Transfer`), ou pas amarré à la station de l'ordre en file (`CancelOrder`).
+
+**Moment des contrôles.** Les contrôles communs de J1 (format, numéro, quota, acteur, catégorie, vaisseau inconnu, propriétaire, `SUPERSEDED`) s'appliquent d'abord. Puis, selon le type d'ordre, ceux du tableau, dans sa séquence. Ils se font dans `_examiner`, sur l'état du début du tick, comme `_refus_d_etat` à J1. Les contrôles qui dépendent de l'argent, de la marchandise et du carnet (marqués « au passage ») sont refaits au moment où l'ordre passe, à la phase des échanges, sur l'état de ce moment, comme l'achat à J1 (`_refus_d_achat`). Le résultat de l'ordre est écrit à ce moment-là.
+
+| Ordre | Contrôles, dans l'ordre |
+| :-- | :-- |
+| `Move`, `Mine` | `SHIP_DOCKED`, puis ceux de J1 |
+| `Dock` | `SHIP_EN_ROUTE`, `SHIP_DOCKED`, `UNKNOWN_STATION` (inconnue ou hors du système du vaisseau), `NO_ACTION_LEFT` |
+| `Undock` | `NOT_AT_STATION`, `NO_ACTION_LEFT` |
+| `PlaceOrder` | 1. `NOT_AT_STATION` ; 2. `QUANTITY_NOT_POSITIVE` ; 3. `UNKNOWN_ITEM` ; 4. `PRICE_NOT_POSITIVE` ; 5. `UNKNOWN_DURATION` ; 6. `NO_ACTION_LEFT` ; 7. au passage, pour une vente : `QUANTITY_EXCEEDS_CARGO` ou `QUANTITY_EXCEEDS_HANGAR` selon la source ; 8. au passage : le rapprochement est calculé sans rien modifier ; si un reste doit entrer en file alors que l'acteur a déjà `max_open_orders` ordres en file, `TOO_MANY_ORDERS`, sans aucune exécution ; 9. au passage : `INSUFFICIENT_FUNDS` si le portefeuille ne couvre pas, pour un achat, le paiement des exécutions plus le séquestre et les frais du reste, et pour une vente, les frais du reste |
+| `CancelOrder` | `UNKNOWN_ORDER`, `NOT_ORDER_OWNER`, `NOT_AT_STATION`, `NO_ACTION_LEFT` |
+| `Transfer` | `NOT_AT_STATION`, `QUANTITY_NOT_POSITIVE`, `UNKNOWN_ITEM`, `NO_ACTION_LEFT` ; puis au passage `QUANTITY_EXCEEDS_HANGAR` et `CARGO_FULL` (sans place pour toute la quantité : aucun chargement partiel) pour un chargement, `QUANTITY_EXCEEDS_CARGO` pour un déchargement |
+
+Un ordre ne rencontre jamais un ordre du même acteur : il passe à l'offre suivante.
+
+**Les événements** (`schema/events.py`) ; `Sale` et `Purchase` disparaissent. Les champs nouveaux sont des entiers, des énumérations ou `None` :
+
+| Événement | Étiquette | Visibilité | Champs |
+| :-- | :-- | :-- | :-- |
+| `Trade` | `trade` | public | `station_id`, `item_id`, `quantity`, `price`, `buyer_kind`, `seller_kind` (`Holder`) ; un par exécution |
+| `OrderFilled` | `order_filled` | privé | `ship_id`, `open_order_id` (`None` pour la part exécutée tout de suite), `station_id`, `item_id`, `side`, `quantity`, `payment` (payé par l'acheteur), `tax` (payée par le vendeur ; 0 côté acheteur), `counterparty` (`Holder`) ; un par ordre, par tick et par `Holder` de la contrepartie, qui totalise les exécutions de ce groupe |
+| `OrderPlaced` | `order_placed` | privé | `open_order_id`, `station_id`, `item_id`, `side`, `quantity`, `limit_price`, `expiry_tick`, `fee` ; émis quand une part entre en file |
+| `OrderCancelled`, `OrderExpired` | `order_cancelled`, `order_expired` | privé | `open_order_id`, `returned_quantity`, `returned_money` |
+| `Transferred` | `transferred` | privé | `ship_id`, `station_id`, `item_id`, `quantity`, `direction` |
+| `Docked`, `Undocked` | `docked`, `undocked` | de proximité | `ship_id`, `system_id`, `station_id` ; `observe` lit `system_id` pour la proximité |
+
+Enveloppe : pour `Trade`, `actor_id`, `actor_kind`, `policy_id`, `policy_version` et `causation_id` sont à `None`. Pour les autres, l'acteur est celui de l'ordre ou du vaisseau.
+
+**Le registre** (`schema/ledger.py`) : motifs ajoutés, après les trois de J1, dans cet ordre : `ORDER_ESCROW` (portefeuille → séquestre), `ESCROW_RELEASE` (séquestre → portefeuille), `TRADE_PAYMENT` (portefeuille de l'acheteur → portefeuille du vendeur), `ORDER_FEE` (portefeuille → destruction), `STARTING_GRANT` (émission → portefeuille, dotation d'un PNJ). Les motifs de destruction restent la taxe, l'achat à une station et les frais. Les exécutions d'un ordre contre l'échelle d'une station, dans un même tick, sont réglées ensemble : une écriture de paiement et une écriture de taxe pour leur total, la taxe étant calculée sur ce total. Chaque écriture est émise dans l'enveloppe de l'acteur du compte débité, ou de l'acteur crédité quand le compte débité est l'émission :
+
+| Cas | Écritures |
+| :-- | :-- |
+| achat d'un acteur, entrant, contre une station | `ITEM_PURCHASE` : portefeuille → destruction |
+| achat d'un acteur en file, exécuté par une station | `ESCROW_RELEASE` du montant payé, puis `ITEM_PURCHASE` |
+| vente d'un acteur, entrante ou en file, contre une station | `ITEM_SALE` : émission → portefeuille, puis `SALE_TAX` : portefeuille → destruction |
+| achat entrant contre la vente en file d'un acteur | `TRADE_PAYMENT`, puis `SALE_TAX` côté vendeur |
+| vente entrante contre l'achat en file d'un acteur | `ESCROW_RELEASE` côté acheteur, puis `TRADE_PAYMENT`, puis `SALE_TAX` côté vendeur |
+| part d'un ordre qui entre en file | `ORDER_FEE` si les frais sont positifs ; pour un achat, aussi `ORDER_ESCROW` du séquestre |
+| après une exécution d'un achat en file | `ESCROW_RELEASE` de ce qui dépasse le séquestre de la quantité restante |
+| annulation ou expiration d'un achat | `ESCROW_RELEASE` du reste |
+| création d'un PNJ, si `npc_start_money` est positif | `STARTING_GRANT` |
+
+**L'observation** (`schema/observation.py`) :
+
+| Nom | Champs |
+| :-- | :-- |
+| `LevelView` | `price`, `quantity`, `holders` : les `Holder` présents à ce prix, dans l'ordre de déclaration de `Holder`, sans doublon |
+| `BookView` | `station_id`, `item_id`, `bids`, `asks` : au plus 10 `LevelView` chacun, du meilleur au moins bon |
+| `OwnOrderView` | les champs de `OpenOrder` |
+| `HangarView` | `station_id`, `quantities` |
+| `Observation` | ajoute `books`, `own_orders`, `hangars`, avant `public_tunables`, qui reste le dernier champ |
+| `OwnShipView`, `OtherShipView` | ajoutent `docked_station_id` |
+| `PublicTunablesView` | ajoute `ladder_steps`, `ladder_block`, `order_fee_bp`, `order_durations`, `max_open_orders` |
+
+**Le cœur du marché** (`core/market/`) :
+
+| Fonction | Signature et rôle |
+| :-- | :-- |
+| `ladder` | `ladder(station, item_id, tunables) -> tuple[tuple[Offer, ...], tuple[Offer, ...]]` : l'échelle d'achat et de vente, par `station_bids` et `station_asks` |
+| `match` | `match(state, incoming: Incoming) -> tuple[tuple[Fill, ...], int]`. `Incoming` porte l'acteur et le vaisseau, ou la station, puis le côté, l'objet, la station, la quantité et le prix limite. `Fill` porte la contrepartie (identifiant d'un ordre en file, ou la station), la quantité et le prix. L'entier rendu est le reste. Elle ne modifie pas l'état. Au règlement, le reste de l'échelle d'une station n'entre pas en file |
+| `fee` | `fee(queued_quantity, limit_price, tunables) -> int` : appelle `order_fee` |
+| `expired` | `expired(state, tick) -> tuple[OpenOrder, ...]` : les ordres dont le tick d'expiration vaut `tick` |
+| `transfer` | `transfer(state, ship, item_id, quantity, direction) -> State` |
+| `dock`, `undock` | `dock(state, ship, station_id) -> State`, `undock(state, ship) -> State` |
+
+**Les politiques** (`policies/`) :
+
+| Politique | `policy_id` | Constante de version | Choix des PNJ |
+| :-- | :-- | :-- | :-- |
+| mineur | `scripted_miner` | `POLICY_VERSION = 4` | les PNJ, sauf les `hauler_count` de plus grands identifiants |
+| transporteur | `hauler` | `HAULER_POLICY_VERSION = 1` | les `hauler_count` PNJ de plus grands identifiants |
+
+La constante du transporteur a un nom distinct, parce que `.github/scripts/versions.py` range les versions par nom de constante. `hauler.decide(observation, seen_empty) -> tuple[tuple[Order, ...], frozenset[int]]` a le type `Politique` de `NpcHost` ; il rend `seen_empty` inchangé. `policies/roles.py` (nouveau) : `decide_for(npc_ids, hauler_count) -> dict[int, Politique]`. `tools/generated_game.py` et `__main__.py` l'appellent avec le réglage, et passent à `NpcHost`, qui ne change pas, la fonction de chaque PNJ : `clients` n'importe pas `core` (contrat d'imports).
+
+**Le client** :
+
+| Nom | Rôle |
+| :-- | :-- |
+| `layout.SCREENS` | la liste des cadres de chaque écran (carte, marché, station) : nom, colonne, ligne, largeur, hauteur |
+| `units.THINGS` | dictionnaire à côté d'`ICONES` et de `SYMBOLES_SIMPLES` : pour chaque type d'élément de la carte (système, vaisseau, station, gisement), le couple (glyphe, symbole simple) ; `choisir_symboles` le lit aussi |
+| `market.books_for(observation, item_id) -> tuple[StationBook, ...]` | `StationBook` : `station_id`, `best_bid` (meilleure offre d'achat, la plus haute), `bid_quantity`, `best_ask` (meilleure offre de vente, la plus basse), `ask_quantity`, `last_price`, `travel_ticks`, chacun `None` s'il manque ; de la plus proche à la plus lointaine |
+| `market.draft_order(observation, ship, side, item_id, quantity, limit_price, duration) -> Draft` | ce qui se passerait si personne d'autre n'échangeait au même tick : `filled_now`, `average_price`, `queued`, `fee`, `amount` (payé ou reçu), `wallet_after` |
+| `ClientModel.dock(station_id)`, `undock()`, `place(side, item_id, quantity, limit_price, duration_ticks, source)`, `cancel(open_order_id)`, `transfer(item_id, quantity, direction)` | rendent `SubmitOrders` ; les champs sont ceux des ordres, sans `ship_id` ; `ClientModel.trade` disparaît ; le modèle reconnaît ses exécutions par les `OrderFilled` et leur `ship_id` |
+| `ClientModel.sell_all()` | si le vaisseau n'est pas amarré, met d'abord `Dock` en file ; puis un `PlaceOrder` de vente par objet, le plus gros d'abord, un par tick, au plus bas niveau d'achat du carnet observé qu'il faut atteindre pour tout vendre, de la plus courte durée, depuis la soute |
+| `ClientModel.move`, `mine` | si le vaisseau est amarré, mettent d'abord `Undock` en file |
+| `price_history.PriceHistory` | `record(observation)` reste, et lit les `Trade` de l'observation ; `slices(station_id, item_id, period)` rend des `Slice` : `first`, `high`, `low`, `last`, `traded` (quantité échangée ; `delivered` devient `traded`) |
+
+`market.py` retire `Offer`, `offers` et `proceeds` ; `reason` et `station_here` restent.
 
 ### Palier 1 : documents (pull requests protégées)
 
@@ -499,6 +1063,200 @@ Une seule pull request, pour ne régénérer les références et monter les vers
 - `tests/clients/test_price_history.py`, `test_chart.py`, `test_analysis.py`, `test_braille.py` (Create) ; `test_model.py`, `test_textual_app.py`, `test_texts.py`, `test_map_view.py` (Modify) : les tranches, chaque outil et chaque touche.
 - `tests/scenarios/en_attente.txt` (Modify) : retire S7.
 
+### Palier 3 bis (amendement 1) : documents (pull requests protégées)
+
+#### 8 bis (amendement 1). Action : l'amendement, les ADR et la revue
+
+- `docs/designs/niveau-2-j1-commerce.md` (Modify) : l'amendement, intégré selon la convention des amendements.
+- `docs/designs/maquettes/carte-j1a1.png`, `station-marche-j1a1.png`, `station-hangar-j1a1.png`, `marche-j1a1.png`, `couleurs-j1a1.png` (Create) : les maquettes validées le 2026-12-10.
+- `docs/adr/0014-chaque-mecanique-avec-son-pnj.md`, `0015-conservation-des-ordres-et-calculs-du-marche.md`, `0016-jalons-de-jeu-j2-a-j4.md` (Create) : les trois ADR, « proposées ».
+- `docs/adr/README.md` (Modify) : leurs lignes.
+- `docs/feuille-de-route.md` (Modify) : J1 « en revue ».
+- `docs/revues/2026-12-10-niveau-2-j1-commerce-amendement-1/` (Create) : les rapports de la revue EGM.
+
+#### 8 ter (amendement 1). Action : approbation, dans une pull request protégée distincte de celle du point 8 bis
+
+- `docs/designs/niveau-2-j1-commerce.md`, les ADR 0014 à 0016, `docs/adr/README.md` (Modify) : « Approved », « acceptée », sur décision du propriétaire.
+- `docs/feuille-de-route.md` (Modify) : J1 « approuvé » ; ajoute les lignes J2 (fabrication), J3 (pirates) et J4 (entreprises et bourse) ; retire ou garde la ligne M6, selon la décision du propriétaire sur l'ADR 0016.
+- `docs/designs/architecture-niveau-1.md` (Modify) : principe 4 de l'Overview (ADR 0014) ; §4, invariant 3 et types de comptes, et §1, la ligne de `schema` (ADR 0015) ; §11, la voie jeu (ADR 0016).
+- `docs/glossaire.md` (Modify) :
+  - ajoute : amarrage, à quai, ordre de marché, prix limite, file, carnet, niveau de carnet, échelle d'une station, offre de l'échelle, rapprochement, exécution, rencontrer (pour un ordre), rang de départage, frais de mise en file, durée d'un ordre, expiration, hangar, transfert, écran de station, service, marché de loin, PNJ transporteur (`hauler`, avec un renvoi à « métier »), liste des cadres, quantité échangée, dotation des PNJ ;
+  - corrige : vente et achat (par ordre de marché), onglet Marché, historique des prix (`traded`), réglages publics, motif (motifs du registre ajoutés), destruction et écart entre la destruction et les taxes (frais compris), référence scriptée (version 4), calcul du prix (échelle, séquestre, frais), PNJ (deux politiques), stock de station (stock de départ).
+
+### Palier 3 ter (amendement 1) : tests (une pull request de scénarios, puis une protégée)
+
+#### 8 quater (amendement 1). Action : les scénarios, en attente
+
+- `tests/scenarios/marche.feature` (Modify) : S1 à S7 de J1 sont remplacés par :
+  - S1 : dans une file d'achat, la priorité va au prix le plus haut ; à prix égal, l'échelle de la station passe avant les ordres des acteurs, puis le plus ancien ordre ; un ordre de vente qui rencontre la file s'exécute au prix des offres déjà présentes ;
+  - S2 : acheter à une station puis lui revendre aussitôt fait perdre de l'argent (objectif 3) ;
+  - S3 : un achat exécuté arrive dans le hangar de la station de l'ordre, même si l'acheteur est parti ; `Transfer` le charge en soute à son retour, à quai ;
+  - S4 : annuler un ordre d'achat rend le séquestre, pas les frais ; un ordre exécuté en entier tout de suite ne paie aucun frais ; un ordre de vente expiré rend ses objets au hangar ;
+  - S5 : à quai, un départ et un minage sont refusés (`SHIP_DOCKED`) ; après `Undock`, le départ réussit ; hors quai, `PlaceOrder` et `Transfer` sont refusés (`NOT_AT_STATION`) ;
+  - S6 : consulté de loin, le marché d'un objet liste les stations de la plus proche à la plus lointaine, avec leurs meilleures offres ;
+  - S7 : l'historique d'un objet dans une station se construit à partir des exécutions (`Trade`), sur des observations construites à la main ;
+  - S8 (ADR 0014) : sur le monde de la graine 1, avec `tunables.toml`, une partie de 30 000 ticks jouée par les seuls PNJ contient au moins un ordre accepté de chaque sorte : `Dock`, `Undock`, `PlaceOrder`, `CancelOrder` et `Transfer`. L'expiration n'y est pas exigée : la durée la plus courte, 28 800 ticks, la rend rare ; S4 la vérifie avec la durée de test de 100 ticks ;
+  - S9 (objectif 4) : un objet ajouté aux seuls réglages, avec un stock de départ, a un carnet dans chaque station ; on l'y achète par un ordre de marché, on le charge, et on le revend dans une autre station.
+- `tests/scenarios/steps/steps_marche.py` (Modify) : leurs étapes.
+- `tests/scenarios/steps/compat_j1.py` (Modify) : chaque fonction suit les noms que le code déclare (J1 ou amendement) :
+
+  | Fonction | Rend |
+  | :-- | :-- |
+  | `ordre_de_vente(ship_id, item_id, quantity, tunables)` | un `Sell` avec les noms de J1 ; sinon un `PlaceOrder` de vente au prix limite 1, de durée `min(tunables.order_durations)`, de source `CARGO` |
+  | `ordre_d_achat(ship_id, item_id, quantity, tunables, stock, base)` (nouvelle) | un `Buy` avec les noms de J1 ; sinon un `PlaceOrder` d'achat au prix de l'offre la plus chère de l'échelle de vente de la station, pour cet objet, de la plus courte durée |
+  | `evenement_de_vente(item_id, quantity, price, tax)` | `price` en unités, comme aujourd'hui : un `Sale` avec les noms de J1 ; sinon un `OrderFilled` de côté `SELL`, `counterparty` = `STATION`, `payment` = `quantity` × `price` |
+  | `evenement_d_achat(item_id, quantity, price)` (nouvelle) | un `Purchase`, ou un `OrderFilled` de côté `BUY` contre une station |
+  | `est_vente(payload)` (nouvelle) | vrai pour un `Sale`, ou un `OrderFilled` de côté `SELL` ; un `Trade` n'en est pas une |
+  | `est_achat(payload)` (nouvelle) | vrai pour un `Purchase`, ou un `OrderFilled` de côté `BUY` |
+  | `achat_a_une_station(payload)` (nouvelle) | vrai pour un `Purchase`, ou un `OrderFilled` de côté `BUY` dont `counterparty` vaut `STATION` |
+  | `montant(payload)` (nouvelle) | le champ `payment` |
+  | `a_quai(etat, vaisseau)` (nouvelle) | pour un état construit à la main : l'état où le vaisseau est amarré à la station de son système, quand le code déclare `Dock` ; l'état inchangé sinon, ou dans un système sans station |
+  | `amarrer(serveur, acteur)` (nouvelle) | dans une partie jouée par le serveur : si le code déclare `Dock` et que le vaisseau n'est pas amarré, envoie `Dock` vers la station de son système, puis joue 1 tick |
+  | `construire_tunables` | ajoute, quand `Tunables` déclare les réglages nouveaux, leurs valeurs de test (comme `MARCHE_DE_TEST` pour J1) : `order_fee_bp` = 0 (frais nuls, pour que les montants des scénarios de J1 ne changent pas), `order_durations` = (100, 28800, 86400, 201600), `ladder_steps` = 5, `ladder_block` = 1000, `max_open_orders` = 50, `hauler_count` = 0, `npc_start_money` = 0 |
+
+- `tests/scenarios/steps/steps_partie.py` (Modify) : `vente_du_proprietaire`, `autre_ne_voit_pas` et `vente_du_pnj` remplacent `isinstance(e.payload, events.Sale)` par `compat_j1.est_vente(e.payload)`. Dans `autre_ne_voit_pas`, le `Trade` public n'est pas une vente du propriétaire : le scénario « aucune mise à jour de l'autre acteur ne montre la vente du propriétaire » garde son texte et son sens. L'étape « le propriétaire ordonne à son vaisseau de vendre toute sa cargaison » appelle `compat_j1.amarrer`, puis envoie `compat_j1.ordre_de_vente`.
+- `tests/scenarios/steps/steps_ecrans.py` (Modify) : `deux_ventes` emploie `compat_j1.est_vente`. Le scénario « Vendre toute une cargaison mêlée » garde ses 3 ticks : `Dock`, puis les deux ventes de `sell_all`.
+- `tests/scenarios/steps/steps_observabilite.py`, `steps_noyau.py` (Modify) : les étapes qui lisent `Sale` ou construisent une vente passent par `est_vente`, `evenement_de_vente`, `ordre_de_vente` et `a_quai`.
+- Le texte des scénarios de `noyau.feature`, `partie.feature`, `ecrans.feature`, `rejeu.feature` et `observabilite.feature` ne change pas. Le scénario « deux ventes du même vaisseau dans un tick, seule la première est examinée » garde son sens : un ordre par vaisseau et par tick.
+- `tests/scenarios/en_attente.txt` (Modify) : ajoute S1 à S9.
+
+#### 8 quinquies (amendement 1). Action : les autres fichiers protégés
+
+- `tests/economie/bornes.py`, `test_bornes.py` (Modify) :
+  - les ventes et les achats aux stations sont reconnus par `est_vente`, `achat_a_une_station` et `montant` ; la destruction attendue comprend les frais (écritures `ORDER_FEE`) ; `test_bornes.py` remplace sa classe locale `Purchase` par `evenement_d_achat` ;
+  - la borne d'émission tient compte du transporteur. Soit H = `getattr(tunables, "hauler_count", 0)`, s_min la plus petite distance en sauts entre deux stations, C_h = 2 × s_min × J et b′_h = ⌈W ÷ C_h⌉ + 1. La borne devient (N − H) × b′ × Q × p_max + H × max(b′, b′_h) × Q × p_max. Avec H = 0, c'est la borne actuelle ;
+  - la croissance de la masse monétaire de la fenêtre où les PNJ sont créés est bornée par la borne d'émission plus N × `getattr(tunables, "npc_start_money", 0)`.
+- `tests/observabilite/test_bornes_m1.py`, `test_fourchettes.py` : restent valables tant que `tools/ranges.py` applique la même formule (point 8 sexies) ; à vérifier sur la branche locale.
+- `tests/economie/test_prix.py` (Modify) : le stock d'une station change aussi par les exécutions (`Trade` dont la station est l'acheteur ou le vendeur) ; la mesure de l'objectif 9 ne change pas.
+- `tests/rejeu/test_partie_reference.py` : reste valable, grâce aux valeurs par défaut de `Fingerprints` ; aucune modification.
+- `setup.cfg`, `tests/outillage/test_mutation.py` (Modify) : excluent des tests de mutation les nouveaux cadres d'écran, dans cet ordre, à la suite de `market_view.py` : `hangar_view.py`, `station_view.py`, `system_view.py`.
+
+**Mesure avant la fusion.** Sur la branche locale du point 8 sexies, l'agent de code joue 10 graines de 100 000 ticks. Il vérifie l'objectif 9, les fourchettes du Technical Plan, point 8, S8 sur la graine 1, et la durée de la partie générée de la CI, qui doit tenir sous la limite de 10 minutes du contrôle `panneau`. Si une valeur ne tient pas, il propose de nouveaux réglages au propriétaire, puis corrige ce document.
+
+### Palier 3 quater (amendement 1) : code (pull requests de fonctionnalité, puis une protégée)
+
+#### 8 sexies (amendement 1). Action : les règles du marché, l'amarrage et les PNJ (S1 à S5, S8, S9)
+
+Une seule pull request, pour ne monter les versions et régénérer les références qu'une fois.
+
+**Les données :**
+
+- `src/fourx/schema/market.py` (Modify) : `Holder`, `Item.start_stock` et les calculs partagés.
+- `src/fourx/core/tunables.py`, `tunables.toml` (Modify) : les réglages nouveaux, avec leurs contrôles.
+- `src/fourx/core/state.py` (Modify) : `OpenOrder`, `Hangar`, les champs nouveaux, avec leurs valeurs par défaut.
+- `src/fourx/core/world.py` (Modify) : le stock de départ des stations.
+- `src/fourx/schema/orders.py`, `events.py`, `ledger.py`, `results.py`, `observation.py` (Modify) : les noms de la partie « Interfaces (amendement 1) ».
+- `src/fourx/core/observe.py` (Modify) : les carnets (10 niveaux par côté, échelle comprise), les ordres et les hangars de l'acteur, la station d'amarrage ; la proximité de `Docked` et `Undocked` par leur `system_id`.
+- `src/fourx/core/fingerprints.py` (Modify) : les composants `open_orders` et `hangars`.
+- `src/fourx/schema/protocol.py`, `src/fourx/core/snapshot.py`, `version.py`, `src/fourx/server/order_log.py`, `events_writer.py`, `src/fourx/tools/segments.py` (Modify) : les versions. Les colonnes de segment se déduisent des types msgspec (`event_columns`) : aucune colonne à écrire à la main.
+
+**Le marché** (`src/fourx/core/market/`, Create) ; une fonction par mécanique (objectif 20), aux signatures des interfaces : `__init__.py` (la liste des modules), `ladder.py`, `matching.py`, `fees.py`, `expiry.py`, `hangar.py`, `docking.py`.
+
+**Le tick** (`src/fourx/core/step.py`, Modify) : l'ordre du Technical Plan, point 3. `_creer_personnage` écrit la dotation d'un PNJ. `_commerce` applique les exécutions : objets, paiements, séquestre, taxe, et les événements `Trade` et `OrderFilled`. `Sell`, `Buy` et `STOCK_TOO_LOW` disparaissent.
+
+**Ancres des canaris protégés, et noms espionnés, qui restent :**
+- dans `observe`, l'appel `_solde(state.ledger, actor_id)` ;
+- dans `_commerce`, la variable locale `taxe` et l'appel `t.passer` qui nomme `Reason.SALE_TAX` (canari `vente-sans-taxe-ecrite`, que `tests/outillage/test_canaris.py` vérifie à chaque pull request). Les motifs nouveaux viennent après les trois de J1 : `SALE_TAX` garde le rang 1 ;
+- dans `scripted_miner.py`, `decide(observation, seen_empty)` et la fonction `mettre_a_jour`, au niveau du module (canari `metrique-sans-version`) ;
+- dans `tools/invariants.py`, le message « compteur de destruction et écritures du tick différents » ;
+- dans `step.py`, `_minage`, l'import `keyed_draw` et le champ `_Tick.deposits`, que `tests/rejeu/partie_reference.py`, protégé, remplace par des espions.
+
+**Les PNJ** (`src/fourx/policies/`) :
+
+- `scripted_miner.py`, `gain.py`, `cargo.py` (Modify) : la version 4.
+- `hauler.py` (Create) : la version 1, règle du Technical Plan, point 6 ; il emploie `geometry.distances`.
+- `roles.py` (Create) : `decide_for`.
+- `src/fourx/tools/generated_game.py`, `src/fourx/__main__.py` (Modify) : attachent à chaque PNJ la politique que rend `decide_for`.
+
+**Les outils :**
+
+- `src/fourx/tools/invariants.py` (Modify) : la conservation de l'ADR 0015, objet par objet, et le séquestre ordre par ordre.
+- `src/fourx/tools/metrics.py` (Modify) :
+  - les ventes et les taxes viennent des `OrderFilled` de côté `SELL`, les achats aux stations des `OrderFilled` de côté `BUY` contre une station, et les frais des écritures `ORDER_FEE` ; la destruction attendue de `destruction_tax_gap` est leur somme ;
+  - l'indice de prix lit le prix du dernier `Trade` de chaque (station, objet) ;
+  - les écritures `ORDER_ESCROW` et `ESCROW_RELEASE` ne comptent pas comme sorties pour la vitesse de circulation ; les comptes de séquestre restent dans la masse monétaire, mais n'entrent ni dans l'inégalité ni dans l'argent inactif.
+- `src/fourx/tools/ranges.py` (Modify) : `emission_max` applique la formule du point 8 quinquies, pour que `test_bornes_m1.py` reste égal.
+- `src/fourx/tools/economy.py`, `figures.py`, `status.py`, `homepage.py` (Modify) : les motifs nouveaux, et les métriques recalculées.
+
+**Le client, changements minimaux** pour que l'écran actuel s'importe, passe `mypy` et reste jouable jusqu'au point 8 septies : `src/fourx/clients/model.py`, `market.py`, `market_view.py`, `analysis.py`, `current.py`, `texts.py`, `frames.py`, `map_view.py`, `price_history.py`, `chart.py`, `textual_app.py` (Modify).
+- `ClientModel` suit les interfaces : `sell_all`, `move` et `mine` amarrent et désamarrent ; l'achat de l'onglet Marché place un `PlaceOrder` d'achat, et ce qui est livré reste au hangar jusqu'au point 8 septies ;
+- les textes des refus nouveaux ;
+- `price_history.py` et `chart.py` ne changent que pour s'importer : le passage aux `Trade` et le renommage `traded` se font au point 8 octies, pour que S7 reste en attente.
+
+**Les tests :**
+
+- `tests/schema/test_market.py` (Modify) : chaque calcul partagé ; l'offre partielle quand le stock est bas ; le prix de vente d'une station toujours au moins égal à son prix d'achat ; les arrondis ; les frais nuls quand `fee_bp` vaut 0.
+- `tests/core/test_market_matching.py`, `test_market_hangar.py`, `test_market_expiry.py`, `test_market_docking.py`, `test_market_fees.py` (Create) : chaque mécanique seule, avec ses refus dans l'ordre des interfaces ; le rapprochement des stations après la consommation ; un ordre qui ne rencontre pas ceux de son acteur ; les écritures de chaque cas du registre.
+- `tests/proprietes/test_marche.py` (Modify) : objectifs 1, 3, 8 et 14 sur les files ; conservation sur des suites d'ordres tirées au hasard.
+- `tests/policies/test_hauler.py`, `test_roles.py` (Create) ; `test_scripted_miner.py`, `test_gain.py`, `test_cargo.py` (Modify).
+- `tests/core/test_step.py`, `test_tunables.py`, `test_observe.py`, `test_ledger.py`, `test_entiers_64_bits.py`, `test_monde_version_empreintes.py`, `test_versions.py`, `tests/proprietes/test_proprietes.py` (Modify) : les ordres, refus, réglages, motifs et versions nouveaux.
+- `tests/aide_monde.py`, `aide_observation.py`, `aide_evenements.py`, `aide_carte.py` (Modify) : les nouveaux champs.
+- `tests/schema/test_schema.py`, `tests/server/test_evenements.py`, `test_journal.py`, `test_partie.py`, `test_versions_journal.py`, `tests/clients/test_npc_host.py`, `tests/test_point_d_entree.py`, `tests/mesure/test_indicateur_avance.py` (Modify) : là où un nom retiré apparaît.
+- `tests/tools/test_metrics.py` (Modify) : `Fabrique.vente(tick, portefeuille, minerai=, quantite=, prix=)` garde sa signature, et produit un `OrderFilled` de vente à une station (`payment` = `quantite` × `prix`, `tax` selon le taux), le `Trade` correspondant (`price` = `prix` × 100) et les écritures `ITEM_SALE` et `SALE_TAX` : `tests/observabilite/aide_page.py` et `test_recalcul.py`, protégés, restent valables.
+- `tests/tools/test_invariants.py`, `test_ranges.py`, `test_economy.py`, `test_figures.py`, `test_homepage.py`, `test_status.py`, `test_segments.py`, `test_generated_game.py`, `test_divergence.py` (Modify) : les métriques, les motifs, la liste `COMPOSANTS`.
+- `tests/clients/test_model.py`, `test_market.py`, `test_market_view.py`, `test_current.py`, `test_texts.py`, `test_textual_app.py`, `test_map_view.py` (Modify) ; `tests/clients/test_analysis.py` (Create : annoncé au point 8, il n'a pas été créé).
+- `tests/references/rules-3/` (Create), `tests/references/rules-2/` (Delete) : régénérées par l'outil, avec le rapport de différences en tête de la pull request.
+- `tests/scenarios/en_attente.txt` (Modify) : retire S1 à S5, S8 et S9.
+
+#### 8 septies (amendement 1). Action : l'écran (S6)
+
+- `src/fourx/clients/layout.py` (Create) : `SCREENS`.
+- `src/fourx/clients/units.py` (Modify) : `THINGS`, les icônes des types d'éléments de la carte :
+
+  | Élément | Glyphe Nerd Font | Symbole simple |
+  | :-- | :-- | :-- |
+  | système | U+25C6 | U+25C6 |
+  | vaisseau | U+F0463 | ▲ |
+  | station | U+F0471 | ⌂ |
+  | gisement | U+F0629 | ∴ |
+
+- `src/fourx/clients/map_view.py`, `force_layout.py` (Modify) : les losanges, colorés comme le dit le Technical Plan, point 7 ; la fusée du vaisseau ; aucun nom sur la carte ; le zoom et le déplacement de la vue gardent leurs fonctions et leurs touches.
+- `src/fourx/clients/system_view.py` (Create) : le cadre du système.
+- `src/fourx/clients/frames.py` (Modify) : `texte_bulle`, la bulle de survol (Technical Plan, point 7) ; les prix n'y sont plus.
+- `src/fourx/clients/station_view.py` (Create) : l'écran de station, sa colonne de services, le résumé du hangar et des ordres.
+- `src/fourx/clients/market_view.py`, `market.py` (Modify) : le marché unique, de loin (onglet 2) ou à quai (service Marché) : la liste des objets, le carnet, « Tes ordres ici », le panneau « Nouvel ordre » et « Ce qui va se passer ».
+- `src/fourx/clients/hangar_view.py` (Create) : le service Hangar et soute, et le panneau « Transférer ».
+- `src/fourx/clients/textual_app.py`, `texts.py`, `model.py`, `palette.py` (Modify) : les onglets 1, 2 et 3 (`TOUCHES_ONGLETS` gagne `3` et sa touche AZERTY `"`), la barre des actions et la puce « NOUVEAU », les touches de chaque service, les textes des refus.
+
+  Les touches viennent des barres d'actions des maquettes ; celles de la carte qui existent déjà ne changent pas. À quai, sur tous les onglets, l'aide est sur `?` et `q` désamarre ; hors quai, `h` et `q` gardent leur sens.
+
+  | Où | Touche | Effet |
+  | :-- | :-- | :-- |
+  | carte | Entrée | s'amarrer (`Dock`) à la station du système, si le vaisseau y est arrêté |
+  | carte | Tab | station suivante dans la liste |
+  | carte | `d`, `m` | aller à… ; miner |
+  | carte | `z` `x`, `c`, flèches | zoom, recentrer, déplacer la vue (inchangés) |
+  | partout | `1`, `2`, `3` | carte, marché de loin, station (à quai seulement) |
+  | hors quai | `h`, `q` | aide, quitter le jeu (avec confirmation, comme aujourd'hui) |
+  | à quai | `?`, `q` | aide ; se désamarrer (`Undock`) et revenir à la carte |
+  | marché de loin | `↑` `↓`, `/`, `d`, `g` | station, recherche d'un objet, aller à la station choisie, analyse |
+  | station | `m`, `h` | services Marché, Hangar et soute |
+  | service Marché | `↑` `↓`, Tab | objet ; acheter ou vendre ; Tab fait aussi passer le focus à « Tes ordres ici », où `↑` `↓` choisissent un ordre |
+  | service Marché | `←` `→` (1 ; 100 avec Majuscule), Page préc., Page suiv., `o` | quantité, prix limite, durée |
+  | service Marché | Entrée, Échap | placer l'ordre, effacer le panneau |
+  | service Marché | `x` | annuler l'ordre choisi dans « Tes ordres ici » |
+  | service Marché | `c`, `g` | charger dans la soute ce qu'un achat vient de livrer au hangar (action « NOUVEAU »), analyse |
+  | service Hangar et soute | `↑` `↓`, `←` `→` (1 ; 100 avec Majuscule), Fin | objet, quantité, tout |
+  | service Hangar et soute | Tab, Entrée | charger ou décharger, transférer |
+
+- `README.md` (Modify) : l'écran de station, les ordres de marché, le hangar, les touches.
+- `tests/clients/test_layout.py`, `test_system_view.py`, `test_station_view.py`, `test_hangar_view.py`, `test_frames.py` (Create) ; `test_units.py`, `test_market.py`, `test_market_view.py`, `test_map_view.py`, `test_force_layout.py`, `test_textual_app.py`, `test_texts.py`, `test_model.py`, `test_palette.py` (Modify) : chaque cadre, chaque touche, la table des icônes, les symboles simples ; un test vérifie qu'ajouter un cadre ne demande de modifier que `SCREENS`.
+- `tests/scenarios/en_attente.txt` (Modify) : retire S6.
+
+#### 8 octies (amendement 1). Action : la fenêtre d'analyse sur les exécutions (S7)
+
+- `src/fourx/clients/price_history.py`, `analysis.py`, `chart.py` (Modify) : l'historique lit les `Trade` ; `delivered` devient `traded`, la quantité échangée (objectif 12).
+- `tests/clients/test_price_history.py`, `test_analysis.py`, `test_chart.py` (Modify).
+- `tests/scenarios/en_attente.txt` (Modify) : retire S7.
+
+#### 8 nonies (amendement 1). Action : suivre la version du transporteur (pull request protégée)
+
+Ouverte dès la fusion du point 8 sexies, quand `hauler.py` existe sur `main` : `panneau` lit alors la constante des deux côtés. Elle peut être ouverte en même temps que les pull requests de fonctionnalité des points 8 septies et 8 octies.
+
+- `.github/scripts/versions.py` (Modify) : `VERSIONS` gagne `("src/fourx/policies/hauler.py", "HAULER_POLICY_VERSION")` ; les docstrings disent « cinq versions ».
+- `tests/outillage/test_versions.py`, `test_panneau.py`, `test_panneau_local.py`, `test_garde.py` (Modify) : la cinquième version, sous son nom.
+- `docs/glossaire.md` (Modify) : « lecteur des versions », cinq versions suivies.
+
 ### Palier 4 : fin du jalon
 
 #### 9. Action : partie d'essai et livraison
@@ -508,6 +1266,11 @@ Une seule pull request, pour ne régénérer les références et monter les vers
 - `docs/feuille-de-route.md` (Modify) : J1 « livré », sur décision du propriétaire.
 
 `compat_j1.py` est retiré par les premières pull requests de tests de J2 : la protégée d'abord, puis celle de scénarios.
+
+**(amendement 1, précisé)**
+
+- Le propriétaire joue au moins 20 000 ticks. Il dit savoir où vendre et pourquoi, savoir passer un ordre de marché, le suivre et l'annuler (objectif 10).
+- Remplace la phrase précédente : `compat_j1.py` est retiré par les premières pull requests de tests du prochain amendement de J1, ou de J2 s'il vient avant : la protégée d'abord, puis celle de scénarios.
 
 --------------------------------------------------------------------------------
 
