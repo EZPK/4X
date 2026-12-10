@@ -2,8 +2,8 @@
 
 - **Numéro :** 0015
 - **Titre :** La conservation des ordres et les calculs du marché
-- **Statut :** proposée
-- **Date :** 2026-12-10 (réduite au périmètre de l'amendement 1 après la revue EGM)
+- **Statut :** acceptée
+- **Date :** 2026-12-10 (réduite au périmètre de l'amendement 1 après la revue EGM) ; acceptée le même jour, avec l'approbation de l'amendement 1 du niveau 2 de J1
 - **Décideur :** le propriétaire
 - **Contexte :**
   - L'amendement 1 de J1 remplace le prix unique des stations par des files d'ordres. Un objet peut désormais être dans un hangar de station, ou bloqué dans un ordre de vente. De l'argent peut être bloqué par un ordre d'achat.

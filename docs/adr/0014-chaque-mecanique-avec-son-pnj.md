@@ -2,8 +2,8 @@
 
 - **Numéro :** 0014
 - **Titre :** Chaque mécanique arrive avec un PNJ qui la joue
-- **Statut :** proposée
-- **Date :** 2026-12-09
+- **Statut :** acceptée
+- **Date :** 2026-12-09 ; acceptée le 2026-12-10, avec l'approbation de l'amendement 1 du niveau 2 de J1
 - **Décideur :** le propriétaire
 - **Contexte :**
   - Le principe 4 du niveau 1 fait passer humains, joueurs IA et PNJ par la même porte : mêmes ordres, mêmes limites, mêmes refus. Il n'oblige pourtant aucun PNJ à se servir d'une mécanique nouvelle. Dans J1, l'achat aux stations est ouvert à tous, mais aucun PNJ n'achète.
@@ -23,4 +23,4 @@
   - ces politiques serviront de références scriptées aux joueurs IA, à partir de M4 ;
   - les entités du monde qui ne sont pas des acteurs, comme les stations, peuvent agir par des règles : elles ne sont pas des PNJ, et cette ADR ne les vise pas.
 - **Condition de révision :** une mécanique qu'un script ne peut pas jouer de façon utile. Le document de niveau 2 le dit alors, et le propriétaire décide de l'exception.
-- **Section du niveau 1 modifiée :** Overview, principe 4, dans la pull request qui accepte cette ADR.
+- **Section du niveau 1 modifiée :** Goals, principe 4, dans la pull request qui accepte cette ADR.
