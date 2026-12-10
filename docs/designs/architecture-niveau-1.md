@@ -53,8 +53,9 @@ Chaque objectif est vérifiable par un contrôle automatique, ou validé explici
    *Vérification :* un test de rejeu en CI, et le même test lancé sur le PC d'entraînement.
 3. **L'argent et les biens se conservent.** Les trois invariants de [§4](#4-le-registre-comptable-et-la-conservation) sont vérifiés à chaque tick.
    *Vérification :* une assertion à chaque tick en test, et des tests de propriétés sur des parties générées.
-4. **Humains, joueurs IA et PNJ passent par la même porte.** Tout joueur, quel qu'il soit, est une fonction qui reçoit une observation et renvoie des ordres. Une seule fonction `observe` calcule ce qu'il voit. Une seule validation sans état, puis la validation dans `step`, acceptent ou refusent ses ordres, avec les mêmes limites et les mêmes codes de refus pour tous.
+4. **Humains, joueurs IA et PNJ passent par la même porte.** Tout joueur, quel qu'il soit, est une fonction qui reçoit une observation et renvoie des ordres. Une seule fonction `observe` calcule ce qu'il voit. Une seule validation sans état, puis la validation dans `step`, acceptent ou refusent ses ordres, avec les mêmes limites et les mêmes codes de refus pour tous. Toute action ouverte à un joueur l'est aussi à un PNJ, et un PNJ n'a aucune action ni aucune information de plus qu'un joueur. Chaque mécanique nouvelle arrive, dans le même jalon, avec une politique de PNJ qui la joue ([ADR 0014](../adr/0014-chaque-mecanique-avec-son-pnj.md)).
    *Vérification :*
+   - pour chaque mécanique nouvelle, une partie jouée par les seuls PNJ envoie au moins une fois chaque ordre nouveau, et il est accepté ;
    - des tests de propriétés vérifient sur des cas générés qu'aucun champ caché n'apparaît dans une observation ;
    - un test de parité montre que le chemin en direct et le chemin d'entraînement produisent la même observation.
 5. **Tout ce qui persiste ou circule porte un numéro de version.** Dès M1 : le journal des ordres, les instantanés, les événements, le protocole et les règles. Dès M4, quand le premier réseau est entraîné : le format d'observation, le format d'action et chaque joueur IA. Les migrations testées commencent à M5 ([§7](#7-les-versions-et-les-migrations)).
@@ -161,7 +162,7 @@ La *tranche 0* est la première version jouable : un petit monde hors ligne avec
 
 | Paquet | Contenu | Peut importer |
 | :-- | :-- | :-- |
-| `schema` | types d'ordre, d'observation et d'événement ; messages du protocole ; validation sans état ; encodeur (observation → entrée du réseau) et décodeur (sortie du réseau → ordre) ; calcul du prix, partagé par les règles, les PNJ et l'écran ([ADR 0013](../adr/0013-calcul-du-prix-dans-schema.md)) | rien du projet |
+| `schema` | types d'ordre, d'observation et d'événement ; messages du protocole ; validation sans état ; encodeur (observation → entrée du réseau) et décodeur (sortie du réseau → ordre) ; calcul du prix, partagé par les règles, les PNJ et l'écran ([ADR 0013](../adr/0013-calcul-du-prix-dans-schema.md)), avec l'échelle d'une station, le montant d'une exécution, le séquestre d'un ordre d'achat et les frais de mise en file ([ADR 0015](../adr/0015-conservation-des-ordres-et-calculs-du-marche.md)) | rien du projet |
 | `core` | état, `step`, `observe`, registre | `schema` |
 | `policies` | toute fonction `observation -> ordres` : comportements des PNJ et des références scriptées, et réseaux entraînés (architecture du réseau, chargement des poids) | `schema` |
 | `server` | boucle des ticks, transports, persistance | `core`, `schema` |
@@ -290,13 +291,13 @@ Si le serveur ne termine pas un tick dans sa période, le temps du jeu ralentit.
 
 - Toute somme d'argent est un entier en unités minimales.
 - Chaque mouvement est une écriture : compte débité, compte crédité, montant, code de motif, ordre qui l'a causé.
-- Types de comptes : émission (gouvernement), destruction (taxes, frais et achats aux stations), séquestre, portefeuille personnel, portefeuille de corporation. D'autres types (assurance, banque) s'ajouteront sans rupture.
+- Types de comptes : émission (gouvernement), destruction (taxes, frais, dont les frais de mise en file, et achats aux stations), séquestre (argent bloqué par les ordres d'achat en file, [ADR 0015](../adr/0015-conservation-des-ordres-et-calculs-du-marche.md)), portefeuille personnel, portefeuille de corporation. D'autres types (assurance, banque) s'ajouteront sans rupture.
 - **Vocabulaire unique :** l'*émission* est l'argent créé par le compte d'émission. La *destruction* est l'argent qui part vers le compte de destruction. La *masse monétaire* est la somme des comptes de portefeuille, de corporation et de séquestre.
 
 Trois invariants, vérifiés à chaque tick :
 1. la somme de tous les comptes vaut zéro (partie double) ;
 2. la masse monétaire = sa valeur au tick précédent + l'émission du tick − la destruction du tick ;
-3. les biens se conservent : aucune quantité n'est négative, et, pour chaque objet, stock de départ + extrait = en soute + en stock dans les stations + consommé ([ADR 0011](../adr/0011-conservation-des-biens.md)).
+3. les biens se conservent : aucune quantité n'est négative, et, pour chaque objet, stock de départ + extrait = en soute + en stock dans les stations + dans les hangars + bloqué dans les ordres de vente + consommé ([ADR 0011](../adr/0011-conservation-des-biens.md), [ADR 0015](../adr/0015-conservation-des-ordres-et-calculs-du-marche.md)).
 
 Le registre fournit aussi le journal public de chaque corporation.
 
@@ -498,18 +499,20 @@ Les preuves sont produites par la CI ou par les scripts de [§9bis](#9bis-où-to
 | M0 | — | Garde-fous et squelette du dépôt | Une pull request qui touche un chemin protégé est étiquetée et signalée. Une pull request rouge ne peut pas être fusionnée, même par une tentative en administrateur. `gh pr merge` est refusé par les permissions de Claude Code. Un faux secret est refusé par le hook pre-commit et en CI. La CI tourne sur un projet vide. |
 | M1 | — | Noyau déterministe et tranche 0, protocole en mémoire, client Textual minimal, événements v0 | Le CUJ 1 et le CUJ 4 passent. Sur 100 000 ticks, la masse monétaire, l'émission et la destruction par motif restent dans des fourchettes fixées au niveau 2 de M1 (les prix sont fixes à ce jalon). Le rejeu est identique sur les deux machines. Le propriétaire valide la boucle de jeu (validation subjective assumée). |
 | M2 | — | Événements en segments Parquet ([ADR 0009](../adr/0009-evenements-parquet-en-version-0.md)), page d'accueil | Le CUJ 5 passe, et chaque chiffre de jeu ou d'économie se recalcule à partir des événements. |
-| J1 | jeu | Commerce : des prix qui changent selon les ventes, le choix du lieu de vente et de ce qu'on garde en soute | Le propriétaire joue une partie et dit savoir où vendre, et pourquoi (validation explicite). |
+| J1 | jeu | Commerce : des prix qui changent selon les ventes, le choix du lieu de vente et de ce qu'on garde en soute ; les échanges entre joueurs et PNJ, par un marché à files d'ordres | Le propriétaire joue une partie et dit savoir où vendre, et pourquoi (validation explicite). |
 | U1 | univers | Le cadre du monde et les noms | Le propriétaire valide la présentation du monde et les noms des systèmes, des stations et des minerais, versés dans `docs/noms-valides.md`. |
 | M3 | infrastructure | Transport WebSocket | Le scénario « dix premières minutes d'un joueur » se joue par WebSocket. |
 | M4 | entraînement | Environnement d'entraînement, mineur entraîné, MLflow | Le CUJ 2 passe. Le critère de M4 de [§8](#8-lentraînement) est atteint (gain d'au moins 10 % sur la référence scriptée). La mémoire maximale et le débit d'inférence de la carte graphique sont mesurés. |
 | M5 | infrastructure | Serveur persistant, migrations, déploiement des joueurs IA | Après un plantage simulé, aucun ordre confirmé n'est perdu. Le CUJ 6 passe. |
-| M6 | jeu | Marché entre joueurs, corporations et permissions, pirates scriptés | Le scénario nommé « corporation à deux membres », écrit au niveau 2 de M6 (un humain, un joueur IA), passe. |
+| J2 | jeu | Fabrication | Le scénario de sortie, écrit et nommé au niveau 2 de J2, passe. Le propriétaire joue une partie et valide la fabrication (validation explicite). |
+| J3 | jeu | Pirates scriptés | Le scénario de sortie, écrit et nommé au niveau 2 de J3, passe. Le propriétaire joue une partie et valide les pirates scriptés (validation explicite). |
+| J4 | jeu | Entreprises (corporations et permissions) et bourse | Le scénario nommé « corporation à deux membres », écrit au niveau 2 de J4 (un humain, un joueur IA), passe. |
 
-**Les voies** ([ADR 0010](../adr/0010-voies-paralleles.md)). À partir de la livraison de M2, les jalons avancent dans quatre voies parallèles : infrastructure, jeu, entraînement, univers. Chaque voie a au plus un jalon en cours. Les voies jeu et univers reçoivent d'autres jalons (J2, U2…) au fur et à mesure, chacun avec son critère de sortie dans ce tableau.
+**Les voies** ([ADR 0010](../adr/0010-voies-paralleles.md)). À partir de la livraison de M2, les jalons avancent dans quatre voies parallèles : infrastructure, jeu, entraînement, univers. Chaque voie a au plus un jalon en cours. Les voies jeu et univers reçoivent d'autres jalons (J2, U2…) au fur et à mesure, chacun avec son critère de sortie dans ce tableau. La voie jeu compte J1 à J4 ; M6 en est retiré, et son critère de sortie passe à J4 ([ADR 0016](../adr/0016-jalons-de-jeu-j2-a-j4.md)).
 - J1 et U1 démarrent après la livraison de M2. M3 démarre une fois J1 et U1 démarrés, sans attendre leur livraison.
 - M4 démarre après la livraison de J1. Il fixe la `rules_version` sur laquelle il entraîne.
 - M5 vient après M4. Si les règles ont changé depuis l'entraînement, le mineur est réentraîné et jugé de nouveau avant son déploiement. Le propriétaire fixe les jalons J à livrer avant M5 quand il approuve le document de niveau 2 de M5.
-- M6 vient après M5.
+- J4 vient après M5 : son scénario réunit un humain et un joueur IA déployé.
 
 ## Alternatives Considered
 

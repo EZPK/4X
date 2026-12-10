@@ -1,12 +1,12 @@
 # J1 : le marché des stations (document de niveau 2)
 
 *   **Auteur :** Thomas
-*   **Statut :** Approved ; amendement 1 au statut Proposed
-*   **Date :** 2026-12-04 ; corrigé après la revue EGM et approuvé le même jour ([rapport](../revues/2026-12-04-niveau-2-j1-commerce/consolidated_review_report.md)) ; amendement 1 rédigé le 2026-12-10, après la partie d'essai du 2026-12-09
-*   **Niveau 1 :** [architecture-niveau-1.md](./architecture-niveau-1.md) (§1, §2, §4, §11 ligne J1 ; amendement 1 : Overview, principe 4 ; §1, contenu de `schema` ; §4, invariant 3 et types de comptes ; §11, voie jeu). Il fait foi en cas d'écart.
+*   **Statut :** Approved ; amendement 1 approuvé le 2026-12-10
+*   **Date :** 2026-12-04 ; corrigé après la revue EGM et approuvé le même jour ([rapport](../revues/2026-12-04-niveau-2-j1-commerce/consolidated_review_report.md)) ; amendement 1 rédigé le 2026-12-10, après la partie d'essai du 2026-12-09, et approuvé le même jour
+*   **Niveau 1 :** [architecture-niveau-1.md](./architecture-niveau-1.md) (§1, §2, §4, §11 ligne J1 ; amendement 1 : Goals, principe 4 ; §1, contenu de `schema` ; §4, invariant 3 et types de comptes ; §11, voie jeu). Il fait foi en cas d'écart.
 *   **Jalons précédents :** [M1](./niveau-2-m1-noyau.md) (le noyau et l'écran) et [M2](./niveau-2-m2-observabilite.md) (les métriques).
 *   **ADR liées, acceptées le 2026-12-04 :** [0011](../adr/0011-conservation-des-biens.md), la conservation des biens ; [0012](../adr/0012-courbes-en-braille-et-icones.md), les courbes et les icônes ; [0013](../adr/0013-calcul-du-prix-dans-schema.md), la place du calcul du prix.
-*   **ADR liées à l'amendement 1, proposées :** [0014](../adr/0014-chaque-mecanique-avec-son-pnj.md), chaque mécanique arrive avec un PNJ qui la joue ; [0015](../adr/0015-conservation-des-ordres-et-calculs-du-marche.md), la conservation des ordres et les calculs du marché ; [0016](../adr/0016-jalons-de-jeu-j2-a-j4.md), les jalons de jeu J2 à J4.
+*   **ADR liées à l'amendement 1, acceptées le 2026-12-10 :** [0014](../adr/0014-chaque-mecanique-avec-son-pnj.md), chaque mécanique arrive avec un PNJ qui la joue ; [0015](../adr/0015-conservation-des-ordres-et-calculs-du-marche.md), la conservation des ordres et les calculs du marché ; [0016](../adr/0016-jalons-de-jeu-j2-a-j4.md), les jalons de jeu J2 à J4.
 *   **Amendements :** amendement 1 du 2026-12-10 (un marché à files d'ordres, des hangars, l'amarrage, un PNJ transporteur et un écran de station), voir « Amendements » ci-dessous. Maquettes validées par le propriétaire le 2026-12-10 : [carte](./maquettes/carte-j1a1.png), [marché à quai](./maquettes/station-marche-j1a1.png), [hangar et soute](./maquettes/station-hangar-j1a1.png), [marché de loin](./maquettes/marche-j1a1.png), [couleurs et icônes](./maquettes/couleurs-j1a1.png).
 
 **Amendements.** Un amendement ne renumérote jamais les passages existants. Un point inséré entre deux points existants prend le numéro du point qui le précède, suivi de « bis », « ter »… (2 bis ; 8 bis à 8 nonies) ; une alternative nouvelle prend une lettre, à la suite des lettres existantes (J à Z pour l'amendement 1). Un palier inséré suit la même règle (paliers 3 bis à 3 quater). L'en-tête et ce paragraphe sont modifiés sans marque, et figurent dans le tableau des amendements. La convention est celle du [niveau 2 de M2](./niveau-2-m2-observabilite.md) :
@@ -16,7 +16,7 @@
 
 | N | Date | Objet | Passages touchés | Revue |
 | :-- | :-- | :-- | :-- | :-- |
-| 1 | 2026-12-10 | un marché à files d'ordres, à la suite de la partie d'essai du 2026-12-09 (critère de sortie non atteint) ; périmètre réduit après la revue EGM du même jour | en-tête ; Overview ; The Problem ; objectifs 1 à 3, 5 à 10 et 12 à 21 ; Non-Goals ; Open Questions ; CUJ A à D ; Technical Plan, points 1 à 9 ; Risks & Mitigations ; alternatives J à Z ; plan détaillé, préface, interfaces, paliers 3 bis à 3 quater (points 8 bis à 8 nonies), point 9 | [revue EGM du 2026-12-10](../revues/2026-12-10-niveau-2-j1-commerce-amendement-1/consolidated_review_report.md), sur le périmètre complet (non prêt) ; nouvelle passe de l'étape 9 à faire |
+| 1 | 2026-12-10 ; approuvé le même jour | un marché à files d'ordres, à la suite de la partie d'essai du 2026-12-09 (critère de sortie non atteint) ; périmètre réduit après la revue EGM du même jour | en-tête ; Overview ; The Problem ; objectifs 1 à 3, 5 à 10 et 12 à 21 ; Non-Goals ; Open Questions ; CUJ A à D ; Technical Plan, points 1 à 9 ; Risks & Mitigations ; alternatives J à Z ; plan détaillé, préface, interfaces, paliers 3 bis à 3 quater (points 8 bis à 8 nonies), point 9 | [revue EGM du 2026-12-10](../revues/2026-12-10-niveau-2-j1-commerce-amendement-1/consolidated_review_report.md), sur le périmètre complet (non prêt) ; [seconde passe de l'étape 9](../revues/2026-12-10-niveau-2-j1-commerce-amendement-1/implementation_readiness_report_passe_2.md) sur le périmètre réduit, [résolue](../revues/2026-12-10-niveau-2-j1-commerce-amendement-1/goldfish_review_report.md) |
 
 --------------------------------------------------------------------------------
 
@@ -179,7 +179,7 @@ Chaque mécanique de l'amendement répond à l'un de ces constats :
 
 Aucune. Les points à surveiller sont dans « Risks & Mitigations ».
 
-**(amendement 1)** Une seule : le sort de M6, que l'ADR 0016 propose de retirer de la voie jeu. Le propriétaire la tranche avant l'approbation (point 8 ter). Les autres décisions sont datées dans le Technical Plan et dans les alternatives J à Z.
+**(amendement 1)** Aucune. Le sort de M6 a été tranché par le propriétaire le 2026-12-10 : M6 est retiré de la voie jeu, et son critère de sortie passe à J4 (ADR 0016, option a). Les autres décisions sont datées dans le Technical Plan et dans les alternatives J à Z.
 
 ## Critical User Journeys (CUJs)
 
@@ -470,9 +470,9 @@ Les règles, l'instantané, le journal des ordres, les événements, le protocol
 
 ### 9 (amendement 1). Les ADR
 
-- **[ADR 0014](../adr/0014-chaque-mecanique-avec-son-pnj.md)** (proposée) : chaque mécanique arrive avec un PNJ qui la joue.
-- **[ADR 0015](../adr/0015-conservation-des-ordres-et-calculs-du-marche.md)** (proposée) : la conservation des hangars et des ordres, et les calculs de l'échelle, du séquestre et des frais dans `schema`. Elle modifie la formule de l'ADR 0011 et étend l'ADR 0013.
-- **[ADR 0016](../adr/0016-jalons-de-jeu-j2-a-j4.md)** (proposée) : les jalons de jeu J2 à J4 dans le niveau 1 ; J1 absorbe les échanges entre joueurs et PNJ.
+- **[ADR 0014](../adr/0014-chaque-mecanique-avec-son-pnj.md)** (acceptée) : chaque mécanique arrive avec un PNJ qui la joue.
+- **[ADR 0015](../adr/0015-conservation-des-ordres-et-calculs-du-marche.md)** (acceptée) : la conservation des hangars et des ordres, et les calculs de l'échelle, du séquestre et des frais dans `schema`. Elle modifie la formule de l'ADR 0011 et étend l'ADR 0013.
+- **[ADR 0016](../adr/0016-jalons-de-jeu-j2-a-j4.md)** (acceptée) : les jalons de jeu J2 à J4 dans le niveau 1, à la place de M6 ; J1 absorbe les échanges entre joueurs et PNJ.
 
 ## Risks & Mitigations
 
@@ -1077,11 +1077,11 @@ Une seule pull request, pour ne régénérer les références et monter les vers
 #### 8 ter (amendement 1). Action : approbation, dans une pull request protégée distincte de celle du point 8 bis
 
 - `docs/designs/niveau-2-j1-commerce.md`, les ADR 0014 à 0016, `docs/adr/README.md` (Modify) : « Approved », « acceptée », sur décision du propriétaire.
-- `docs/feuille-de-route.md` (Modify) : J1 « approuvé » ; ajoute les lignes J2 (fabrication), J3 (pirates) et J4 (entreprises et bourse) ; retire ou garde la ligne M6, selon la décision du propriétaire sur l'ADR 0016.
-- `docs/designs/architecture-niveau-1.md` (Modify) : principe 4 de l'Overview (ADR 0014) ; §4, invariant 3 et types de comptes, et §1, la ligne de `schema` (ADR 0015) ; §11, la voie jeu (ADR 0016).
+- `docs/feuille-de-route.md` (Modify) : J1 « approuvé » ; ajoute les lignes J2 (fabrication), J3 (pirates) et J4 (entreprises et bourse) ; retire la ligne M6 (décision du propriétaire du 2026-12-10 sur l'ADR 0016).
+- `docs/designs/architecture-niveau-1.md` (Modify) : principe 4 des Goals (ADR 0014) ; §4, invariant 3 et types de comptes, et §1, la ligne de `schema` (ADR 0015) ; §11, la voie jeu (ADR 0016).
 - `docs/glossaire.md` (Modify) :
   - ajoute : amarrage, à quai, ordre de marché, prix limite, file, carnet, niveau de carnet, échelle d'une station, offre de l'échelle, rapprochement, exécution, rencontrer (pour un ordre), rang de départage, frais de mise en file, durée d'un ordre, expiration, hangar, transfert, écran de station, service, marché de loin, PNJ transporteur (`hauler`, avec un renvoi à « métier »), liste des cadres, quantité échangée, dotation des PNJ ;
-  - corrige : vente et achat (par ordre de marché), onglet Marché, historique des prix (`traded`), réglages publics, motif (motifs du registre ajoutés), destruction et écart entre la destruction et les taxes (frais compris), référence scriptée (version 4), calcul du prix (échelle, séquestre, frais), PNJ (deux politiques), stock de station (stock de départ).
+  - corrige : vente et achat (par ordre de marché), onglet Marché, historique des prix (`traded`), réglages publics, motif (motifs du registre ajoutés), destruction et écart entre la destruction et les taxes (frais compris), référence scriptée (version 4), calcul du prix (échelle, séquestre, frais), PNJ (deux politiques), stock de station (stock de départ), séquestre (ordres d'achat), corporation et rang dans une corporation (fixés au niveau 2 de J4, ADR 0016).
 
 ### Palier 3 ter (amendement 1) : tests (une pull request de scénarios, puis une protégée)
 

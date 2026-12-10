@@ -2,8 +2,8 @@
 
 - **Numéro :** 0016
 - **Titre :** Les jalons de jeu J2 à J4
-- **Statut :** proposée
-- **Date :** 2026-12-10
+- **Statut :** acceptée
+- **Date :** 2026-12-10 ; acceptée le même jour, avec l'approbation de l'amendement 1 du niveau 2 de J1
 - **Décideur :** le propriétaire
 - **Contexte :**
   - L'[ADR 0010](0010-voies-paralleles.md) range dans la voie jeu « J1, J2… », puis M6 (marché entre joueurs, corporations, pirates). Le niveau 1, §11, ne nomme que J1.
@@ -13,13 +13,14 @@
   - **(a) Inscrire J2 à J4 dans le niveau 1, à la place de M6 :** une seule liste de jalons pour la voie jeu. Le critère de sortie de M6 (corporation à deux membres) passe à J4.
   - **(b) Garder M6 et y ajouter J2 à J4 avant lui :** M6 reste tel qu'écrit. Mais le marché entre joueurs et les pirates seraient décrits deux fois, dans J1 et J3, puis dans M6.
   - **(c) Ne rien inscrire tant que J2 n'a pas de document de niveau 2 :** aucune ADR maintenant. Mais la feuille de route et le niveau 1 se contredisent dès l'approbation de l'amendement 1 de J1.
-- **Décision :** à prendre par le propriétaire. L'option (a) retire M6, ce que le propriétaire n'a pas encore décidé (revue EGM du 2026-12-10). En attendant, la suite de cette ADR décrit l'option (a).
+- **Décision :** l'option (a), choisie par le propriétaire le 2026-12-10.
   - La voie jeu compte J1 (commerce, marché à files d'ordres et échanges entre joueurs et PNJ), J2 (fabrication), J3 (pirates) et J4 (entreprises et bourse).
   - Les corporations et leurs permissions, et le critère de sortie de M6, passent à J4. M6 disparaît de la voie jeu.
   - Chaque jalon garde son document de niveau 2, sa revue EGM et son critère de sortie (ADR 0010).
 - **Conséquences :**
   - la feuille de route nomme J2 à J4 et retire M6 ;
-  - le niveau 1, §11, gagne les lignes J2 à J4, et la ligne J1 dit qu'elle comprend les échanges entre joueurs et PNJ ;
+  - le niveau 1, §11, gagne les lignes J2 à J4, et la ligne J1 dit qu'elle comprend les échanges entre joueurs et PNJ. Critères de sortie, décidés par le propriétaire le 2026-12-10 : pour J2 et J3, le scénario de sortie, écrit et nommé à leur niveau 2, passe, et le propriétaire valide le jalon par une partie ; J4 reprend le critère de M6 et vient après M5 ;
+  - le glossaire fixe au niveau 2 de J4, et non plus de M6, les identifiants de la corporation et du rang ;
   - le tableau des voies de l'ADR 0010 est lu avec cette ADR.
 - **Condition de révision :** un document de niveau 2 de J2, J3 ou J4 montre qu'un découpage différent est nécessaire.
-- **Section du niveau 1 modifiée :** §11, lignes J1 et M6, et nouvelles lignes J2 à J4, dans la pull request qui accepte cette ADR.
+- **Section du niveau 1 modifiée :** §11, lignes J1 et M6, nouvelles lignes J2 à J4, paragraphe « Les voies » et sa liste de dépendances, dans la pull request qui accepte cette ADR.
