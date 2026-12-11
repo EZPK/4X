@@ -28,7 +28,7 @@ from fourx.schema.events import (
 )
 from fourx.schema.ids import OrderId
 from fourx.schema.ledger import Reason
-from fourx.schema.market import Item
+from fourx.schema.market import Item, purchase_cost, sale_amount
 from fourx.schema.orders import Buy, CreateCharacter, Mine, Move, OrderCategory, Sell
 from fourx.schema.results import RefusalCode
 from fourx.schema.visibility import Visibility
@@ -859,3 +859,26 @@ def test_le_minage_s_arrete_quand_une_unite_de_plus_ne_tient_pas() -> None:
     )
     assert etat.ships[0].cargo == (33, 0) and etat.ships[0].activity is Activity.IDLE
     assert MiningEnded(ship_id=1, quantity=33) in [e.payload for e in evenements]
+
+
+def test_achat_et_vente_au_prix_du_stock_de_l_objet_echange() -> None:
+    """Le prix d'un achat et d'une vente dépend du stock de l'objet échangé, et non de celui d'un
+    autre objet de la station : ici, ore_a n'a aucun stock et ore_b en a 8000."""
+    reglages = msgspec.structs.replace(REGLAGES, price_high_bp=15_000, price_low_bp=5_000)
+    regles = reglages.price_rules
+    stocks = (0, 8000)
+    cout = purchase_cost(15, stocks[1], 10, regles)
+    montant = sale_amount(15, stocks[1], 10, regles)
+    assert cout != purchase_cost(15, stocks[0], 10, regles)
+    assert montant != sale_amount(15, stocks[0], 10, regles)
+    etat = avec_argent(monde((vaisseau(1, 1, 1), vaisseau(2, 2, 1, cargo=(0, 10)))), {1: 1000})
+    etat = msgspec.structs.replace(etat, stations=(station(1, 1, stocks),))
+    _, apres_achat = avancer(
+        etat, (ordre(etat, 1, 1, Buy(ship_id=1, item_id=2, quantity=10)),), reglages=reglages
+    )
+    _, apres_vente = avancer(
+        etat, (ordre(etat, 2, 1, Sell(ship_id=2, item_id=2, quantity=10)),), reglages=reglages
+    )
+    achats = [e.payload.payment for e in apres_achat if isinstance(e.payload, Purchase)]
+    ventes = [e.payload.payment for e in apres_vente if isinstance(e.payload, Sale)]
+    assert (achats, ventes) == ([cout], [montant])
