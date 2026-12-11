@@ -1,20 +1,32 @@
-"""Définitions d'étapes du marché des stations (J1).
+"""Définitions d'étapes du marché à files d'ordres (J1, amendement 1).
 
-Document : docs/designs/niveau-2-j1-commerce.md, plan détaillé, « Interfaces » et point 3.
+Document : docs/designs/niveau-2-j1-commerce.md, plan détaillé, « Interfaces (amendement 1) » et
+point 8 quater. Ces étapes remplacent celles de S1 à S7 de J1.
 
 Chemin protégé. Les étapes sont écrites avant le code : elles n'importent le code de `fourx`
-qu'à l'intérieur des fonctions. S1 à S4 appliquent `step` directement, avec `Partie`
-(`steps_noyau.py`), qui vérifie la conservation des biens à chaque tick ; S5 à S7 passent par le
-serveur en mémoire et le modèle client (`steps_partie.py`, `steps_ecrans.py`).
+qu'à l'intérieur des fonctions. S1 à S5 et S9 appliquent `step` directement, avec `Partie`
+(`steps_noyau.py`), qui vérifie les invariants à chaque tick ; S6 et S7 passent par le serveur en
+mémoire et le modèle client (`steps_partie.py`, `steps_ecrans.py`) ; S8 joue la partie générée.
 
 Conventions que ces étapes figent :
-- le prix affiché se calcule avec `posted_price`, à partir de la seule observation ;
-- `market.search` rend les identifiants des objets dans l'ordre de la liste des objets ;
-- `PriceHistory()` se construit sans argument, et reçoit une observation par tick ;
-- l'historique d'un jour a au plus 288 tranches, et garde les plus récentes.
+- un prix limite s'écrit en unités avec deux décimales (« 10,20 ») et se passe en centièmes ;
+- « au dernier tick, … a vendu … auprès de la station pour M » lit l'`OrderFilled` de l'acteur,
+  émis au dernier tick, dont `counterparty` vaut `STATION` (« d'un acteur » : une autre valeur),
+  et dont `payment` vaut M ;
+- pour annuler un ordre, l'étape retrouve son identifiant dans l'`OrderPlaced` dont l'ordre
+  cause (`causation_id`) porte le numéro donné ;
+- le tick d'arrivée d'un ordre en file est le tick que produit le `step` qui l'examine (celui que
+  porte l'ordre soumis, `steps_noyau.py`) : un ordre de 100 ticks arrivé au tick 4 expire au
+  règlement du tick 104 ;
+- `market.books_for` rend une ligne par station, de la plus proche à la plus lointaine, puis par
+  identifiant ; la meilleure offre d'un côté est le premier niveau du carnet observé, et
+  `travel_ticks` vaut le nombre de sauts × `jump_ticks` ;
+- `PriceHistory()` se construit sans argument, reçoit une observation par tick, et lit les `Trade`
+  de ses événements.
 """
 
 import re
+from pathlib import Path
 from typing import Any
 
 import msgspec
@@ -26,6 +38,7 @@ from tests.scenarios.steps.steps_noyau import REGLAGES_M1, Partie, numero
 from tests.scenarios.steps.steps_partie import Serveur, importer, rang_minerai
 
 OBJET = r"(?P<objet>(?:ore|item)_[a-z])"
+NUMERO = r"(?:, avec le numéro (?P<num>\d+))?"
 
 
 def rang_objet(libelle: str) -> int:
@@ -40,37 +53,32 @@ def en_centiemes(prix: str) -> int:
     return int(trouve.group(1) + trouve.group(2))
 
 
-def prix_affiche(observation: Any, station_id: int, item_id: int) -> int:
-    market = importer("fourx.schema.market")
-    publics = observation.public_tunables
-    station = next(s for s in observation.stations if s.id == station_id)
-    base = compat_j1.prix_de_base(observation, station, item_id)
-    return int(market.posted_price(base, station.stocks[item_id - 1], publics.price_rules))
+def num_ou_rien(num: str | None) -> int | None:
+    return None if num is None else int(num)
 
 
-# --- S1 à S4 : les règles
+# --- Étant donné
 
 
-@given(
-    parsers.re(r"un marché de test, avec une station dans (?P<systeme>system_\d+)"),
-)
-def marche_de_test(partie: Partie, systeme: str) -> None:
+@given(parsers.re(r"un marché à files de test, avec une station dans (?P<systeme>system_\d+)"))
+def marche_a_files(partie: Partie, systeme: str) -> None:
     partie.reglages = {
         **REGLAGES_M1,
         "price_high_bp": 15_000,
         "price_low_bp": 5_000,
         "full_stock": 500,
         "consumption_bp": 0,
+        "ladder_steps": 3,
+        "ladder_block": 10,
     }
     partie.systemes = [1, 2, 3]
     partie.station = numero(systeme)
     partie.gisements = {1: [1, 2, None], 2: [2, 3, None]}
 
 
-@given(parsers.re(r"la station consomme (?P<part>\d+) % de ses stocks tous les (?P<n>\d+) ticks"))
-def consommation(partie: Partie, part: str, n: str) -> None:
-    partie.reglages["consumption_bp"] = int(part) * 100
-    partie.reglages["consumption_ticks"] = int(n)
+@given(parsers.re(r"des frais de mise en file de (?P<part>\d+) %"))
+def frais_de_mise_en_file(partie: Partie, part: str) -> None:
+    partie.reglages["order_fee_bp"] = int(part) * 100
 
 
 @given(parsers.re(r"une seconde station dans (?P<systeme>system_\d+)"))
@@ -82,11 +90,17 @@ def seconde_station(partie: Partie, systeme: str) -> None:
     parsers.re(
         r"un objet de plus dans les réglages : (?P<cle>item_c), de volume (?P<volume>\d+), "
         r"au prix de base (?P<p1>\d+) dans la station 1 et (?P<p2>\d+) dans la station 2"
+        r"(?:, avec un stock de départ de (?P<stock>\d+))?"
     )
 )
-def objet_de_plus(partie: Partie, cle: str, volume: str, p1: str, p2: str) -> None:
+def objet_de_plus(
+    partie: Partie, cle: str, volume: str, p1: str, p2: str, stock: str | None
+) -> None:
     # Les réglages demandent un prix par station possible : la troisième reprend celui de la 2.
-    partie.reglages["objets_en_plus"] = [(cle, int(volume), (int(p1), int(p2), int(p2)))]
+    objet: tuple[Any, ...] = (cle, int(volume), (int(p1), int(p2), int(p2)))
+    if stock is not None:
+        objet += (int(stock),)
+    partie.reglages["objets_en_plus"] = [objet]
 
 
 @given(parsers.re(r"la station 1 a au départ (?P<q>\d+) unités de " + OBJET + " en stock"))
@@ -94,58 +108,216 @@ def stock_de_depart(partie: Partie, q: str, objet: str) -> None:
     partie.stocks[rang_objet(objet)] = int(q)
 
 
-@when(
+@given(
     parsers.re(
-        r"(?P<acteur>actor_\d+) ordonne à (?P<vaisseau>ship_\d+) d'acheter (?P<q>\d+) unités de "
-        + OBJET
-        + r"(?:, avec le numéro (?P<num>\d+))?"
+        r"(?P<acteur>actor_\d+) et son vaisseau (?P<vaisseau>ship_\d+), à quai dans la station de "
+        r"(?P<systeme>system_\d+)(?:, avec (?P<argent>\d+) dans son portefeuille)?"
+        r"(?:, avec (?P<q>\d+) unités de " + OBJET + " en cargaison)?"
     )
 )
-def ordre_acheter(
-    partie: Partie, acteur: str, vaisseau: str, q: str, objet: str, num: str | None
+def acteur_a_quai(
+    partie: Partie,
+    acteur: str,
+    vaisseau: str,
+    systeme: str,
+    argent: str | None,
+    q: str | None,
+    objet: str | None,
+) -> None:
+    cargaison = [0, 0]
+    if q is not None and objet is not None:
+        rang = rang_objet(objet)
+        cargaison += [0] * (rang - len(cargaison))
+        cargaison[rang - 1] = int(q)
+    partie.acteurs[numero(acteur)] = None
+    partie.vaisseaux[numero(vaisseau)] = [numero(acteur), numero(systeme), cargaison]
+    if argent is not None:
+        partie.argent[numero(acteur)] = int(argent)
+    partie.amarres.add(numero(vaisseau))
+
+
+# --- Quand
+
+
+@when(
+    parsers.re(
+        r"(?P<acteur>actor_\d+) place avec (?P<vaisseau>ship_\d+) un ordre "
+        r"(?P<cote>d'achat|de vente) de (?P<q>\d+) "
+        + OBJET
+        + r" à (?P<prix>\d+,\d\d) pour (?P<duree>\d+) ticks"
+        r"(?P<hangar>, depuis le hangar)?" + NUMERO
+    )
+)
+def placer(
+    partie: Partie,
+    acteur: str,
+    vaisseau: str,
+    cote: str,
+    q: str,
+    objet: str,
+    prix: str,
+    duree: str,
+    hangar: str | None,
+    num: str | None,
 ) -> None:
     orders = importer("fourx.schema.orders")
-    commande = orders.Buy(ship_id=numero(vaisseau), item_id=rang_objet(objet), quantity=int(q))
-    partie.ordonner(numero(acteur), commande, None if num is None else int(num))
+    commande = orders.PlaceOrder(
+        ship_id=numero(vaisseau),
+        side=compat_j1.enum("Side").BUY if cote == "d'achat" else compat_j1.enum("Side").SELL,
+        item_id=rang_objet(objet),
+        quantity=int(q),
+        limit_price=en_centiemes(prix),
+        duration_ticks=int(duree),
+        source=compat_j1.enum("Source").HANGAR if hangar else compat_j1.enum("Source").CARGO,
+    )
+    partie.ordonner(numero(acteur), commande, num_ou_rien(num))
+
+
+def ordre_en_file_de(partie: Partie, acteur: int, num: int) -> int:
+    """L'identifiant de l'ordre en file créé par l'ordre numéro `num` de l'acteur."""
+    events = importer("fourx.schema.events")
+    trouves = [
+        e.payload.open_order_id
+        for e in partie.evenements
+        if isinstance(e.payload, events.OrderPlaced)
+        and e.causation_id is not None
+        and (e.causation_id.actor_id, e.causation_id.number) == (acteur, num)
+    ]
+    assert len(trouves) == 1, trouves
+    return int(trouves[0])
 
 
 @when(
     parsers.re(
-        r"(?P<acteur>actor_\d+) ordonne à (?P<vaisseau>ship_\d+) de vendre (?P<q>\d+) unités de "
-        r"(?P<objet>item_[a-z])"
+        r"(?P<acteur>actor_\d+) annule avec (?P<vaisseau>ship_\d+) son ordre numéro (?P<cible>\d+)"
+        + NUMERO
     )
 )
-def ordre_vendre_objet(partie: Partie, acteur: str, vaisseau: str, q: str, objet: str) -> None:
-    commande = compat_j1.ordre_de_vente(numero(vaisseau), rang_objet(objet), int(q))
-    partie.ordonner(numero(acteur), commande, None)
+def annuler(partie: Partie, acteur: str, vaisseau: str, cible: str, num: str | None) -> None:
+    orders = importer("fourx.schema.orders")
+    ident = ordre_en_file_de(partie, numero(acteur), int(cible))
+    commande = orders.CancelOrder(ship_id=numero(vaisseau), open_order_id=ident)
+    partie.ordonner(numero(acteur), commande, num_ou_rien(num))
 
 
-@then(parsers.re(r"la station (?P<s>\d+) a (?P<q>\d+) unités de " + OBJET + " en stock"))
-def stock_de_station(partie: Partie, s: str, q: str, objet: str) -> None:
-    station = next(x for x in partie.etat.stations if x.id == int(s))
-    assert station.stocks[rang_objet(objet) - 1] == int(q)
+@when(
+    parsers.re(
+        r"(?P<acteur>actor_\d+) ordonne à (?P<vaisseau>ship_\d+) de s'amarrer à la station "
+        r"(?P<s>\d+)" + NUMERO
+    )
+)
+def amarrer(partie: Partie, acteur: str, vaisseau: str, s: str, num: str | None) -> None:
+    orders = importer("fourx.schema.orders")
+    commande = orders.Dock(ship_id=numero(vaisseau), station_id=int(s))
+    partie.ordonner(numero(acteur), commande, num_ou_rien(num))
+
+
+@when(
+    parsers.re(r"(?P<acteur>actor_\d+) ordonne à (?P<vaisseau>ship_\d+) de se désamarrer" + NUMERO)
+)
+def desamarrer(partie: Partie, acteur: str, vaisseau: str, num: str | None) -> None:
+    orders = importer("fourx.schema.orders")
+    commande = orders.Undock(ship_id=numero(vaisseau))
+    partie.ordonner(numero(acteur), commande, num_ou_rien(num))
+
+
+@when(
+    parsers.re(
+        r"(?P<acteur>actor_\d+) ordonne à (?P<vaisseau>ship_\d+) de (?P<sens>charger|décharger) "
+        r"(?P<q>\d+) unités de " + OBJET + NUMERO
+    )
+)
+def transferer(
+    partie: Partie, acteur: str, vaisseau: str, sens: str, q: str, objet: str, num: str | None
+) -> None:
+    """Charger : du hangar vers la soute ; décharger : l'inverse."""
+    orders = importer("fourx.schema.orders")
+    direction = compat_j1.enum("Direction")
+    commande = orders.Transfer(
+        ship_id=numero(vaisseau),
+        item_id=rang_objet(objet),
+        quantity=int(q),
+        direction=direction.LOAD if sens == "charger" else direction.UNLOAD,
+    )
+    partie.ordonner(numero(acteur), commande, num_ou_rien(num))
+
+
+# --- Alors : S1 à S5 et S9
+
+
+def du_dernier_tick(partie: Partie) -> list[Any]:
+    return [e for e in partie.evenements if e.tick == partie.etat.tick]
 
 
 @then(
     parsers.re(
-        r"le prix affiché de " + OBJET + r" dans la station (?P<s>\d+) est (?P<prix>\d+,\d\d)"
+        r"le hangar de (?P<acteur>actor_\d+) dans la station (?P<s>\d+) contient (?P<q>\d+) "
+        r"unités de " + OBJET
     )
 )
-def prix_affiche_vaut(partie: Partie, objet: str, s: str, prix: str) -> None:
-    partie.construire()
-    observe = importer("fourx.core.observe").observe
-    observation = observe(partie.etat, min(partie.acteurs), partie.tunables)
-    assert prix_affiche(observation, int(s), rang_objet(objet)) == en_centiemes(prix)
+def hangar_contient(partie: Partie, acteur: str, s: str, q: str, objet: str) -> None:
+    hangars = [
+        h for h in partie.etat.hangars if (h.actor_id, h.station_id) == (numero(acteur), int(s))
+    ]
+    assert len(hangars) <= 1, hangars
+    quantite = hangars[0].quantities[rang_objet(objet) - 1] if hangars else 0
+    assert quantite == int(q)
 
 
 @then(
     parsers.re(
-        r"le registre contient une écriture d'achat de (?P<montant>\d+) "
+        r"au dernier tick, (?P<acteur>actor_\d+) a (?P<sens>vendu|acheté) (?P<q>\d+) unités de "
+        + OBJET
+        + r" auprès (?P<qui>de la station|d'un acteur) pour (?P<montant>\d+)"
+    )
+)
+def execution_au_dernier_tick(
+    partie: Partie, acteur: str, sens: str, q: str, objet: str, qui: str, montant: str
+) -> None:
+    events = importer("fourx.schema.events")
+    side = compat_j1.enum("Side").SELL if sens == "vendu" else compat_j1.enum("Side").BUY
+    station = compat_j1.enum("Holder").STATION
+    executions = [
+        (e.payload.quantity, e.payload.payment, e.payload.counterparty == station)
+        for e in du_dernier_tick(partie)
+        if isinstance(e.payload, events.OrderFilled)
+        and e.actor_id == numero(acteur)
+        and e.payload.side == side
+        and e.payload.item_id == rang_objet(objet)
+    ]
+    assert (int(q), int(montant), qui == "de la station") in executions, executions
+
+
+@then(
+    parsers.re(
+        r"(?P<acteur>actor_\d+) a en file un ordre (?P<cote>d'achat|de vente) de (?P<q>\d+) "
+        + OBJET
+        + r" à (?P<prix>\d+,\d\d)"
+    )
+)
+def ordre_en_file(partie: Partie, acteur: str, cote: str, q: str, objet: str, prix: str) -> None:
+    side = compat_j1.enum("Side").BUY if cote == "d'achat" else compat_j1.enum("Side").SELL
+    ordres = [
+        (o.side, o.item_id, o.remaining, o.limit_price)
+        for o in partie.etat.open_orders
+        if o.actor_id == numero(acteur)
+    ]
+    assert (side, rang_objet(objet), int(q), en_centiemes(prix)) in ordres, ordres
+
+
+@then(parsers.re(r"(?P<acteur>actor_\d+) n'a aucun ordre en file"))
+def aucun_ordre(partie: Partie, acteur: str) -> None:
+    assert not [o for o in partie.etat.open_orders if o.actor_id == numero(acteur)]
+
+
+@then(
+    parsers.re(
+        r"le registre contient une écriture de frais de (?P<montant>\d+) "
         r"depuis le portefeuille de (?P<acteur>actor_\d+)"
     )
 )
-def ecriture_achat(partie: Partie, montant: str, acteur: str) -> None:
-    motif = importer("fourx.schema.ledger").Reason.ITEM_PURCHASE
+def ecriture_frais(partie: Partie, montant: str, acteur: str) -> None:
+    motif = importer("fourx.schema.ledger").Reason.ORDER_FEE
     portefeuille = partie.portefeuille(numero(acteur)).id
     assert any(
         e.reason == motif
@@ -156,104 +328,115 @@ def ecriture_achat(partie: Partie, montant: str, acteur: str) -> None:
     )
 
 
-# --- S5 : la recherche
+@then("aucune écriture de frais n'est passée au dernier tick")
+def aucuns_frais(partie: Partie) -> None:
+    events = importer("fourx.schema.events")
+    motif = importer("fourx.schema.ledger").Reason.ORDER_FEE
+    assert not [
+        e
+        for e in du_dernier_tick(partie)
+        if isinstance(e.payload, events.LedgerEntryRecorded) and e.payload.entry.reason == motif
+    ]
 
 
-def observation_du_marche(serveur: Serveur) -> Any:
-    """L'observation du propriétaire, où chaque station a un stock différent et non nul, et où
-    item_c s'ajoute à la liste des objets."""
-    observation = serveur.derniere("propriétaire")
-    publics = observation.public_tunables
-    item_c = importer("fourx.schema.market").Item(key="item_c", volume=3, base_prices=(20, 30, 40))
-    stations = tuple(
-        msgspec.structs.replace(
-            s, stocks=tuple(1000 * s.id + 100 * rang for rang in range(len(s.stocks) + 1))
+@then(parsers.re(r"la station (?P<s>\d+) a (?P<q>\d+) unités de " + OBJET + " en stock"))
+def stock_de_station(partie: Partie, s: str, q: str, objet: str) -> None:
+    station = next(x for x in partie.etat.stations if x.id == int(s))
+    assert station.stocks[rang_objet(objet) - 1] == int(q)
+
+
+@then(
+    parsers.re(
+        r"la cargaison de (?P<vaisseau>ship_\d+) contient (?P<q>\d+) unités de "
+        r"(?P<objet>item_[a-z])"
+    )
+)
+def cargaison_objet(partie: Partie, vaisseau: str, q: str, objet: str) -> None:
+    assert partie.vaisseau(vaisseau).cargo[rang_objet(objet) - 1] == int(q)
+
+
+@then(
+    parsers.re(
+        r"l'observation de (?P<acteur>actor_\d+) montre un carnet de " + OBJET + r" dans chaque "
+        r"station, avec des offres d'achat et de vente"
+    )
+)
+def carnet_partout(partie: Partie, acteur: str, objet: str) -> None:
+    partie.construire()
+    observe = importer("fourx.core.observe").observe
+    observation = observe(partie.etat, numero(acteur), partie.tunables)
+    item_id = rang_objet(objet)
+    stations = sorted(s.id for s in partie.etat.stations)
+    assert len(stations) >= 2, stations
+    for station_id in stations:
+        carnets = [
+            c for c in observation.books if (c.station_id, c.item_id) == (station_id, item_id)
+        ]
+        assert len(carnets) == 1, (station_id, carnets)
+        assert carnets[0].bids and carnets[0].asks, carnets[0]
+
+
+# --- S6 : le marché de loin
+
+
+def carnets_construits(observation: Any, item_id: int) -> Any:
+    """L'observation, où le carnet de l'objet est construit à la main dans chaque station : deux
+    niveaux de chaque côté, propres à la station, pour que les deux côtés et le choix du premier
+    niveau soient vérifiés."""
+    vues = importer("fourx.schema.observation")
+    station = (compat_j1.enum("Holder").STATION,)
+
+    def niveaux(*couples: tuple[int, int]) -> tuple[Any, ...]:
+        return tuple(vues.LevelView(price=p, quantity=q, holders=station) for p, q in couples)
+
+    autres = tuple(c for c in observation.books if c.item_id != item_id)
+    construits = tuple(
+        vues.BookView(
+            station_id=s.id,
+            item_id=item_id,
+            bids=niveaux((1000 + 10 * s.id, 100 * s.id), (900, 5)),
+            asks=niveaux((2000 + 10 * s.id, 50 * s.id), (2500, 7)),
         )
         for s in observation.stations
     )
-    navires = tuple(msgspec.structs.replace(v, cargo=(*v.cargo, 0)) for v in observation.own_ships)
-    return msgspec.structs.replace(
-        observation,
-        stations=stations,
-        own_ships=navires,
-        public_tunables=msgspec.structs.replace(publics, items=(*publics.items, item_c)),
-    )
-
-
-@then(parsers.re(r"la recherche « (?P<texte>[^»]*?) ?» (?:trouve (?P<liste>.+)|ne trouve rien)"))
-def recherche(serveur: Serveur, texte: str, liste: str | None) -> None:
-    market = importer("fourx.clients.market")
-    attendus = [] if liste is None else [rang_objet(nom) for nom in liste.split(", ")]
-    assert list(market.search(observation_du_marche(serveur), texte)) == attendus
+    return msgspec.structs.replace(observation, books=autres + construits)
 
 
 @then(
     parsers.re(
-        r"le marché de (?P<ore>ore_[a-z]) montre chaque station une fois, de la plus proche à la "
-        r"plus lointaine, avec son prix, son stock et la durée du trajet"
+        r"le marché de loin de (?P<ore>ore_[a-z]) montre chaque station une fois, de la plus "
+        r"proche à la plus lointaine, avec ses meilleures offres et la durée du trajet"
     )
 )
-def lignes_du_marche(serveur: Serveur, ore: str) -> None:
+def marche_de_loin(serveur: Serveur, ore: str) -> None:
     market = importer("fourx.clients.market")
-    observation = observation_du_marche(serveur)
     item_id = rang_minerai(ore)
+    observation = carnets_construits(serveur.derniere("propriétaire"), item_id)
     dist = serveur.dist("propriétaire")
     saut = observation.public_tunables.jump_ticks
-    attendues = [
-        (
-            s.id,
-            prix_affiche(observation, s.id, item_id),
-            s.stocks[item_id - 1],
-            dist[s.system_id],
-            dist[s.system_id] * saut,
-        )
-        for s in sorted(observation.stations, key=lambda s: (dist[s.system_id], s.id))
-    ]
+
+    def meilleure(niveaux: Any) -> tuple[int | None, int | None]:
+        return (niveaux[0].price, niveaux[0].quantity) if niveaux else (None, None)
+
+    attendues = []
+    for s in sorted(observation.stations, key=lambda s: (dist[s.system_id], s.id)):
+        carnets = [c for c in observation.books if (c.station_id, c.item_id) == (s.id, item_id)]
+        assert len(carnets) == 1, (s.id, carnets)
+        achat, vente = meilleure(carnets[0].bids), meilleure(carnets[0].asks)
+        attendues.append((s.id, *achat, *vente, dist[s.system_id] * saut))
     assert len(attendues) >= 2, "une seule station : le scénario ne vérifie aucun ordre"
     lignes = [
-        (o.station_id, o.price, o.stock, o.jumps, o.ticks)
-        for o in market.offers(observation, item_id)
+        (
+            b.station_id,
+            b.best_bid,
+            b.bid_quantity,
+            b.best_ask,
+            b.ask_quantity,
+            b.travel_ticks,
+        )
+        for b in market.books_for(observation, item_id)
     ]
     assert lignes == attendues
-
-
-# --- S6 : vendre un objet et garder l'autre
-
-
-@pytest.fixture
-def soute_avant() -> dict[str, tuple[int, ...]]:
-    return {}
-
-
-@when(
-    parsers.re(
-        r"le propriétaire vend tout son (?P<ore>ore_[a-z]) depuis le marché, et garde le reste"
-    )
-)
-def vendre_un_seul(serveur: Serveur, soute_avant: dict[str, tuple[int, ...]], ore: str) -> None:
-    navire = serveur.vaisseau("propriétaire")
-    soute_avant["propriétaire"] = tuple(navire.cargo)
-    item_id = rang_minerai(ore)
-    vente = compat_j1.ordre_de_vente(navire.id, item_id, navire.cargo[item_id - 1])
-    message = serveur.modeles["propriétaire"].trade((vente,))
-    assert message is not None, "aucune vente envoyée"
-    serveur.connexions["propriétaire"].submit(message)
-
-
-@then(
-    parsers.re(
-        r"la soute du propriétaire ne contient plus de (?P<vendu>ore_[a-z]), et contient autant "
-        r"de (?P<garde>ore_[a-z]) qu'avant la vente"
-    )
-)
-def soute_apres(
-    serveur: Serveur, soute_avant: dict[str, tuple[int, ...]], vendu: str, garde: str
-) -> None:
-    avant = soute_avant["propriétaire"]
-    apres = serveur.vaisseau("propriétaire").cargo
-    v, g = rang_minerai(vendu) - 1, rang_minerai(garde) - 1
-    assert avant[v] > 0 and avant[g] > 0, avant
-    assert (apres[v], apres[g]) == (0, avant[g])
 
 
 # --- S7 : l'historique des prix
@@ -264,38 +447,67 @@ def historique() -> dict[str, Any]:
     return {}
 
 
+def echange(serveur: Serveur, tick: int, item_id: int, quantite: int, prix: int) -> Any:
+    """Une exécution publique dans la station 1, construite à la main : une station vend à un
+    humain."""
+    events = importer("fourx.schema.events")
+    visibility = importer("fourx.schema.visibility")
+    version = importer("fourx.core.version")
+    holder = compat_j1.enum("Holder")
+    return events.Event(
+        tick=tick,
+        seq=0,
+        event_schema_version=events.EVENT_SCHEMA_VERSION,
+        rules_version=version.rules_version(serveur.tunables),
+        actor_id=None,
+        actor_kind=None,
+        policy_id=None,
+        policy_version=None,
+        causation_id=None,
+        visibility=visibility.Visibility.PUBLIC,
+        payload=events.Trade(
+            station_id=1,
+            item_id=item_id,
+            quantity=quantite,
+            price=prix,
+            buyer_kind=holder.HUMAN,
+            seller_kind=holder.STATION,
+        ),
+    )
+
+
 @when(
     parsers.re(
-        r"l'historique des prix reçoit (?P<n>\d+) ticks d'observations, où la station 1 reçoit "
-        r"(?P<q>\d+) unités de (?P<ore>ore_[a-z]) au tick (?P<t>\d+)"
+        r"l'historique des prix reçoit (?P<n>\d+) ticks d'observations, avec, dans la station 1, "
+        r"une exécution de (?P<q1>\d+) (?P<ore>ore_[a-z]) à (?P<p1>\d+,\d\d) au tick (?P<t1>\d+) "
+        r"et une de (?P<q2>\d+) (?P=ore) à (?P<p2>\d+,\d\d) au tick (?P<t2>\d+)"
     )
 )
 def remplir_historique(
-    serveur: Serveur, historique: dict[str, Any], n: str, q: str, ore: str, t: str
+    serveur: Serveur,
+    historique: dict[str, Any],
+    n: str,
+    q1: str,
+    ore: str,
+    p1: str,
+    t1: str,
+    q2: str,
+    p2: str,
+    t2: str,
 ) -> None:
-    """Les observations sont celles du serveur, dont on change le tick et le stock de la
-    station 1 ; elles ne portent aucun événement."""
+    """Les observations sont celles du serveur, dont on change le tick et les événements : seules
+    deux d'entre elles portent une exécution."""
     item_id = rang_minerai(ore)
     modele = msgspec.structs.replace(serveur.derniere("propriétaire"), events=())
-
-    def avec_stock(stock: int) -> Any:
-        stations = tuple(
-            msgspec.structs.replace(
-                s, stocks=tuple(stock if i == item_id else 0 for i, _ in enumerate(s.stocks, 1))
-            )
-            if s.id == 1
-            else s
-            for s in modele.stations
-        )
-        return msgspec.structs.replace(modele, stations=stations)
-
-    avant, apres = avec_stock(0), avec_stock(int(q))
+    echanges = {
+        int(t1): echange(serveur, int(t1), item_id, int(q1), en_centiemes(p1)),
+        int(t2): echange(serveur, int(t2), item_id, int(q2), en_centiemes(p2)),
+    }
     suivi = importer("fourx.clients.price_history").PriceHistory()
     for tick in range(1, int(n) + 1):
-        observation = avant if tick < int(t) else apres
-        suivi.record(msgspec.structs.replace(observation, tick=tick))
+        evenements = (echanges[tick],) if tick in echanges else ()
+        suivi.record(msgspec.structs.replace(modele, tick=tick, events=evenements))
     historique["suivi"] = suivi
-    historique["prix"] = [prix_affiche(o, 1, item_id) for o in (avant, apres)]
 
 
 @then(
@@ -311,17 +523,61 @@ def tranches_d_un_jour(historique: dict[str, Any], ore: str, s: str, n: str) -> 
 
 
 @then(
-    "il commence au prix d'avant la livraison, finit au prix d'après, "
-    "et ne sort pas de ces deux prix"
+    parsers.re(
+        r"seules deux tranches comptent des échanges : (?P<q1>\d+) unités à (?P<p1>\d+,\d\d), "
+        r"puis (?P<q2>\d+) unités à (?P<p2>\d+,\d\d)"
+    )
 )
-def prix_de_l_historique(historique: dict[str, Any]) -> None:
-    tranches = historique["tranches"]
-    avant, apres = historique["prix"]
-    assert avant > apres, "la livraison ne change pas le prix : le scénario ne vérifie rien"
-    assert (tranches[0].first, tranches[-1].last) == (avant, apres)
-    assert (max(t.high for t in tranches), min(t.low for t in tranches)) == (avant, apres)
+def tranches_echangees(historique: dict[str, Any], q1: str, p1: str, q2: str, p2: str) -> None:
+    avec = [
+        (t.first, t.high, t.low, t.last, t.traded) for t in historique["tranches"] if t.traded > 0
+    ]
+    a, b = en_centiemes(p1), en_centiemes(p2)
+    assert avec == [(a, a, a, a, int(q1)), (b, b, b, b, int(q2))]
 
 
-@then(parsers.re(r"il compte (?P<q>\d+) unités livrées"))
-def livraisons_de_l_historique(historique: dict[str, Any], q: str) -> None:
-    assert sum(t.delivered for t in historique["tranches"]) == int(q)
+# --- S8 : les PNJ jouent chaque ordre nouveau
+
+
+@pytest.fixture
+def generee() -> dict[str, Any]:
+    return {}
+
+
+@given(
+    parsers.re(
+        r"une partie générée de (?P<ticks>\d+) ticks sur les réglages de tunables\.toml, "
+        r"graine (?P<graine>\d+), jouée par play"
+    )
+)
+def partie_generee_du_marche(
+    generee: dict[str, Any], tmp_path: Path, ticks: str, graine: str
+) -> None:
+    generated_game = importer("fourx.tools.generated_game")
+    tunables_loader = importer("fourx.server.tunables_loader")
+    segments = importer("fourx.tools.segments")
+    dossier = generated_game.play(
+        tmp_path / "runs", tunables_loader.load_tunables(), int(graine), int(ticks)
+    )
+    generee["evenements"] = segments.read_events(dossier)
+
+
+@then(
+    "les événements des PNJ montrent au moins un amarrage, un désamarrage, un ordre de marché "
+    "exécuté ou mis en file, une annulation et un transfert"
+)
+def ordres_des_pnj(generee: dict[str, Any]) -> None:
+    actors = importer("fourx.schema.actors")
+    vus = {
+        type(e.payload).__name__
+        for e in generee["evenements"]
+        if e.actor_kind == actors.ActorKind.NPC
+    }
+    for attendus in (
+        {"Docked"},
+        {"Undocked"},
+        {"OrderFilled", "OrderPlaced"},
+        {"OrderCancelled"},
+        {"Transferred"},
+    ):
+        assert attendus & vus, (attendus, sorted(vus))

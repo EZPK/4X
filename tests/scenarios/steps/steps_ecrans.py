@@ -195,12 +195,11 @@ def ticks_restants(serveur: Serveur, fin: str) -> None:
     "sur deux ticks qui se suivent, la plus grosse d'abord"
 )
 def deux_ventes(serveur: Serveur) -> None:
-    events = importer("fourx.schema.events")
     proprietaire = serveur.acteurs["propriétaire"]
     ventes = [
         e
         for e in serveur.evenements()
-        if isinstance(e.payload, events.Sale) and e.actor_id == proprietaire
+        if compat_j1.est_vente(e.payload) and e.actor_id == proprietaire
     ]
     assert len(ventes) == 2, ventes
     premiere, seconde = ventes

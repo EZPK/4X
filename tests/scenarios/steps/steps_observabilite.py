@@ -357,8 +357,9 @@ def valeurs_de_page(page: Page) -> dict[str, int | None]:
     return dict(homepage.page_values(generees[0], page.jouees, github, build))
 
 
-def vente(tunables: Any, tick: int, seq: int, ore: str, quantite: int, prix: int) -> Any:
-    """Un événement de vente construit à la main, à la version des événements du code."""
+def vente(tunables: Any, tick: int, seq: int, ore: str, quantite: int, prix: int) -> list[Any]:
+    """Les événements d'une vente construits à la main, à la version des événements du code : la
+    vente, et, avec l'amendement 1 de J1, l'exécution publique (`Trade`) qui l'accompagne."""
     events = importer("fourx.schema.events")
     actors = importer("fourx.schema.actors")
     ids = importer("fourx.schema.ids")
@@ -366,7 +367,7 @@ def vente(tunables: Any, tick: int, seq: int, ore: str, quantite: int, prix: int
     version = importer("fourx.core.version")
     ore_id = ord(ore[4]) - ord("a") + 1
     taxe = -(-quantite * prix * tunables.tax_rate_bp // 10_000)
-    return events.Event(
+    privee = events.Event(
         tick=tick,
         seq=seq,
         event_schema_version=events.EVENT_SCHEMA_VERSION,
@@ -379,6 +380,21 @@ def vente(tunables: Any, tick: int, seq: int, ore: str, quantite: int, prix: int
         visibility=visibility.Visibility.PRIVATE,
         payload=compat_j1.evenement_de_vente(ore_id, quantite, prix, taxe),
     )
+    echange = compat_j1.echange_de_vente(ore_id, quantite, prix)
+    if echange is None:
+        return [privee]
+    publique = msgspec.structs.replace(
+        privee,
+        seq=seq + 1,
+        actor_id=None,
+        actor_kind=None,
+        policy_id=None,
+        policy_version=None,
+        causation_id=None,
+        visibility=visibility.Visibility.PUBLIC,
+        payload=echange,
+    )
+    return [publique, privee]
 
 
 def nouvelle_vente(
@@ -386,7 +402,7 @@ def nouvelle_vente(
 ) -> None:
     assert observabilite.tunables is not None
     seq = sum(1 for e in observabilite.evenements if e.tick == tick)
-    observabilite.evenements.append(vente(observabilite.tunables, tick, seq, ore, quantite, prix))
+    observabilite.evenements.extend(vente(observabilite.tunables, tick, seq, ore, quantite, prix))
 
 
 # --- Étant donné
@@ -750,16 +766,18 @@ def statut_du_domaine(
 )
 def sans_vente(observabilite: Observabilite, ticks: str) -> None:
     """La fourchette de l'émission de vente va de 1 à emission_max (Technical Plan, point 6) :
-    une émission nulle est dessous."""
+    une émission nulle est dessous. Seul le motif de la vente compte : avec l'amendement 1 de J1,
+    la dotation des PNJ (`STARTING_GRANT`) est aussi une émission."""
     seg = importer("fourx.tools.segments")
-    events = importer("fourx.schema.events")
+    economy = importer("fourx.tools.economy")
     metrics = importer("fourx.tools.metrics")
     tunables_loader = importer("fourx.server.tunables_loader")
     evenements = tuple(seg.read_events(observabilite.generees[int(ticks)]))
-    assert not any(isinstance(e.payload, events.Sale) for e in evenements)
+    assert not any(compat_j1.est_vente(e.payload) for e in evenements)
     metriques = metrics.compute(evenements, tunables_loader.load_tunables(), same_rules=True)
     assert len(metriques.windows) == 1, [f.first_tick for f in metriques.windows]
-    assert sum(metriques.windows[0].issued_by_reason) == 0
+    vente = economy.MOTIFS.index(compat_j1.motif_de_vente())
+    assert metriques.windows[0].issued_by_reason[vente] == 0
 
 
 @then("l'indice de prix est non mesurable sur chaque fenêtre et sur la partie entière")
