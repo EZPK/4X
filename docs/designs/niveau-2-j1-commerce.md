@@ -406,6 +406,8 @@ Deux politiques, chacune dans `policies`. Chaque PNJ suit l'une d'elles. Le nomb
 
   Il ne peut ni annuler ni charger de loin : l'annulation et le transfert demandent d'être à quai (point 3).
 
+  **(précisé au point 8 quinquies)** Sans mémoire, le pas 1 annulerait au tick suivant la vente que le pas 3 vient de placer. Le transporteur n'annule donc que ses ventes arrivées avant le tick de l'observation (`arrival_tick` plus petit que le tick observé), et, amarré à une station où une de ses ventes est arrivée au tick observé, il se désamarre d'abord. Au pas 4, une station A où il a déjà un ordre d'achat en file pour le même objet est écartée : sinon il y repasserait un second achat.
+
 ### 7. L'écran
 
 Maquettes validées par le propriétaire le 2026-12-04 : [le marché](./maquettes/marche-j1.png) et [la fenêtre d'analyse](./maquettes/analyse-j1.png). Leurs chiffres sont des exemples, calculés avec d'anciens réglages.
@@ -464,7 +466,20 @@ Les règles, l'instantané, le journal des ordres, les événements, le protocol
   | croissance de la masse monétaire | la borne de J1 ; la fenêtre où les PNJ sont créés y ajoute leurs dotations | obligatoire |
   | destruction | égale aux taxes, aux achats aux stations et aux frais de mise en file de la fenêtre : l'écart `destruction_tax_gap` compte les trois, et sa fourchette reste de 0 à 0 | obligatoire |
   | part du temps où le stock d'un objet est plein | inchangée : au plus 25 % | obligatoire |
-  | indice de prix, vitesse de circulation, argent inactif, inégalité | inchangées | page d'accueil |
+  | indice de prix, argent inactif | inchangées | page d'accueil |
+  | vitesse de circulation | **(corrigé au point 8 quinquies)** de 0 au plafond calculé ci-dessous | page d'accueil |
+  | inégalité | **(corrigé au point 8 quinquies)** de 0 à 350 ‰ | page d'accueil |
+
+  **Corrections du point 8 quinquies (décisions du propriétaire, 2026-12-16), après la mesure du plan détaillé :**
+
+  - **Inégalité.** La fourchette de M2, de 0 à 100 ‰, supposait des PNJ qui gagnent à peu près autant. Avec le marché à files et deux rôles de PNJ, le coefficient de Gini des portefeuilles en sort sur toutes les fenêtres : de 162 à 330 ‰ sur 10 graines ; de 66 à 132 ‰ sans transporteur (graines 1 à 3, 30 000 ticks), contre 6 à 76 ‰ avant le marché à files. La cause de l'écart entre mineurs n'est pas isolée. La fourchette devient 0 à 350 ‰. Le transporteur perd de l'argent (environ 52 000 au bout de 30 000 ticks, pour une dotation de 60 000) : c'est un point à suivre, pas un défaut de l'objectif 9.
+  - **Vitesse.** La borne de M2 supposait que la taxe était la seule sortie des portefeuilles. Les achats du transporteur, les paiements entre acteurs et les frais en sortent aussi (mesuré : 291 et 328 ‰ sur la première fenêtre de deux graines, pour une borne de 250 ‰). Le plafond devient une borne calculée, comme l'émission. Notations du plan détaillé, point 8 quinquies (N, H, b′_h, Q, p_max), avec V la borne d'émission, B = H × b′_h × Q × p_max les achats des transporteurs d'une fenêtre, t = `tax_rate_bp`, f = `order_fee_bp` et G = `npc_start_money` :
+    - sorties des portefeuilles d'une fenêtre, au plus O = B + ⌈(t + f) × (V + B) ÷ 10 000⌉ ;
+    - masse de fin de fenêtre, au moins (N − H) × G ;
+    - plafond : le plus grand de la borne de M2 et de ⌈1000 × O ÷ ((N − H) × G)⌉ ; sans transporteur ni frais, la borne de M2 ; si (N − H) × G est nul alors qu'il y a un transporteur ou des frais, le calcul s'arrête avec une erreur, sans valeur par défaut ;
+    - hypothèses : un transporteur achète au plus Q unités par voyage, à au plus p_max ; une unité entre en file au plus une fois par cycle ; un mineur ne descend pas sous sa dotation ;
+    - le plafond est lâche (2 377 ‰ sur la graine 1, de 2 093 à 3 001 ‰ sur les graines 2 et 7) : il ne signale qu'un emballement. Il devra être revu quand les PNJ partiront sans dotation (décision B2).
+  - **Croissance de la masse monétaire.** `tools/ranges.py` garde la fourchette de 0 à la borne d'émission, sans les dotations : `tests/observabilite/test_bornes_m1.py` exige l'égalité avec la borne d'émission. Les dotations ne sont ajoutées que dans `tests/economie/bornes.py`. Sur la partie générée, la première fenêtre (croissance de 600 280 sur la graine 1) reste sous la borne (1 472 000).
 
 - **Durée de la partie de référence :** le monde ne change pas ; la durée est mesurée avant la fusion des tests protégés (plan détaillé, point 8 quinquies).
 
@@ -855,7 +870,8 @@ Enveloppe : pour `Trade`, `actor_id`, `actor_kind`, `policy_id`, `policy_version
 | Fonction | Signature et rôle |
 | :-- | :-- |
 | `ladder` | `ladder(station, item_id, tunables) -> tuple[tuple[Offer, ...], tuple[Offer, ...]]` : l'échelle d'achat et de vente, par `station_bids` et `station_asks` |
-| `match` | `match(state, incoming: Incoming) -> tuple[tuple[Fill, ...], int]`. `Incoming` porte l'acteur et le vaisseau, ou la station, puis le côté, l'objet, la station, la quantité et le prix limite. `Fill` porte la contrepartie (identifiant d'un ordre en file, ou la station), la quantité et le prix. L'entier rendu est le reste. Elle ne modifie pas l'état. Au règlement, le reste de l'échelle d'une station n'entre pas en file |
+| `match` | `match(state, incoming: Incoming, tunables: Tunables) -> tuple[tuple[Fill, ...], int]` (**corrigé au point 8 quinquies** : l'échelle d'une station se calcule avec les réglages). `Incoming` porte l'acteur et le vaisseau, ou la station, puis le côté, l'objet, la station, la quantité et le prix limite. `Fill` porte la contrepartie (identifiant d'un ordre en file, ou la station), la quantité et le prix. L'entier rendu est le reste. Elle ne modifie pas l'état. Au règlement, le reste de l'échelle d'une station n'entre pas en file |
+| `carnets` | **(ajouté au point 8 quinquies)** `carnets(state, tunables) -> tuple[BookView, ...]`, dans `core/observe.py` : les carnets de chaque station et de chaque objet, dans l'ordre des identifiants. `observe(state, actor_id, tunables, books=None)` les reçoit déjà calculés, ou les calcule. Les carnets sont publics : le serveur les calcule une fois par tick pour toutes les vues. Sans cela, la partie générée était environ cinq fois plus lente (5 000 ticks : 2,7 s au lieu de 13 s, sous profileur) |
 | `fee` | `fee(queued_quantity, limit_price, tunables) -> int` : appelle `order_fee` |
 | `expired` | `expired(state, tick) -> tuple[OpenOrder, ...]` : les ordres dont le tick d'expiration vaut `tick` |
 | `transfer` | `transfer(state, ship, item_id, quantity, direction) -> State` |
@@ -1136,6 +1152,11 @@ Une seule pull request, pour ne régénérer les références et monter les vers
 
 **Mesure avant la fusion.** Sur la branche locale du point 8 sexies, l'agent de code joue 10 graines de 100 000 ticks. Il vérifie l'objectif 9, les fourchettes du Technical Plan, point 8, S8 sur la graine 1, et la durée de la partie générée de la CI, qui doit tenir sous la limite de 10 minutes du contrôle `panneau`. Si une valeur ne tient pas, il propose de nouveaux réglages au propriétaire, puis corrige ce document.
 
+**Résultat de la mesure (2026-12-11 au 2026-12-16).** Sur les 10 graines : aucune violation d'invariant, aucun écart aux bornes de l'économie, aucun stock plein (part la plus haute : 0 %). S8 est vu sur la graine 1 : les PNJ s'amarrent, placent, annulent et laissent expirer des ordres, et transfèrent. L'inégalité et la vitesse sortaient de leurs fourchettes : le Technical Plan, point 8, amendement 1, est corrigé (décisions du propriétaire du 2026-12-16). Après le calcul des carnets une fois par tick, la régénération des références (100 000 ticks, avec le rejeu) a duré 95 s sur l'ordinateur portable.
+
+- `tests/rejeu/partie_reference.py` (Modify, **ajouté au point 8 quinquies**) : la docstring dit que chaque PNJ suit la politique que lui donne `decide_for`, et non plus `scripted_miner` seul.
+- **Écart :** `tests/scenarios/observabilite.feature` nomme le segment `sale` (« sans son segment sale »), qui n'existe plus : il devient `trade`. Contrairement à ce que dit le point 8 quater, le texte de ce scénario change. C'est un fichier de scénario : le changement passe par une pull request de scénarios à part (point 8 quater bis), où le scénario est marqué en attente, puisqu'il échoue sur `main` ; la pull request du point 8 sexies retire la marque.
+
 ### Palier 3 quater (amendement 1) : code (pull requests de fonctionnalité, puis une protégée)
 
 #### 8 sexies (amendement 1). Action : les règles du marché, l'amarrage et les PNJ (S1 à S5, S8, S9)
@@ -1178,7 +1199,8 @@ Une seule pull request, pour ne monter les versions et régénérer les référe
   - les ventes et les taxes viennent des `OrderFilled` de côté `SELL`, les achats aux stations des `OrderFilled` de côté `BUY` contre une station, et les frais des écritures `ORDER_FEE` ; la destruction attendue de `destruction_tax_gap` est leur somme ;
   - l'indice de prix lit le prix du dernier `Trade` de chaque (station, objet) ;
   - les écritures `ORDER_ESCROW` et `ESCROW_RELEASE` ne comptent pas comme sorties pour la vitesse de circulation ; les comptes de séquestre restent dans la masse monétaire, mais n'entrent ni dans l'inégalité ni dans l'argent inactif.
-- `src/fourx/tools/ranges.py` (Modify) : `emission_max` applique la formule du point 8 quinquies, pour que `test_bornes_m1.py` reste égal.
+- `src/fourx/tools/ranges.py` (Modify) : `emission_max` applique la formule du point 8 quinquies, pour que `test_bornes_m1.py` reste égal ; **(corrigé au point 8 quinquies)** le plafond de la vitesse et la fourchette de l'inégalité du Technical Plan, point 8, amendement 1 ; `vitesse_max(initial, npc_count, tunables)` prend le nombre de PNJ.
+- `src/fourx/server/game.py` (Modify) : **(ajouté au point 8 quinquies)** calcule `carnets` une fois par tick et le passe à `observe` pour chaque acteur.
 - `src/fourx/tools/economy.py`, `figures.py`, `status.py`, `homepage.py` (Modify) : les motifs nouveaux, et les métriques recalculées.
 
 **Le client, changements minimaux** pour que l'écran actuel s'importe, passe `mypy` et reste jouable jusqu'au point 8 septies : `src/fourx/clients/model.py`, `market.py`, `market_view.py`, `analysis.py`, `current.py`, `texts.py`, `frames.py`, `map_view.py`, `price_history.py`, `chart.py`, `textual_app.py` (Modify).

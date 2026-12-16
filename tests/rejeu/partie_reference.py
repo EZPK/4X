@@ -2,9 +2,9 @@
 (docs/designs/niveau-2-m1-noyau.md, Technical Plan, points 8 et 9 ; plan détaillé, points 26 et 27).
 
 La partie de référence : graine 1, jouée par ses `npc_count(1, réglages)` PNJ (hôte des PNJ,
-politique `scripted_miner`), à travers le serveur en mode sans horloge, pendant 100 000 ticks, sur
-les réglages de `tunables.toml`. Elle n'est jouée qu'à la régénération des références, lancée sur
-l'ordinateur portable par :
+chacun avec la politique que lui donne `policies.roles.decide_for`), à travers le serveur en mode
+sans horloge, pendant 100 000 ticks, sur les réglages de `tunables.toml`. Elle n'est jouée qu'à la
+régénération des références, lancée sur l'ordinateur portable par :
 
     FOURX_REGENERER_REFERENCES=1 uv run pytest -m rejeu tests/rejeu/test_rejeu.py -s
 
