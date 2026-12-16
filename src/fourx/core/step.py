@@ -25,7 +25,7 @@ from fourx.core.market.expiry import expired
 from fourx.core.market.fees import fee
 from fourx.core.market.hangar import contenu, deposer, transfer
 from fourx.core.market.matching import Fill, Incoming, match
-from fourx.core.state import Actor, Deposit, LastTick, OpenOrder, Ship, State, Station
+from fourx.core.state import Actor, Deposit, LastTick, OpenOrder, Ship, State
 from fourx.core.tunables import Tunables
 from fourx.core.version import rules_version
 from fourx.schema.actors import Activity, ActorKind
@@ -211,13 +211,6 @@ class _Tick:
             actor_id,
             _propre(cause, actor_id),
         )
-
-    def station_du_systeme(self, system_id: int) -> Station | None:
-        """La station du système, s'il en a une (un système a au plus une station)."""
-        for station_id in sorted(self.stations):
-            if self.stations[station_id].system_id == system_id:
-                return self.stations[station_id]
-        return None
 
     def gisement(self, system_id: int, ore_id: int) -> Deposit | None:
         for d in sorted(self.deposits.values(), key=lambda g: g.id):

@@ -48,8 +48,8 @@ from fourx.schema.orders import (
 
 POLICY_ID = "hauler"
 HAULER_POLICY_VERSION = 1
-UN_JOUR = 86_400
-"""La durée de ses ordres, en ticks (un tick vaut une seconde)."""
+UN_JOUR = 28_800
+"""La durée de ses ordres : un jour de jeu, en ticks (Technical Plan, point 3, amendement 1)."""
 
 
 @dataclass(frozen=True)

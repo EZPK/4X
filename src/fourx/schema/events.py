@@ -1,4 +1,4 @@
-"""Événements v1.
+"""Événements v2.
 
 Document : docs/designs/niveau-2-m1-noyau.md, Technical Plan, points 5 et 13 ; niveau 1, §6.
 Leur forme de stockage, les segments Parquet, une table par type : docs/designs/

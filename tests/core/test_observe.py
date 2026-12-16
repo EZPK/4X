@@ -12,6 +12,8 @@ from fourx.core.observe import (
     A_PORTEE,
     DETENUE,
     PUBLIQUE,
+    carnet,
+    carnets,
     classes,
     observe,
     plan,
@@ -19,12 +21,21 @@ from fourx.core.observe import (
     systeme_de_reference,
     vue,
 )
-from fourx.core.state import Actor, Deposit, LastTick, Ship, Station, System
-from fourx.schema.events import CLASSES, Arrived, DepositRegenerated, Event, MiningStarted
-from fourx.schema.observation import DepositView, OtherShipView, OwnShipView
-from fourx.schema.orders import Mine, Move
+from fourx.core.state import Actor, Deposit, Hangar, LastTick, OpenOrder, Ship, Station, System
+from fourx.schema.actors import ActorKind
+from fourx.schema.events import CLASSES, Arrived, DepositRegenerated, Docked, Event, MiningStarted
+from fourx.schema.market import Holder
+from fourx.schema.observation import (
+    DepositView,
+    HangarView,
+    LevelView,
+    OtherShipView,
+    OwnShipView,
+)
+from fourx.schema.orders import Dock, Mine, Move, Side
 from fourx.schema.visibility import Visibility
-from tests.aide_monde import REGLAGES, avancer, monde, ordre, vaisseau, vente
+from tests.aide_monde import REGLAGES, avancer, monde, ordre, station, vaisseau, vente
+from tests.core.aide_marche import en_file
 
 
 @pytest.fixture(autouse=True)
@@ -266,3 +277,86 @@ def test_un_evenement_de_proximite_sans_systeme_de_reference_est_refuse() -> Non
         ValueError, match="^événement de proximité sans système de référence : MiningStarted$"
     ):
         systeme_de_reference(monde((vaisseau(1, 1, 1),)), sans_systeme)
+
+
+def test_un_ordre_en_file_et_un_hangar_ont_leurs_classes() -> None:
+    publics = {"id", "actor_kind", "station_id", "item_id", "side", "limit_price"}
+    publics |= {"remaining", "arrival_tick", "rank"}
+    assert {n for n, c in classes(OpenOrder).items() if c is Visibility.PUBLIC} == publics
+    assert {n for n, c in classes(OpenOrder).items() if c is not Visibility.PUBLIC} == {
+        "actor_id",
+        "ship_id",
+        "expiry_tick",
+        "escrow",
+    }
+    assert set(classes(OpenOrder).values()) == {Visibility.PUBLIC, Visibility.PRIVATE}
+    assert set(classes(Hangar).values()) == {Visibility.PRIVATE}
+
+
+def test_carnet_echelle_et_ordres_regroupes_par_prix() -> None:
+    """Prix fixes à 10 : l'échelle vend 5 × 1000 à 1000 centièmes et achète 5 × 1000 à 1000.
+    Les ordres au même prix que l'échelle rejoignent son niveau ; les détenteurs suivent l'ordre
+    de `Holder`, sans doublon."""
+    station_1 = station(1, 1, (20_000, 0))
+    npc = msgspec.structs.replace(en_file(2, 3, Side.SELL, 1000, 7), actor_kind=ActorKind.NPC)
+    file = [
+        npc,
+        en_file(1, 2, Side.SELL, 900, 4),
+        en_file(3, 4, Side.SELL, 1000, 2),
+        en_file(4, 2, Side.BUY, 1100, 6),
+    ]
+    vu = carnet(station_1, 1, file, REGLAGES)
+    assert (vu.station_id, vu.item_id) == (1, 1)
+    assert vu.asks == (
+        LevelView(price=900, quantity=4, holders=(Holder.HUMAN,)),
+        LevelView(price=1000, quantity=5009, holders=(Holder.STATION, Holder.HUMAN, Holder.NPC)),
+    )
+    assert vu.bids == (
+        LevelView(price=1100, quantity=6, holders=(Holder.HUMAN,)),
+        LevelView(price=1000, quantity=5000, holders=(Holder.STATION,)),
+    )
+
+
+def test_carnet_au_plus_dix_niveaux_du_meilleur_au_moins_bon() -> None:
+    file = [en_file(i, 2, Side.BUY, 2000 + i, 1) for i in range(1, 13)]
+    vu = carnet(station(1, 1), 1, file, REGLAGES)
+    assert [n.price for n in vu.bids] == [2000 + i for i in range(12, 2, -1)]
+    assert vu.asks == ()  # station sans stock, aucune vente en file
+
+
+def test_carnets_de_chaque_station_et_objet_et_vue_de_l_acteur() -> None:
+    etat = monde((vaisseau(1, 1, 1), vaisseau(2, 2, 1)))
+    file = (en_file(1, 1, Side.SELL, 1500, 3), en_file(2, 2, Side.BUY, 500, 4, item_id=2))
+    hangars = (
+        Hangar(actor_id=1, station_id=1, quantities=(0, 5)),
+        Hangar(actor_id=2, station_id=1, quantities=(9, 0)),
+    )
+    etat = msgspec.structs.replace(
+        etat,
+        stations=(station(1, 1), station(2, 3)),
+        open_orders=file,
+        hangars=hangars,
+    )
+    livres = carnets(etat, REGLAGES)
+    assert [(b.station_id, b.item_id) for b in livres] == [(1, 1), (1, 2), (2, 1), (2, 2)]
+    assert livres[0].asks[0] == LevelView(price=1500, quantity=3, holders=(Holder.HUMAN,))
+    vue_1 = observe(etat, 1, REGLAGES)
+    assert vue_1.books == livres
+    assert [o.id for o in vue_1.own_orders] == [1]
+    assert vue_1.own_orders[0].ship_id == 1
+    assert vue_1.hangars == (HangarView(station_id=1, quantities=(0, 5)),)
+    assert observe(etat, 1, REGLAGES, books=()).books == ()
+    assert [o.id for o in observe(etat, 2, REGLAGES).own_orders] == [2]
+
+
+def test_l_amarrage_est_vu_a_portee_de_son_systeme() -> None:
+    """Le vaisseau 1 s'amarre dans system_1 ; le vaisseau 2, dans system_3, ne voit que
+    system_2 et system_3."""
+    etat = monde((vaisseau(1, 1, 1), vaisseau(2, 2, 3)))
+    etat, _ = avancer(etat, (ordre(etat, 1, 1, Dock(ship_id=1, station_id=1)),))
+    amarrages = [e for e in etat.last_tick.events if isinstance(e.payload, Docked)]
+    assert amarrages and amarrages[0].visibility is Visibility.NEARBY
+    assert Docked in [type(e.payload) for e in observe(etat, 1, REGLAGES).events]
+    assert Docked not in [type(e.payload) for e in observe(etat, 2, REGLAGES).events]
+    proche = msgspec.structs.replace(etat, ships=(etat.ships[0], vaisseau(2, 2, 2)))
+    assert Docked in [type(e.payload) for e in observe(proche, 2, REGLAGES).events]
