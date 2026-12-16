@@ -55,7 +55,7 @@ Fonctionnalité: Les segments d'événements, les métriques et la page d'accuei
     Et un état de construction de test où toutes les étapes ont réussi
     Quand on construit la page avec une copie de la partie générée de 10 ticks dont invariants.jsonl contient une violation de l'invariant 2 au tick 7
     Alors le domaine économie et jeu est rouge, avec une cause qui contient « invariant » et « 7 »
-    Quand on construit la page avec une copie de la partie générée de 10 ticks sans son segment sale
+    Quand on construit la page avec une copie de la partie générée de 10 ticks sans son segment trade
     Alors le domaine économie et jeu est rouge, avec une cause qui contient « partie générée incomplète »
     Quand l'état de construction de test indique que l'étape partie_generee a échoué
     Et on construit la page avec la partie générée de 10 ticks
