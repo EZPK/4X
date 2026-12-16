@@ -21,6 +21,11 @@ class Reason(enum.Enum):
     ITEM_SALE = "item_sale"
     SALE_TAX = "sale_tax"
     ITEM_PURCHASE = "item_purchase"
+    ORDER_ESCROW = "order_escrow"  # portefeuille → séquestre
+    ESCROW_RELEASE = "escrow_release"  # séquestre → portefeuille
+    TRADE_PAYMENT = "trade_payment"  # portefeuille de l'acheteur → portefeuille du vendeur
+    ORDER_FEE = "order_fee"  # portefeuille → destruction
+    STARTING_GRANT = "starting_grant"  # émission → portefeuille, dotation d'un PNJ
 
 
 class LedgerEntry(msgspec.Struct, frozen=True):

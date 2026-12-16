@@ -15,8 +15,10 @@ import pytest
 from fourx.clients.npc_host import NpcHost
 from fourx.policies.scripted_miner import decide
 from fourx.schema.actors import ActorKind
-from fourx.schema.events import DepositRegenerated, Event, LedgerEntryRecorded, Purchase, Sale
+from fourx.schema.events import DepositRegenerated, Event, LedgerEntryRecorded, OrderFilled, Trade
 from fourx.schema.ledger import LedgerEntry, Reason
+from fourx.schema.market import Holder
+from fourx.schema.orders import Side
 from fourx.server.game import Game
 from fourx.server.tunables_loader import load_tunables
 from fourx.tools import metrics
@@ -34,6 +36,27 @@ from tests.aide_evenements import evenement
 RACINE = Path(__file__).resolve().parents[2]
 REGLAGES = load_tunables()
 EMISSION, DESTRUCTION = 1, 2
+ZERO = (0,) * len(Reason)
+
+
+def par_motif(**montants: int) -> tuple[int, ...]:
+    """Un compteur par motif, dans l'ordre de `Reason`, nommés par leur membre."""
+    return tuple(montants.get(motif.name, 0) for motif in Reason)
+
+
+def achat(quantite: int, paiement: int) -> OrderFilled:
+    """Un achat exécuté contre une station."""
+    return OrderFilled(
+        ship_id=1,
+        open_order_id=None,
+        station_id=1,
+        item_id=1,
+        side=Side.BUY,
+        quantity=quantite,
+        payment=paiement,
+        tax=0,
+        counterparty=Holder.STATION,
+    )
 
 
 class Fabrique:
@@ -57,18 +80,34 @@ class Fabrique:
         self._ajoute(tick, LedgerEntryRecorded(entry=entree))
 
     def vente(self, tick: int, portefeuille: int, minerai: int, quantite: int, prix: int) -> None:
-        """Une vente, son écriture d'émission et son écriture de taxe (arrondie vers le haut)."""
+        """Une vente à la station 1 : l'exécution vue par le vendeur (`OrderFilled`), l'exécution
+        publique (`Trade`, au prix en centièmes), son écriture d'émission et son écriture de taxe
+        (arrondie vers le haut)."""
         paiement = quantite * prix
         taxe = -(-paiement * REGLAGES.tax_rate_bp // 10_000)
         self._ajoute(
             tick,
-            Sale(
+            OrderFilled(
                 ship_id=1,
+                open_order_id=None,
                 station_id=1,
                 item_id=minerai,
+                side=Side.SELL,
                 quantity=quantite,
                 payment=paiement,
                 tax=taxe,
+                counterparty=Holder.STATION,
+            ),
+        )
+        self._ajoute(
+            tick,
+            Trade(
+                station_id=1,
+                item_id=minerai,
+                quantity=quantite,
+                price=prix * 100,
+                buyer_kind=Holder.STATION,
+                seller_kind=Holder.NPC,
             ),
         )
         self.ecriture(tick, EMISSION, portefeuille, paiement, Reason.ITEM_SALE)
@@ -88,8 +127,8 @@ def test_aucun_evenement() -> None:
         first_tick=1,
         money_supply=0,
         money_supply_growth=0,
-        issued_by_reason=(0, 0, 0),
-        destroyed_by_reason=(0, 0, 0),
+        issued_by_reason=ZERO,
+        destroyed_by_reason=ZERO,
         destruction_tax_gap=0,
         price_index=None,
         velocity=None,
@@ -104,7 +143,7 @@ def test_aucune_vente() -> None:
     (fenetre,) = f.calcule().windows
     assert (fenetre.money_supply, fenetre.issued_by_reason, fenetre.destruction_tax_gap) == (
         0,
-        (0, 0, 0),
+        ZERO,
         0,
     )
     assert (fenetre.price_index, fenetre.velocity, fenetre.idle_share, fenetre.inequality) == (
@@ -123,8 +162,8 @@ def test_une_vente_d_ore_b() -> None:
         first_tick=1,
         money_supply=1350,
         money_supply_growth=1350,
-        issued_by_reason=(1500, 0, 0),
-        destroyed_by_reason=(0, 150, 0),
+        issued_by_reason=par_motif(ITEM_SALE=1500),
+        destroyed_by_reason=par_motif(SALE_TAX=150),
         destruction_tax_gap=0,
         price_index=None,
         velocity=150 * 1000 // 1350,
@@ -137,7 +176,7 @@ def test_vente_d_une_seule_unite_a_12() -> None:
     f = Fabrique()
     f.vente(3, 3, minerai=2, quantite=1, prix=12)
     (fenetre,) = f.calcule().windows
-    assert (fenetre.money_supply, fenetre.destroyed_by_reason) == (10, (0, 2, 0))
+    assert (fenetre.money_supply, fenetre.destroyed_by_reason) == (10, par_motif(SALE_TAX=2))
     assert fenetre.velocity == 200
 
 
@@ -166,15 +205,14 @@ def test_un_achat_est_une_destruction_attendue() -> None:
     f.vente(5, 3, minerai=1, quantite=10, prix=10)
     f.ecriture(6, 3, DESTRUCTION, 40, Reason.ITEM_PURCHASE)
     assert f.calcule().whole.destruction_tax_gap == 40  # une écriture sans achat
-    achat = Purchase(ship_id=1, station_id=1, item_id=1, quantity=4, payment=40)
-    f._ajoute(6, achat)
+    f._ajoute(6, achat(4, 40))
     assert f.calcule().whole.destruction_tax_gap == 0
 
 
 def test_un_achat_dans_une_fenetre_sans_vente() -> None:
     f = Fabrique()
     f.vente(5, 3, minerai=1, quantite=10, prix=10)
-    f._ajoute(10_006, Purchase(ship_id=1, station_id=1, item_id=1, quantity=4, payment=40))
+    f._ajoute(10_006, achat(4, 40))
     f.ecriture(10_006, 3, DESTRUCTION, 40, Reason.ITEM_PURCHASE)
     assert [w.destruction_tax_gap for w in f.calcule().windows] == [0, 0]
 
@@ -184,8 +222,8 @@ def test_ligne_affichee() -> None:
         first_tick=1,
         money_supply=11,
         money_supply_growth=12,
-        issued_by_reason=(21, 22, 23),
-        destroyed_by_reason=(31, 32, 33),
+        issued_by_reason=tuple(21 + i for i in range(len(Reason))),
+        destroyed_by_reason=tuple(31 + i for i in range(len(Reason))),
         destruction_tax_gap=41,
         price_index=51,
         velocity=52,
@@ -244,13 +282,15 @@ def test_indice_non_mesurable_tant_qu_un_minerai_n_a_jamais_ete_vendu() -> None:
     assert resultat.whole.price_index is None
 
 
-def test_indice_base_dans_la_premiere_fenetre_ou_chaque_minerai_se_vend() -> None:
+def test_indice_base_a_la_fin_de_la_premiere_fenetre_ou_chaque_minerai_a_un_prix() -> None:
+    """Le dernier prix de chaque (station, minerai) reste d'une fenêtre à l'autre (amendement 1
+    de J1) : la base est prise dès que chaque minerai a été échangé une fois."""
     f = Fabrique()
     f.vente(10, 3, minerai=1, quantite=1, prix=10)
     f.vente(10_010, 3, minerai=2, quantite=1, prix=10)
     f.vente(20_010, 3, minerai=1, quantite=1, prix=10)
     f.vente(20_011, 3, minerai=2, quantite=1, prix=20)
-    assert [w.price_index for w in f.calcule().windows] == [None, None, 1000]
+    assert [w.price_index for w in f.calcule().windows] == [None, 1000, 1500]
 
 
 def test_inegalite_maximale_pour_cinq_portefeuilles() -> None:
@@ -311,8 +351,8 @@ def test_nombres_de_fenetres_differents_et_partie_entiere() -> None:
     assert resultat.whole.first_tick == 1
     assert resultat.whole.money_supply == 378
     assert resultat.whole.money_supply_growth == 378
-    assert resultat.whole.issued_by_reason == (420, 0, 0)
-    assert resultat.whole.destroyed_by_reason == (0, 42, 0)
+    assert resultat.whole.issued_by_reason == par_motif(ITEM_SALE=420)
+    assert resultat.whole.destroyed_by_reason == par_motif(SALE_TAX=42)
     assert resultat.whole.velocity == 42 * 1000 // 378
     assert resultat.whole.inequality == resultat.windows[-1].inequality
 
@@ -355,9 +395,13 @@ def test_commande(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run_dir = partie_fermee(tmp_path)
     assert principal([str(run_dir)]) == 0
     lignes = capsys.readouterr().out.splitlines()
-    assert lignes[0].startswith("fenêtre 1-10000 : masse monétaire 0 (croissance 0) ; émission")
+    # La dotation du PNJ (amendement 1 de J1) est toute la masse : il n'a encore rien vendu.
+    dotation = load_tunables().npc_start_money
+    assert lignes[0].startswith(
+        f"fenêtre 1-10000 : masse monétaire {dotation} (croissance {dotation}) ; émission"
+    )
     assert "indice de prix non mesurable" in lignes[0]
-    assert lignes[-1].startswith("partie entière : masse monétaire 0")
+    assert lignes[-1].startswith(f"partie entière : masse monétaire {dotation}")
     assert len(lignes) == 2
 
 

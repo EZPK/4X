@@ -300,7 +300,7 @@ def test_page_parties_jouees_et_regeneration(generee: Path, tmp_path: Path) -> N
     (partie,) = generee.iterdir()
     complete = shutil.copytree(partie, jouees / "20261130-100000-000000")
     plantee = shutil.copytree(partie, jouees / "20261130-110000-000000")
-    (plantee / "events" / "sale.parquet").unlink()
+    (plantee / "events" / "trade.parquet").unlink()
     contenu = page(generee, tmp_path, jouees=jouees)
     assert contenu.index(plantee.name) < contenu.index(complete.name)
     assert (
@@ -313,7 +313,8 @@ def test_page_parties_jouees_et_regeneration(generee: Path, tmp_path: Path) -> N
     ) in contenu
     assert (
         f'<td class="etat"><span class="badge complete">complète</span></td>'
-        f'<td data-cle="parties/{complete.name}/money_supply" data-valeur="0">0</td>'
+        f'<td data-cle="parties/{complete.name}/money_supply" data-valeur="300000">'
+        f"300{FINE}000</td>"
     ) in contenu
     for nom, libelle in homepage.LIBELLES_DES_COLONNES.items():
         assert f'<th><a href="parties.html">{html.escape(libelle)}</a></th>' in contenu, nom
@@ -339,7 +340,7 @@ def test_page_sans_partie_generee(tmp_path: Path) -> None:
 def test_page_partie_generee_incomplete(generee: Path, tmp_path: Path) -> None:
     (partie,) = generee.iterdir()
     copie = shutil.copytree(partie, tmp_path / "incomplete" / partie.name)
-    (copie / "events" / "sale.parquet").unlink()
+    (copie / "events" / "trade.parquet").unlink()
     contenu = page(tmp_path / "incomplete", tmp_path)
     assert f"Partie générée : <strong>{partie.name}</strong>, commencée le " in contenu
     assert '<p class="vide">aucune métrique : partie générée incomplète</p>' in contenu
@@ -682,8 +683,10 @@ def test_construire_ecrit_plotly_et_la_page(
 def test_page_values_cles_et_valeurs(generee: Path, tmp_path: Path) -> None:
     (partie,) = generee.iterdir()
     valeurs = page_values(partie, tmp_path / "jouees", github(), construction())
-    assert valeurs[f"economie/{partie.name}/money_supply"] == 0
-    assert valeurs[f"economie/{partie.name}/velocity"] is None
+    # Les dotations des PNJ : 5 PNJ de la graine 1, 60 000 chacun.
+    assert valeurs[f"economie/{partie.name}/money_supply"] == 300_000
+    # Aucune sortie sur une masse non nulle : une vitesse de 0.
+    assert valeurs[f"economie/{partie.name}/velocity"] == 0
     assert valeurs["avancement/github/freshness"] == 7200
     assert {c.split("/")[0] for c in valeurs} == {"economie", "avancement"}
     assert page_values(None, tmp_path, github(erreur="x"), construction()) == {

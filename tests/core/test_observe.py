@@ -22,9 +22,9 @@ from fourx.core.observe import (
 from fourx.core.state import Actor, Deposit, LastTick, Ship, Station, System
 from fourx.schema.events import CLASSES, Arrived, DepositRegenerated, Event, MiningStarted
 from fourx.schema.observation import DepositView, OtherShipView, OwnShipView
-from fourx.schema.orders import Mine, Move, Sell
+from fourx.schema.orders import Mine, Move
 from fourx.schema.visibility import Visibility
-from tests.aide_monde import REGLAGES, avancer, monde, ordre, vaisseau
+from tests.aide_monde import REGLAGES, avancer, monde, ordre, vaisseau, vente
 
 
 @pytest.fixture(autouse=True)
@@ -43,6 +43,7 @@ def test_le_plan_est_relu_une_seule_fois_par_couple_de_types() -> None:
         ("owner_id", Visibility.NEARBY),
         ("system_id", Visibility.NEARBY),
         ("capacity", Visibility.NEARBY),
+        ("docked_station_id", Visibility.NEARBY),
     )
 
 
@@ -63,6 +64,7 @@ def test_classes_attendues() -> None:
         "cargo": Visibility.PRIVATE,
         "mining_ore_id": Visibility.PRIVATE,
         "mined_since_start": Visibility.PRIVATE,
+        "docked_station_id": Visibility.NEARBY,
     }
     assert classes(Actor) == {
         "id": Visibility.PUBLIC,
@@ -105,11 +107,11 @@ def test_un_champ_sans_metadonnee_n_a_aucune_classe() -> None:
 
 
 def test_observation_d_un_acteur() -> None:
-    etat = monde((vaisseau(1, 1, 1, cargo=(0, 10)), vaisseau(2, 2, 2)))
+    etat = monde((vaisseau(1, 1, 1, cargo=(0, 10), docked=1), vaisseau(2, 2, 2)))
     etat, _ = avancer(
         etat,
         (
-            ordre(etat, 1, 1, Sell(ship_id=1, item_id=2, quantity=10)),
+            ordre(etat, 1, 1, vente(1, 2, 10)),
             ordre(etat, 2, 1, Mine(ship_id=2, ore_id=1)),
             ordre(etat, 2, 2, Mine(ship_id=9, ore_id=1)),
         ),
@@ -125,10 +127,14 @@ def test_observation_d_un_acteur() -> None:
     assert obs.stations[0].stocks == (0, 10)
     assert [a.id for a in obs.actors] == [1, 2]
     types = [type(e.payload).__name__ for e in obs.events]
-    assert types == ["Sale"]
+    assert types == ["Trade", "OrderFilled"]
     assert [r.order_id.actor_id for r in obs.results] == [1]
     autre = observe(etat, 2, REGLAGES)
-    assert [type(e.payload).__name__ for e in autre.events] == ["MiningStarted", "OrderRefused"]
+    assert [type(e.payload).__name__ for e in autre.events] == [
+        "MiningStarted",
+        "OrderRefused",
+        "Trade",
+    ]
     assert len(autre.results) == 2
     assert autre.wallet_balance == 0
 
@@ -195,7 +201,18 @@ def test_reglages_publics_et_aucun_autre() -> None:
     obs = observe(monde((vaisseau(1, 1, 1),)), 1, REGLAGES)
     assert (obs.public_tunables.jump_ticks, obs.public_tunables.mining_rate) == (5, 10)
     noms = set(obs.public_tunables.__struct_fields__)
-    assert noms == {"jump_ticks", "mining_rate", "tax_rate_bp", "price_rules", "items"}
+    assert noms == {
+        "jump_ticks",
+        "mining_rate",
+        "tax_rate_bp",
+        "price_rules",
+        "items",
+        "ladder_steps",
+        "ladder_block",
+        "order_fee_bp",
+        "order_durations",
+        "max_open_orders",
+    }
     assert noms - {"price_rules"} <= set(REGLAGES.__struct_fields__)
     assert obs.public_tunables.price_rules == REGLAGES.price_rules
     assert obs.public_tunables.items == REGLAGES.items

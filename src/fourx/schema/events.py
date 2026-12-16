@@ -3,7 +3,8 @@
 Document : docs/designs/niveau-2-m1-noyau.md, Technical Plan, points 5 et 13 ; niveau 1, §6.
 Leur forme de stockage, les segments Parquet, une table par type : docs/designs/
 niveau-2-m2-observabilite.md, Technical Plan, point 2 (`event_columns`, `event_row`,
-`event_from_row`). Version 1 : le marché de J1 (docs/designs/niveau-2-j1-commerce.md).
+`event_from_row`). Version 1 : le marché de J1 (docs/designs/niveau-2-j1-commerce.md). Version 2 :
+le marché à files d'ordres de l'amendement 1 de J1 (« Interfaces (amendement 1) »).
 """
 
 import functools
@@ -17,11 +18,13 @@ import msgspec.json
 from fourx.schema.actors import ActorKind
 from fourx.schema.ids import OrderId
 from fourx.schema.ledger import LedgerEntry
+from fourx.schema.market import Holder
+from fourx.schema.orders import Direction, Side
 from fourx.schema.results import RefusalCode
 from fourx.schema.types import Id, Int64
 from fourx.schema.visibility import Visibility
 
-EVENT_SCHEMA_VERSION = 1
+EVENT_SCHEMA_VERSION = 2
 
 
 class CharacterCreated(msgspec.Struct, frozen=True, tag="character_created"):
@@ -56,21 +59,74 @@ class MiningEnded(msgspec.Struct, frozen=True, tag="mining_ended"):
     quantity: Int64
 
 
-class Sale(msgspec.Struct, frozen=True, tag="sale"):
-    ship_id: Id
+class Trade(msgspec.Struct, frozen=True, tag="trade"):
+    """Une exécution, publique ; `price` en centièmes par unité."""
+
     station_id: Id
     item_id: Id
+    quantity: Int64
+    price: Int64
+    buyer_kind: Holder
+    seller_kind: Holder
+
+
+class OrderFilled(msgspec.Struct, frozen=True, tag="order_filled"):
+    """Les exécutions d'un ordre dans un tick, contre un même type de contrepartie, vues par son
+    acteur. `open_order_id` vaut None pour la part exécutée tout de suite ; `payment` est payé par
+    l'acheteur, `tax` par le vendeur (0 côté acheteur)."""
+
+    ship_id: Id
+    open_order_id: Id | None
+    station_id: Id
+    item_id: Id
+    side: Side
     quantity: Int64
     payment: Int64
     tax: Int64
+    counterparty: Holder
 
 
-class Purchase(msgspec.Struct, frozen=True, tag="purchase"):
+class OrderPlaced(msgspec.Struct, frozen=True, tag="order_placed"):
+    open_order_id: Id
+    station_id: Id
+    item_id: Id
+    side: Side
+    quantity: Int64
+    limit_price: Int64
+    expiry_tick: Int64
+    fee: Int64
+
+
+class OrderCancelled(msgspec.Struct, frozen=True, tag="order_cancelled"):
+    open_order_id: Id
+    returned_quantity: Int64
+    returned_money: Int64
+
+
+class OrderExpired(msgspec.Struct, frozen=True, tag="order_expired"):
+    open_order_id: Id
+    returned_quantity: Int64
+    returned_money: Int64
+
+
+class Transferred(msgspec.Struct, frozen=True, tag="transferred"):
     ship_id: Id
     station_id: Id
     item_id: Id
     quantity: Int64
-    payment: Int64
+    direction: Direction
+
+
+class Docked(msgspec.Struct, frozen=True, tag="docked"):
+    ship_id: Id
+    system_id: Id
+    station_id: Id
+
+
+class Undocked(msgspec.Struct, frozen=True, tag="undocked"):
+    ship_id: Id
+    system_id: Id
+    station_id: Id
 
 
 class StationConsumed(msgspec.Struct, frozen=True, tag="station_consumed"):
@@ -95,8 +151,14 @@ Payload = (
     | Arrived
     | MiningStarted
     | MiningEnded
-    | Sale
-    | Purchase
+    | Trade
+    | OrderFilled
+    | OrderPlaced
+    | OrderCancelled
+    | OrderExpired
+    | Transferred
+    | Docked
+    | Undocked
     | StationConsumed
     | DepositRegenerated
     | LedgerEntryRecorded
@@ -110,8 +172,14 @@ CLASSES: dict[type[Any], Visibility] = {
     Arrived: Visibility.NEARBY,
     MiningStarted: Visibility.PRIVATE,
     MiningEnded: Visibility.PRIVATE,
-    Sale: Visibility.PRIVATE,
-    Purchase: Visibility.PRIVATE,
+    Trade: Visibility.PUBLIC,
+    OrderFilled: Visibility.PRIVATE,
+    OrderPlaced: Visibility.PRIVATE,
+    OrderCancelled: Visibility.PRIVATE,
+    OrderExpired: Visibility.PRIVATE,
+    Transferred: Visibility.PRIVATE,
+    Docked: Visibility.NEARBY,
+    Undocked: Visibility.NEARBY,
     StationConsumed: Visibility.PUBLIC,
     DepositRegenerated: Visibility.NEARBY,
     LedgerEntryRecorded: Visibility.ADMIN,

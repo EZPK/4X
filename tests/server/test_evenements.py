@@ -77,7 +77,7 @@ def test_un_type_sans_evenement_donne_un_segment_sans_ligne_avec_ses_colonnes(
         assert contenu == []
     resultat = duckdb.execute(
         "SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM read_parquet("
-        + litteral(tmp_path / "events" / "sale.parquet")
+        + litteral(tmp_path / "events" / "trade.parquet")
         + "))"
     ).fetchall()
     assert resultat[:4] == [

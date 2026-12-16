@@ -1,16 +1,24 @@
 """Le gain d'une vente et d'un minage, lu dans l'observation.
 
-Document : docs/designs/niveau-2-j1-commerce.md, plan détaillé, point 5 (les PNJ). Le montant net
-est celui d'une vente immédiate, taxe déduite. Les gains par tick se comparent en fractions
-exactes ; à égalité, la durée la plus courte l'emporte, puis le plus petit identifiant.
+Documents : docs/designs/niveau-2-j1-commerce.md, plan détaillé, point 5 (les PNJ), et Technical
+Plan, point 6, amendement 1 (version 4). Le montant net est celui d'une vente immédiate, taxe
+déduite, calculé sur les offres d'achat du carnet observé. Les gains par tick se comparent en
+fractions exactes ; à égalité, la durée la plus courte l'emporte, puis le plus petit identifiant.
 """
 
 from dataclasses import dataclass
 from fractions import Fraction
 
 from fourx.policies.geometry import distances
-from fourx.schema.market import room_for, sale_amount, sale_tax
-from fourx.schema.observation import DepositView, Observation, OwnShipView, StationView
+from fourx.schema.market import room_for, sale_tax
+from fourx.schema.observation import (
+    BookView,
+    DepositView,
+    LevelView,
+    Observation,
+    OwnShipView,
+    StationView,
+)
 
 
 @dataclass(frozen=True)
@@ -27,16 +35,37 @@ def plafond(a: int, b: int) -> int:
     return -(-a // b)
 
 
+def book(observation: Observation, station_id: int, item_id: int) -> BookView | None:
+    """Le carnet observé d'un objet dans une station."""
+    for b in observation.books:
+        if (b.station_id, b.item_id) == (station_id, item_id):
+            return b
+    return None
+
+
+def walk(levels: tuple[LevelView, ...], quantity: int) -> tuple[int, int, int | None]:
+    """Parcourt les niveaux, du meilleur au moins bon, pour `quantity` unités : la quantité
+    couverte, sa valeur en centièmes, et le prix du dernier niveau atteint (None sans niveau)."""
+    couverte, valeur, dernier = 0, 0, None
+    for niveau in levels:
+        if couverte >= quantity:
+            break
+        pris = min(quantity - couverte, niveau.quantity)
+        couverte += pris
+        valeur += pris * niveau.price
+        dernier = niveau.price
+    return couverte, valeur, dernier
+
+
 def net_amount(observation: Observation, station: StationView, item_id: int, quantity: int) -> int:
-    """Le montant d'une vente immédiate dans la station, taxe déduite."""
-    publics = observation.public_tunables
-    montant = sale_amount(
-        publics.items[item_id - 1].base_prices[station.id - 1],
-        station.stocks[item_id - 1],
-        quantity,
-        publics.price_rules,
-    )
-    return montant - sale_tax(montant, publics.tax_rate_bp)
+    """Le montant d'une vente immédiate dans la station, taxe déduite : les offres d'achat du
+    carnet observé, de la meilleure à la moins bonne."""
+    carnet = book(observation, station.id, item_id)
+    if carnet is None:
+        return 0
+    _, valeur, _ = walk(carnet.bids, quantity)
+    montant = valeur // 100
+    return montant - sale_tax(montant, observation.public_tunables.tax_rate_bp)
 
 
 def best_station(

@@ -1,16 +1,21 @@
-"""Tests du calcul du marché (docs/designs/niveau-2-j1-commerce.md, Technical Plan, point 2 ;
-plan détaillé, « Interfaces » et point 5)."""
+"""Tests du calcul du marché (docs/designs/niveau-2-j1-commerce.md, Technical Plan, points 2 et
+2 bis ; plan détaillé, « Interfaces », « Interfaces (amendement 1) », points 5 et 8 sexies)."""
 
 import pytest
 
 from fourx.schema.market import (
     Item,
     PriceRules,
+    escrow_amount,
+    order_fee,
     posted_price,
     purchase_cost,
     room_for,
     sale_amount,
     sale_tax,
+    station_asks,
+    station_bids,
+    trade_amount,
     used_volume,
 )
 
@@ -66,3 +71,43 @@ def test_place_en_soute_avec_un_volume_de_3() -> None:
     assert room_for(100, (10, 5, 4), OBJETS, 1) == 73
     assert room_for(100, (10, 5, 4), OBJETS, 3) == 24  # 73 ÷ 3
     assert room_for(26, (10, 5, 4), OBJETS, 1) == 0  # soute déjà trop pleine
+
+
+def test_echelle_de_vente_par_tranches_au_dessous_du_stock() -> None:
+    """Stock 250 : le prix va de 10 (stock 250) à 12 (stock 150), puis à 14 (stock 50) ; la
+    dernière offre n'a que les 50 unités qui restent."""
+    assert station_asks(10, 250, REGLES, 3, 100) == ((1100, 100), (1300, 100), (1450, 50))
+
+
+def test_echelle_de_vente_partielle_ou_vide_quand_le_stock_est_bas() -> None:
+    assert station_asks(10, 130, REGLES, 3, 100) == ((1340, 100), (1470, 30))
+    assert station_asks(10, 0, REGLES, 3, 100) == ()
+
+
+def test_echelle_d_achat_par_tranches_au_dessus_du_stock() -> None:
+    assert station_bids(10, 250, REGLES, 3, 100) == ((900, 100), (700, 100), (525, 100))
+    assert station_bids(10, 600, REGLES, 2, 100) == ((500, 100), (500, 100))
+
+
+@pytest.mark.parametrize("stock", [0, 1, 99, 250, 499, 500, 9000])
+def test_la_station_vend_toujours_au_moins_au_prix_ou_elle_achete(stock: int) -> None:
+    ventes = station_asks(10, stock, REGLES, 5, 100)
+    achats = station_bids(10, stock, REGLES, 5, 100)
+    if ventes:
+        assert ventes[0][0] >= achats[0][0]
+    assert [p for p, _ in ventes] == sorted(p for p, _ in ventes)
+    assert [p for p, _ in achats] == sorted((p for p, _ in achats), reverse=True)
+
+
+def test_arrondis_de_l_echange_du_sequestre_et_des_frais() -> None:
+    """3 unités à 10,99 : 32,97 payés (arrondi au-dessous), 33 bloqués (au-dessus)."""
+    assert trade_amount(3, 1099) == 32
+    assert escrow_amount(3, 1099) == 33
+    assert escrow_amount(3, 1100) == 33
+    assert order_fee(1000, 1000, 100) == 100
+    assert order_fee(3, 1099, 100) == 1  # 0,03297 : au moins 1
+
+
+def test_frais_nuls_sans_taux_ou_sans_quantite() -> None:
+    assert order_fee(1000, 1000, 0) == 0
+    assert order_fee(0, 1000, 100) == 0

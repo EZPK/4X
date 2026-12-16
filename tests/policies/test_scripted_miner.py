@@ -1,5 +1,6 @@
-"""Tests de la politique `scripted_miner`, version 3 (docs/designs/niveau-2-m1-noyau.md,
-Technical Plan, point 7 ; docs/designs/niveau-2-j1-commerce.md, plan détaillé, point 5)."""
+"""Tests de la politique `scripted_miner`, version 4 (docs/designs/niveau-2-m1-noyau.md,
+Technical Plan, point 7 ; docs/designs/niveau-2-j1-commerce.md, plan détaillé, point 5, et
+Technical Plan, point 6, amendement 1)."""
 
 import msgspec
 import pytest
@@ -9,9 +10,34 @@ from fourx.core.state import State
 from fourx.policies.scripted_miner import POLICY_ID, POLICY_VERSION, decide, mettre_a_jour
 from fourx.schema.actors import Activity
 from fourx.schema.observation import DepositView, Observation, OwnShipView, SystemView
-from fourx.schema.orders import Command, Mine, Move, OrderCategory, Sell, SubmittedOrder
+from fourx.schema.orders import (
+    Command,
+    Dock,
+    Mine,
+    Move,
+    OrderCategory,
+    PlaceOrder,
+    Side,
+    Source,
+    SubmittedOrder,
+    Undock,
+)
 from tests.aide_monde import REGLAGES, avancer, monde, vaisseau
 from tests.aide_observation import ACTEUR, avec_stations, navire, observation
+
+
+def vend(item_id: int, quantite: int) -> PlaceOrder:
+    """La vente de toute la soute de cet objet, au prix fixe de la station 1 (ore_a 10, ore_b
+    15), pour la durée la plus courte des réglages de test."""
+    return PlaceOrder(
+        ship_id=1,
+        side=Side.SELL,
+        item_id=item_id,
+        quantity=quantite,
+        limit_price=1000 if item_id == 1 else 1500,
+        duration_ticks=100,
+        source=Source.CARGO,
+    )
 
 
 def commandes(obs: Observation, vus: frozenset[int] = frozenset()) -> list[Command]:
@@ -31,16 +57,20 @@ def commandes(obs: Observation, vus: frozenset[int] = frozenset()) -> list[Comma
         (navire(system=2, activity=Activity.EN_ROUTE, route=(3,)), []),
         # Cargaison pleine loin de la station : aller à la station qui paie le mieux.
         (navire(system=3, cargo=(0, 100)), [Move(ship_id=1, target_system_id=1)]),
-        # Cargaison pleine à la station : vendre.
-        (navire(system=1, cargo=(0, 100)), [Sell(ship_id=1, item_id=2, quantity=100)]),
+        # Cargaison pleine dans le système de la station : s'amarrer.
+        (navire(system=1, cargo=(0, 100)), [Dock(ship_id=1, station_id=1)]),
+        # Amarré, cargaison pleine : vendre.
+        (navire(system=1, cargo=(0, 100), docked=1), [vend(2, 100)]),
         # Cargaison mêlée à la station : le plus abondant d'abord.
-        (navire(system=1, cargo=(30, 70)), [Sell(ship_id=1, item_id=2, quantity=70)]),
+        (navire(system=1, cargo=(30, 70), docked=1), [vend(2, 70)]),
         # Reste de cargaison à la station : tout vendre avant de repartir.
-        (navire(system=1, cargo=(30, 0)), [Sell(ship_id=1, item_id=1, quantity=30)]),
+        (navire(system=1, cargo=(30, 0), docked=1), [vend(1, 30)]),
         # Égalité de quantités : le minerai de plus petit identifiant.
-        (navire(system=1, cargo=(50, 50)), [Sell(ship_id=1, item_id=1, quantity=50)]),
+        (navire(system=1, cargo=(50, 50), docked=1), [vend(1, 50)]),
         # Une seule unité à la station : la vendre aussi.
-        (navire(system=1, cargo=(1, 0)), [Sell(ship_id=1, item_id=1, quantity=1)]),
+        (navire(system=1, cargo=(1, 0), docked=1), [vend(1, 1)]),
+        # Amarré, plus rien à vendre : se désamarrer avant de repartir.
+        (navire(system=1, docked=1), [Undock(ship_id=1)]),
         # Pleine, en minage dans le système de la station : attendre la fin du minage.
         (navire(system=1, activity=Activity.MINING, cargo=(100, 0)), []),
         # Cargaison partielle loin de la station : continuer à miner.
@@ -104,7 +134,7 @@ def test_champs_de_l_ordre() -> None:
     assert seul.number == 700
     assert seul.category is OrderCategory.PLAYER
     assert (seul.policy_id, seul.policy_version) == (POLICY_ID, POLICY_VERSION)
-    assert (POLICY_ID, POLICY_VERSION) == ("scripted_miner", 3)
+    assert (POLICY_ID, POLICY_VERSION) == ("scripted_miner", 4)
 
 
 def test_numeros_par_rang_de_vaisseau() -> None:

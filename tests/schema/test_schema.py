@@ -15,7 +15,9 @@ from fourx.schema.orders import (
     Move,
     Order,
     OrderCategory,
-    Sell,
+    PlaceOrder,
+    Side,
+    Source,
     SubmittedOrder,
     identite,
     validate_orders,
@@ -62,7 +64,16 @@ def test_valeurs_des_enumerations() -> None:
     assert [k.value for k in ActorKind] == ["human", "ai_player", "npc"]
     assert [a.value for a in Activity] == ["idle", "en_route", "mining"]
     assert [c.value for c in OrderCategory] == ["player", "system", "admin"]
-    assert [r.value for r in Reason] == ["item_sale", "sale_tax", "item_purchase"]
+    assert [r.value for r in Reason] == [
+        "item_sale",
+        "sale_tax",
+        "item_purchase",
+        "order_escrow",
+        "escrow_release",
+        "trade_payment",
+        "order_fee",
+        "starting_grant",
+    ]
     assert [k.value for k in AccountKind] == [
         "issuance",
         "destruction",
@@ -77,7 +88,7 @@ def test_valeurs_des_enumerations() -> None:
         "admin",
         "nearby",
     ]
-    assert len(RefusalCode) == 21
+    assert len(RefusalCode) == 28
     assert all(code.value == code.name.lower() for code in RefusalCode)
 
 
@@ -105,10 +116,18 @@ def test_commandes_et_identite() -> None:
         category=OrderCategory.PLAYER,
         policy_id=None,
         policy_version=None,
-        command=Sell(ship_id=1, item_id=2, quantity=3),
+        command=PlaceOrder(
+            ship_id=1,
+            side=Side.SELL,
+            item_id=2,
+            quantity=3,
+            limit_price=1000,
+            duration_ticks=100,
+            source=Source.CARGO,
+        ),
     )
     decode = msgspec.json.decode(msgspec.json.encode(ordre), type=Order)
-    assert decode == ordre and isinstance(decode.command, Sell)
+    assert decode == ordre and isinstance(decode.command, PlaceOrder)
     s = SubmittedOrder(
         tick=4, sender_actor_id=2, order=ordre, reception_refusal=RefusalCode.QUOTA_EXCEEDED
     )
@@ -166,22 +185,27 @@ def test_validation_acteur_et_categorie() -> None:
 
 
 def test_evenements_classes_et_schema() -> None:
-    assert len(events.CLASSES) == 11
-    assert events.CLASSES[events.Sale] is visibility.Visibility.PRIVATE
+    assert len(events.CLASSES) == 17
+    assert events.CLASSES[events.OrderFilled] is visibility.Visibility.PRIVATE
     assert events.CLASSES[events.LedgerEntryRecorded] is visibility.Visibility.ADMIN
     assert events.CLASSES[events.Departed] is visibility.Visibility.NEARBY
     publics = {t.__name__ for t, c in events.CLASSES.items() if c is visibility.Visibility.PUBLIC}
-    assert publics == {"CharacterCreated", "StationConsumed"}
+    assert publics == {"CharacterCreated", "StationConsumed", "Trade"}
     proches = {t.__name__ for t, c in events.CLASSES.items() if c is visibility.Visibility.NEARBY}
-    assert proches == {"Departed", "Arrived", "DepositRegenerated"}
+    assert proches == {"Departed", "Arrived", "DepositRegenerated", "Docked", "Undocked"}
     schema = events.event_json_schema()
     assert schema["$ref"] == "#/$defs/Event"
     definitions = schema["$defs"]
     assert isinstance(definitions, dict)
-    assert {"Sale", "MiningEnded", "LedgerEntryRecorded", "LedgerEntry", "OrderId"} <= set(
-        definitions
-    )
-    assert events.EVENT_SCHEMA_VERSION == 1
+    assert {
+        "OrderFilled",
+        "Trade",
+        "MiningEnded",
+        "LedgerEntryRecorded",
+        "LedgerEntry",
+        "OrderId",
+    } <= set(definitions)
+    assert events.EVENT_SCHEMA_VERSION == 2
 
 
 def test_evenement_aller_retour() -> None:
@@ -210,8 +234,8 @@ def test_evenement_aller_retour() -> None:
 
 
 def test_protocole() -> None:
-    assert protocol.PROTOCOL_VERSION == 3
-    message = protocol.SubmitOrders(protocol_version=3, orders=())
+    assert protocol.PROTOCOL_VERSION == 4
+    message = protocol.SubmitOrders(protocol_version=4, orders=())
     assert msgspec.json.decode(msgspec.json.encode(message), type=protocol.SubmitOrders) == message
     obs = observation.Observation(
         tick=0,
@@ -226,10 +250,13 @@ def test_protocole() -> None:
         action_budget=0,
         events=(),
         results=(),
+        books=(),
+        own_orders=(),
+        hangars=(),
         public_tunables=publics((10, 15)),
     )
     assert observation.Observation.__struct_fields__[-1] == "public_tunables"
-    maj = protocol.TickUpdate(protocol_version=3, observation=obs)
+    maj = protocol.TickUpdate(protocol_version=4, observation=obs)
     assert msgspec.json.decode(msgspec.json.encode(maj), type=protocol.TickUpdate) == maj
 
 
@@ -265,21 +292,54 @@ CHARGES = {
     "arrived": [("ship_id", "BIGINT"), ("system_id", "BIGINT")],
     "mining_started": [("ship_id", "BIGINT"), ("ore_id", "BIGINT"), ("rate", "BIGINT")],
     "mining_ended": [("ship_id", "BIGINT"), ("quantity", "BIGINT")],
-    "sale": [
-        ("ship_id", "BIGINT"),
+    "trade": [
         ("station_id", "BIGINT"),
         ("item_id", "BIGINT"),
+        ("quantity", "BIGINT"),
+        ("price", "BIGINT"),
+        ("buyer_kind", "VARCHAR"),
+        ("seller_kind", "VARCHAR"),
+    ],
+    "order_filled": [
+        ("ship_id", "BIGINT"),
+        ("open_order_id", "BIGINT"),
+        ("station_id", "BIGINT"),
+        ("item_id", "BIGINT"),
+        ("side", "VARCHAR"),
         ("quantity", "BIGINT"),
         ("payment", "BIGINT"),
         ("tax", "BIGINT"),
+        ("counterparty", "VARCHAR"),
     ],
-    "purchase": [
+    "order_placed": [
+        ("open_order_id", "BIGINT"),
+        ("station_id", "BIGINT"),
+        ("item_id", "BIGINT"),
+        ("side", "VARCHAR"),
+        ("quantity", "BIGINT"),
+        ("limit_price", "BIGINT"),
+        ("expiry_tick", "BIGINT"),
+        ("fee", "BIGINT"),
+    ],
+    "order_cancelled": [
+        ("open_order_id", "BIGINT"),
+        ("returned_quantity", "BIGINT"),
+        ("returned_money", "BIGINT"),
+    ],
+    "order_expired": [
+        ("open_order_id", "BIGINT"),
+        ("returned_quantity", "BIGINT"),
+        ("returned_money", "BIGINT"),
+    ],
+    "transferred": [
         ("ship_id", "BIGINT"),
         ("station_id", "BIGINT"),
         ("item_id", "BIGINT"),
         ("quantity", "BIGINT"),
-        ("payment", "BIGINT"),
+        ("direction", "VARCHAR"),
     ],
+    "docked": [("ship_id", "BIGINT"), ("system_id", "BIGINT"), ("station_id", "BIGINT")],
+    "undocked": [("ship_id", "BIGINT"), ("system_id", "BIGINT"), ("station_id", "BIGINT")],
     "station_consumed": [
         ("station_id", "BIGINT"),
         ("item_id", "BIGINT"),
@@ -346,7 +406,11 @@ def test_event_row_et_event_from_row_aller_retour_exact() -> None:
 
 
 def test_event_row_valeurs_a_plat_et_champs_absents_vides() -> None:
-    avec, sans = evenements_varies()[20:22]
+    varies = evenements_varies()
+    rang = next(
+        i for i, e in enumerate(varies) if isinstance(e.payload, events.LedgerEntryRecorded)
+    )
+    avec, sans = varies[rang : rang + 2]
     assert isinstance(avec.payload, events.LedgerEntryRecorded)
     table = events.event_table(avec)
     noms = [c.name for c in table.columns]
@@ -361,7 +425,7 @@ def test_event_row_valeurs_a_plat_et_champs_absents_vides() -> None:
         None
     ] * 4
     assert [vide[n] for n in noms if n.startswith("causation_id_")] == [None] * 3
-    derniere = evenements_varies()[23]
+    derniere = varies[rang + 2]
     assert isinstance(derniere.payload, events.LedgerEntryRecorded)
     sans_cause = dict(zip(noms, events.event_row(derniere), strict=True))
     assert [sans_cause[n] for n in noms if n.startswith("entry_cause_")] == [None] * 3

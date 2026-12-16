@@ -15,6 +15,13 @@ from fourx.core.ledger import (
 )
 from fourx.schema.ledger import AccountKind, LedgerEntry, Reason
 
+ZERO = (0,) * len(Reason)
+
+
+def par_motif(**montants: int) -> tuple[int, ...]:
+    """Les compteurs par motif, dans l'ordre de `Reason` : 0 sauf les motifs nommés."""
+    return tuple(montants.get(r.name, 0) for r in Reason)
+
 
 def registre() -> Ledger:
     ledger, _ = ouvrir(ledger_vide(), AccountKind.PERSONAL_WALLET, 1)
@@ -28,7 +35,7 @@ def test_registre_vide() -> None:
         (DESTRUCTION_ACCOUNT_ID, AccountKind.DESTRUCTION),
     ]
     assert ISSUANCE_ACCOUNT_ID == 1 and DESTRUCTION_ACCOUNT_ID == 2
-    assert ledger.issued_by_reason == (0, 0, 0) == ledger.destroyed_by_reason
+    assert ledger.issued_by_reason == ZERO == ledger.destroyed_by_reason
     assert ledger.tick_entries == ()
     assert all(c.balance == 0 and c.owner_id is None for c in ledger.accounts)
 
@@ -54,8 +61,8 @@ def test_vente_et_taxe() -> None:
     ledger = post(post(ledger, vente), taxe)
     assert [c.balance for c in ledger.accounts] == [-1500, 150, 1350]
     assert sum(c.balance for c in ledger.accounts) == 0
-    assert ledger.issued_by_reason == (1500, 0, 0)
-    assert ledger.destroyed_by_reason == (0, 150, 0)
+    assert ledger.issued_by_reason == par_motif(ITEM_SALE=1500)
+    assert ledger.destroyed_by_reason == par_motif(SALE_TAX=150)
     assert ledger.tick_entries == (vente, taxe)
     assert money_supply(ledger) == 1350
 
@@ -74,8 +81,8 @@ def test_ecriture_entre_portefeuilles_sans_compteur() -> None:
             debit_account_id=3, credit_account_id=4, amount=4, reason=Reason.ITEM_SALE, cause=None
         ),
     )
-    assert ledger.issued_by_reason == (10, 0, 0)
-    assert ledger.destroyed_by_reason == (0, 0, 0)
+    assert ledger.issued_by_reason == par_motif(ITEM_SALE=10)
+    assert ledger.destroyed_by_reason == ZERO
     assert compte(ledger, 3).balance == 6 and compte(ledger, 4).balance == 4
     assert money_supply(ledger) == 10
 
@@ -90,8 +97,8 @@ def test_masse_monetaire_compte_corporations_et_sequestres() -> None:
             Account(id=5, kind=AccountKind.ESCROW, owner_id=1, balance=25),
         ),
         tick_entries=(),
-        issued_by_reason=(0, 0, 0),
-        destroyed_by_reason=(0, 0, 0),
+        issued_by_reason=ZERO,
+        destroyed_by_reason=ZERO,
     )
     assert money_supply(ledger) == 55
 

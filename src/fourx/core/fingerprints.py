@@ -22,6 +22,8 @@ class Fingerprints(msgspec.Struct, frozen=True):
     ships: str
     ledger: str
     last_tick: str
+    open_orders: str = ""
+    hangars: str = ""
 
 
 def empreinte(valeur: object) -> str:
@@ -38,4 +40,6 @@ def fingerprints(state: State) -> Fingerprints:
         ships=empreinte(state.ships),
         ledger=empreinte(state.ledger),
         last_tick=empreinte(state.last_tick),
+        open_orders=empreinte((state.open_orders, state.next_order_id)),
+        hangars=empreinte(state.hangars),
     )

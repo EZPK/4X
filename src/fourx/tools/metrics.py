@@ -8,9 +8,17 @@ de prix, la vitesse de circulation, la part de l'argent inactif et l'inégalité
 Les rapports sont en pour mille, par une seule division entière finale sur des entiers positifs
 ou nuls ; une métrique dont le dénominateur est nul est « non mesurable » (`None`).
 
-Le compte débité est celui que l'argent quitte, le compte crédité celui qu'il rejoint. Dans la
-tranche 0, tout compte autre que l'émission et la destruction est un portefeuille personnel ; les
+Le compte débité est celui que l'argent quitte, le compte crédité celui qu'il rejoint. Tout
+compte autre que l'émission, la destruction et les séquestres est un portefeuille personnel ; les
 portefeuilles comptés sont ceux qui ont au moins une écriture.
+
+Le marché à files (docs/designs/niveau-2-j1-commerce.md, Technical Plan, point 8, amendement 1) :
+les taxes viennent des `OrderFilled` de vente, les achats aux stations des `OrderFilled` d'achat
+contre une station, les frais des écritures `ORDER_FEE` ; leur somme est la destruction attendue.
+L'indice de prix lit le prix du dernier `Trade` de chaque (station, minerai) : le prix d'un minerai
+est la moyenne de ces derniers prix. Un compte de séquestre est reconnu à ses écritures
+`ORDER_ESCROW` et `ESCROW_RELEASE` ; ces mouvements ne sont pas des sorties, et les séquestres
+restent dans la masse monétaire, mais pas dans l'inégalité ni dans l'argent inactif.
 """
 
 import sys
@@ -21,14 +29,30 @@ import msgspec
 
 from fourx.core.ledger import DESTRUCTION_ACCOUNT_ID, ISSUANCE_ACCOUNT_ID
 from fourx.core.tunables import Tunables
-from fourx.schema.events import Event, LedgerEntryRecorded, Purchase, Sale
-from fourx.schema.market import NOMBRE_DE_MINERAIS
+from fourx.schema.events import Event, LedgerEntryRecorded, OrderFilled, Trade
+from fourx.schema.ledger import Reason
+from fourx.schema.market import NOMBRE_DE_MINERAIS, Holder
+from fourx.schema.orders import Side
 from fourx.server.tunables_loader import load_tunables
 from fourx.tools.economy import MOTIFS, window_stats
 from fourx.tools.ranges import FENETRE, POUR_MILLE, idle_threshold_ticks
 from fourx.tools.segments import IncompleteRun, code_rules_version, read_events
 
 HORS_MASSE = (ISSUANCE_ACCOUNT_ID, DESTRUCTION_ACCOUNT_ID)
+SEQUESTRE = (Reason.ORDER_ESCROW, Reason.ESCROW_RELEASE)
+
+
+def _prix_par_minerai(
+    derniers: dict[tuple[int, int], int], minerais: Sequence[int]
+) -> dict[int, tuple[int, int]]:
+    """Par minerai, (somme des derniers prix de chaque station, nombre de stations), pour ceux
+    qui ont au moins une exécution."""
+    resultat: dict[int, tuple[int, int]] = {}
+    for (_, item_id), prix in sorted(derniers.items()):
+        if item_id in minerais:
+            somme, nombre = resultat.get(item_id, (0, 0))
+            resultat[item_id] = (somme + prix, nombre + 1)
+    return resultat
 
 
 class WindowMetrics(msgspec.Struct, frozen=True):
@@ -92,12 +116,12 @@ def compute(events: Iterable[Event], tunables: Tunables, same_rules: bool) -> Me
     fenetres = window_stats(evenements, FENETRE)
     minerais = range(1, NOMBRE_DE_MINERAIS + 1)
     sorties: dict[int, int] = {}
-    attendues: dict[int, int] = {}  # taxes et achats, par fenêtre
-    ventes: dict[int, dict[int, tuple[int, int]]] = {}
+    attendues: dict[int, int] = {}  # taxes, achats aux stations et frais, par fenêtre
     soldes: dict[int, int] = {}
+    sequestres: set[int] = set()
     derniere_ecriture: dict[int, int] = {}
     curseur = 0
-    derniers_prix: dict[int, tuple[int, int]] = {}
+    derniers_prix: dict[tuple[int, int], int] = {}
     base: dict[int, tuple[int, int]] | None = None
     sortie: list[WindowMetrics] = []
     for rang, stats in enumerate(fenetres):
@@ -106,26 +130,34 @@ def compute(events: Iterable[Event], tunables: Tunables, same_rules: bool) -> Me
             evenement = evenements[curseur]
             curseur += 1
             charge = evenement.payload
-            if isinstance(charge, Sale):
-                attendues[rang] = attendues.get(rang, 0) + charge.tax
-                paye, vendu = ventes.setdefault(rang, {}).get(charge.item_id, (0, 0))
-                ventes[rang][charge.item_id] = (paye + charge.payment, vendu + charge.quantity)
-            elif isinstance(charge, Purchase):
-                attendues[rang] = attendues.get(rang, 0) + charge.payment
+            if isinstance(charge, OrderFilled):
+                if charge.side is Side.SELL:
+                    attendues[rang] = attendues.get(rang, 0) + charge.tax
+                elif charge.counterparty is Holder.STATION:
+                    attendues[rang] = attendues.get(rang, 0) + charge.payment
+            elif isinstance(charge, Trade):
+                derniers_prix[(charge.station_id, charge.item_id)] = charge.price
             elif isinstance(charge, LedgerEntryRecorded):
                 entree = charge.entry
+                if entree.reason is Reason.ORDER_FEE:
+                    attendues[rang] = attendues.get(rang, 0) + entree.amount
+                if entree.reason is Reason.ORDER_ESCROW:
+                    sequestres.add(entree.credit_account_id)
+                elif entree.reason is Reason.ESCROW_RELEASE:
+                    sequestres.add(entree.debit_account_id)
                 for compte, signe in ((entree.debit_account_id, -1), (entree.credit_account_id, 1)):
                     if compte not in HORS_MASSE:
                         soldes[compte] = soldes.get(compte, 0) + signe * entree.amount
                         derniere_ecriture[compte] = evenement.tick
-                if entree.debit_account_id not in HORS_MASSE:
+                if entree.debit_account_id not in HORS_MASSE and entree.reason not in SEQUESTRE:
                     sorties[rang] = sorties.get(rang, 0) + entree.amount
-        derniers_prix.update(ventes.get(rang, {}))
-        if base is None and all(m in ventes.get(rang, {}) for m in minerais):
-            base = dict(ventes[rang])
+        par_minerai = _prix_par_minerai(derniers_prix, minerais)
+        if base is None and all(m in par_minerai for m in minerais):
+            base = par_minerai
+        portefeuilles = [c for c in sorted(soldes) if c not in sequestres]
         masse = stats.money_supply_end
         inactifs = sum(
-            soldes[c] for c in sorted(soldes) if fin - derniere_ecriture[c] > idle_threshold_ticks
+            soldes[c] for c in portefeuilles if fin - derniere_ecriture[c] > idle_threshold_ticks
         )
         sortie.append(
             WindowMetrics(
@@ -136,13 +168,11 @@ def compute(events: Iterable[Event], tunables: Tunables, same_rules: bool) -> Me
                 destroyed_by_reason=stats.destroyed_by_reason,
                 destruction_tax_gap=sum(stats.destroyed_by_reason) - attendues.get(rang, 0),
                 price_index=(
-                    indice(derniers_prix, base, minerais)
-                    if same_rules and base is not None
-                    else None
+                    indice(par_minerai, base, minerais) if same_rules and base is not None else None
                 ),
                 velocity=rapport(sorties.get(rang, 0), masse),
                 idle_share=rapport(inactifs, masse),
-                inequality=gini([soldes[c] for c in sorted(soldes)]),
+                inequality=gini([soldes[c] for c in portefeuilles]),
             )
         )
     masse_finale = sortie[-1].money_supply if sortie else 0

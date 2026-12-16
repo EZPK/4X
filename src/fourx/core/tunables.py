@@ -1,5 +1,6 @@
 """Réglages des règles (docs/designs/niveau-2-m1-noyau.md, Technical Plan, points 2 et 13 ;
-docs/designs/niveau-2-j1-commerce.md, « Interfaces » : la liste des objets et le prix).
+docs/designs/niveau-2-j1-commerce.md, « Interfaces » : la liste des objets et le prix ; « Interfaces
+(amendement 1) » : l'échelle des stations, les ordres en file, les PNJ).
 
 Les valeurs de M1 sont dans tunables.toml, donnée du paquet lue par le serveur.
 """
@@ -48,6 +49,14 @@ class Tunables(msgspec.Struct, frozen=True):
     consumption_bp: PointsDeBase  # part des stocks consommée, en points de base
     # Les minerais d'abord : l'identifiant d'un objet est son rang, à partir de 1.
     items: tuple[Item, ...]
+    # Le marché à files d'ordres (amendement 1 de J1).
+    ladder_steps: Positif  # offres de l'échelle d'une station, de chaque côté
+    ladder_block: Positif  # quantité d'une offre de l'échelle
+    order_fee_bp: Naturel  # frais de mise en file, en dix-millièmes de la valeur mise en file
+    order_durations: tuple[Positif, ...]  # durées permises d'un ordre, en ticks
+    max_open_orders: Positif  # ordres en file au plus, par acteur
+    hauler_count: Naturel  # PNJ transporteurs, comptés parmi les PNJ
+    npc_start_money: Naturel  # dotation d'un PNJ à sa création (réglage de développement)
 
     @property
     def price_rules(self) -> PriceRules:
@@ -81,3 +90,7 @@ class Tunables(msgspec.Struct, frozen=True):
             raise ValueError("systems_min est inférieur à deposits_max ou à stations_max")
         if self.max_neighbors < 2:
             raise ValueError("max_neighbors est inférieur à 2")
+        if not self.order_durations:
+            raise ValueError("order_durations est vide")
+        if self.hauler_count > self.npc_min:
+            raise ValueError("hauler_count dépasse npc_min")

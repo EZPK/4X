@@ -8,8 +8,8 @@ import pytest
 
 from fourx.core.state import State
 from fourx.core.step import step
-from fourx.schema.events import Event, MiningEnded, Sale, StationConsumed
-from fourx.schema.orders import Mine, Move, Sell
+from fourx.schema.events import Event, MiningEnded, OrderFilled, StationConsumed
+from fourx.schema.orders import Mine, Move
 from fourx.tools.invariants import (
     COMPTEUR_D_EMISSION,
     COMPTEUR_DE_DESTRUCTION,
@@ -18,15 +18,15 @@ from fourx.tools.invariants import (
     possede,
     read_violations,
 )
-from tests.aide_monde import GRAINE, REGLAGES, monde, ordre, station, vaisseau
+from tests.aide_monde import GRAINE, REGLAGES, monde, ordre, station, vaisseau, vente
 
 
 def partie() -> list[tuple[State, State, tuple[Event, ...]]]:
     """Le vaisseau 1 vend sa soute à la station ; le vaisseau 2 va miner ore_a. Chaque élément :
     (avant, après, événements du tick)."""
-    etat = monde((vaisseau(1, 1, system=1, cargo=(30, 0)), vaisseau(2, 2, system=1)))
+    etat = monde((vaisseau(1, 1, system=1, cargo=(30, 0), docked=1), vaisseau(2, 2, system=1)))
     ordres = {
-        0: lambda e: (ordre(e, 1, 1, Sell(ship_id=1, item_id=1, quantity=30)),),
+        0: lambda e: (ordre(e, 1, 1, vente(1, 1, 30)),),
         1: lambda e: (ordre(e, 2, 1, Move(ship_id=2, target_system_id=2)),),
         8: lambda e: (ordre(e, 2, 2, Mine(ship_id=2, ore_id=1)),),
     }
@@ -44,7 +44,7 @@ def test_aucune_violation_sur_une_partie_correcte() -> None:
     verificateur = InvariantChecker(ticks[0][0])
     for avant, apres, evenements in ticks:
         assert verificateur.check(avant, apres, evenements) == (), apres.tick
-    assert any(isinstance(e.payload, Sale) for _, _, ev in ticks for e in ev)
+    assert any(isinstance(e.payload, OrderFilled) for _, _, ev in ticks for e in ev)
     assert any(isinstance(e.payload, MiningEnded) for _, _, ev in ticks for e in ev)
     assert any(v.mined_since_start > 0 for _, apres, _ in ticks for v in apres.ships)
 
@@ -124,13 +124,13 @@ def test_soute_et_stock_negatifs() -> None:
             3,
             1,
             "biens non conservés, objet 1 : 30 au départ et extraits, "
-            "29 en soute, en station et consommés",
+            "29 en soute, en station, en hangar, en ordre de vente et consommés",
         ),
         Violation(
             3,
             1,
             "biens non conservés, objet 2 : 0 au départ et extraits, "
-            "-1 en soute, en station et consommés",
+            "-1 en soute, en station, en hangar, en ordre de vente et consommés",
         ),
     )
 
@@ -145,7 +145,7 @@ def test_biens_non_conserves() -> None:
             3,
             1,
             "biens non conservés, objet 1 : 30 au départ et extraits, "
-            "34 en soute, en station et consommés",
+            "34 en soute, en station, en hangar, en ordre de vente et consommés",
         ),
     )
 

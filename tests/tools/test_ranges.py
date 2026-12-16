@@ -38,9 +38,9 @@ def test_fourchettes_de_la_graine_1_avec_les_reglages_actuels() -> None:
         issued_by_reason=(1, plafond),
         destruction_tax_gap=(0, 0),
         price_index=(271, 3681),
-        velocity=(0, 250),
+        velocity=(0, 3780),
         idle_share=(0, 100),
-        inequality=(0, 100),
+        inequality=(0, 350),
         freshness=(0, 172_800),
     )
 
@@ -78,9 +78,22 @@ def test_bornes_de_l_indice_et_vitesse_sur_un_monde_de_test() -> None:
     en proportion : une unité à 15, taxe ⌈1,5⌉ = 2, net 13 (à 10 : taxe 1, net 9, 111 ‰)."""
     initial = monde()
     assert bornes_de_l_indice(initial, REGLAGES) == (1000, 1000)
-    assert vitesse_max(initial, REGLAGES) == 1000 * 2 // 13
+    assert vitesse_max(initial, 2, REGLAGES) == 1000 * 2 // 13
     sans_taxe = msgspec.structs.replace(REGLAGES, tax_rate_bp=0)
-    assert vitesse_max(initial, sans_taxe) == 0
+    assert vitesse_max(initial, 2, sans_taxe) == 0
+
+
+def test_plafond_de_la_vitesse_avec_frais_et_transporteur() -> None:
+    """Une station : pas de voyage du transporteur (b'_h = 0), donc B = 0. V = 2 × 501 × 100 × 15
+    = 1 503 000 ; frais de 100 et taxe de 1000 : O = ⌈1100 × V ÷ 10 000⌉ = 165 330 ; un mineur
+    sur deux PNJ, dotation 60 000 : ⌈1000 × 165 330 ÷ 60 000⌉ = 2756."""
+    reglages = msgspec.structs.replace(
+        REGLAGES, order_fee_bp=100, hauler_count=1, npc_start_money=60_000
+    )
+    assert vitesse_max(monde(), 2, reglages) == 2756
+    sans_dotation = msgspec.structs.replace(reglages, npc_start_money=0)
+    with pytest.raises(ValueError, match="aucune dotation de mineur"):
+        vitesse_max(monde(), 2, sans_dotation)
 
 
 def test_imports_de_ranges_limites() -> None:

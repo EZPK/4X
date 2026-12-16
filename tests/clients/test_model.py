@@ -26,19 +26,60 @@ from fourx.schema.events import (
     Event,
     MiningEnded,
     MiningStarted,
+    OrderFilled,
     Payload,
-    Purchase,
-    Sale,
 )
 from fourx.schema.ids import OrderId
+from fourx.schema.market import Holder
 from fourx.schema.observation import Observation
-from fourx.schema.orders import Buy, CreateCharacter, Mine, Move, OrderCategory, Sell
+from fourx.schema.orders import (
+    CancelOrder,
+    CreateCharacter,
+    Direction,
+    Dock,
+    Mine,
+    Move,
+    OrderCategory,
+    PlaceOrder,
+    Side,
+    Source,
+    Transfer,
+    Undock,
+)
 from fourx.schema.protocol import PROTOCOL_VERSION, SubmitOrders, TickUpdate
 from fourx.schema.results import OrderResult, RefusalCode
 from fourx.schema.visibility import Visibility
 from fourx.server.game import Game
 from fourx.server.tunables_loader import load_tunables
 from tests.aide_observation import ACTEUR, navire, observation
+
+
+def vend(item_id: int, quantite: int) -> PlaceOrder:
+    """La vente depuis la soute au premier niveau d'achat de la station 1 (prix fixes : ore_a
+    10, ore_b 15), de la plus courte durée des réglages de test."""
+    return PlaceOrder(
+        ship_id=1,
+        side=Side.SELL,
+        item_id=item_id,
+        quantity=quantite,
+        limit_price=1000 if item_id == 1 else 1500,
+        duration_ticks=100,
+        source=Source.CARGO,
+    )
+
+
+def execution(ship_id: int, side: Side, quantite: int, paiement: int, taxe: int) -> OrderFilled:
+    return OrderFilled(
+        ship_id=ship_id,
+        open_order_id=None,
+        station_id=1,
+        item_id=2,
+        side=side,
+        quantity=quantite,
+        payment=paiement,
+        tax=taxe,
+        counterparty=Holder.STATION,
+    )
 
 
 def mise_a_jour(obs: Observation) -> TickUpdate:
@@ -128,8 +169,26 @@ def test_un_refus_est_traduit_dans_l_historique() -> None:
     [
         (Move(ship_id=1, target_system_id=9), "déplacer vers system_9"),
         (Mine(ship_id=1, ore_id=2), "miner ore_b"),
-        (Sell(ship_id=1, item_id=1, quantity=30), "vendre 30 ore_a"),
-        (Buy(ship_id=1, item_id=2, quantity=5), "acheter 5 ore_b"),
+        (vend(1, 30), "vendre 30 ore_a"),
+        (
+            PlaceOrder(
+                ship_id=1,
+                side=Side.BUY,
+                item_id=2,
+                quantity=5,
+                limit_price=1500,
+                duration_ticks=100,
+                source=Source.CARGO,
+            ),
+            "acheter 5 ore_b",
+        ),
+        (Dock(ship_id=1, station_id=1), "s'amarrer à S1"),
+        (Undock(ship_id=1), "se désamarrer"),
+        (CancelOrder(ship_id=1, open_order_id=4), "annuler l'ordre 4"),
+        (
+            Transfer(ship_id=1, item_id=2, quantity=3, direction=Direction.LOAD),
+            "charger 3 ore_b",
+        ),
         (CreateCharacter(actor_kind=ActorKind.NPC), "créer un personnage npc"),
     ],
 )
@@ -143,27 +202,43 @@ def test_decrire(commande: object, attendu: str) -> None:
 def test_vendre_toute_la_cargaison_une_vente_apres_l_autre() -> None:
     modele = ClientModel(ACTEUR)
     assert modele.sell_all() is None
-    modele.on_update(mise_a_jour(observation((navire(system=1, cargo=(30, 70)),))))
-    assert commandes(modele.sell_all()) == [Sell(ship_id=1, item_id=2, quantity=70)]
-    vendu = observation((navire(system=1, cargo=(30, 0)),), resultats=(resultat(1),))
+    modele.on_update(mise_a_jour(observation((navire(system=1, cargo=(30, 70), docked=1),))))
+    assert commandes(modele.sell_all()) == [vend(2, 70)]
+    vendu = observation((navire(system=1, cargo=(30, 0), docked=1),), resultats=(resultat(1),))
     suivant = modele.on_update(mise_a_jour(vendu))
-    assert commandes(suivant) == [Sell(ship_id=1, item_id=1, quantity=30)]
+    assert commandes(suivant) == [vend(1, 30)]
     assert suivant is not None and suivant.orders[0].number == 2
-    fini = observation((navire(system=1),), resultats=(resultat(2),))
+    fini = observation((navire(system=1, docked=1),), resultats=(resultat(2),))
     assert modele.on_update(mise_a_jour(fini)) is None
     assert modele.pending == ()
 
 
+def test_vendre_sans_etre_amarre_s_amarre_d_abord() -> None:
+    modele = ClientModel(ACTEUR)
+    modele.on_update(mise_a_jour(observation((navire(system=1, cargo=(30, 70)),))))
+    assert commandes(modele.sell_all()) == [Dock(ship_id=1, station_id=1)]
+    amarre = observation((navire(system=1, cargo=(30, 70), docked=1),), resultats=(resultat(1),))
+    assert commandes(modele.on_update(mise_a_jour(amarre))) == [vend(2, 70)]
+
+
+def test_partir_ou_miner_amarre_se_desamarre_d_abord() -> None:
+    modele = ClientModel(ACTEUR)
+    modele.on_update(mise_a_jour(observation((navire(system=1, docked=1),))))
+    assert commandes(modele.move(2)) == [Undock(ship_id=1)]
+    parti = observation((navire(system=1),), resultats=(resultat(1),))
+    assert commandes(modele.on_update(mise_a_jour(parti))) == [Move(ship_id=1, target_system_id=2)]
+
+
 def test_a_quantites_egales_le_plus_petit_minerai_d_abord() -> None:
     modele = ClientModel(ACTEUR)
-    modele.on_update(mise_a_jour(observation((navire(system=1, cargo=(50, 50)),))))
-    assert commandes(modele.sell_all()) == [Sell(ship_id=1, item_id=1, quantity=50)]
+    modele.on_update(mise_a_jour(observation((navire(system=1, cargo=(50, 50), docked=1),))))
+    assert commandes(modele.sell_all()) == [vend(1, 50)]
 
 
 def test_une_seule_unite_se_vend_aussi() -> None:
     modele = ClientModel(ACTEUR)
-    modele.on_update(mise_a_jour(observation((navire(system=1, cargo=(1, 0)),))))
-    assert commandes(modele.sell_all()) == [Sell(ship_id=1, item_id=1, quantity=1)]
+    modele.on_update(mise_a_jour(observation((navire(system=1, cargo=(1, 0), docked=1),))))
+    assert commandes(modele.sell_all()) == [vend(1, 1)]
 
 
 def test_cargaison_vide_aucune_vente() -> None:
@@ -195,25 +270,23 @@ def test_un_autre_ordre_du_joueur_vide_la_file() -> None:
 
 def test_un_resultat_d_un_autre_ordre_ne_fait_pas_partir_la_vente_suivante() -> None:
     modele = ClientModel(ACTEUR)
-    modele.on_update(mise_a_jour(observation((navire(system=1, cargo=(30, 70)),))))
+    modele.on_update(mise_a_jour(observation((navire(system=1, cargo=(30, 70), docked=1),))))
     modele.send(Move(ship_id=1, target_system_id=2))
     modele.sell_all()
-    autre = observation((navire(system=1, cargo=(30, 70)),), resultats=(resultat(1),))
+    autre = observation((navire(system=1, cargo=(30, 70), docked=1),), resultats=(resultat(1),))
     assert modele.on_update(mise_a_jour(autre)) is None
-    vendu = observation((navire(system=1, cargo=(30, 0)),), resultats=(resultat(2),))
-    assert commandes(modele.on_update(mise_a_jour(vendu))) == [
-        Sell(ship_id=1, item_id=1, quantity=30)
-    ]
+    vendu = observation((navire(system=1, cargo=(30, 0), docked=1),), resultats=(resultat(2),))
+    assert commandes(modele.on_update(mise_a_jour(vendu))) == [vend(1, 30)]
 
 
 def test_des_echanges_partent_l_un_apres_l_autre_dans_l_ordre_recu() -> None:
     modele = ClientModel(ACTEUR)
-    modele.on_update(mise_a_jour(observation((navire(system=1, cargo=(30, 70)),))))
+    modele.on_update(mise_a_jour(observation((navire(system=1, cargo=(30, 70), docked=1),))))
     assert modele.trade(()) is None and modele.pending == ()
-    vente = Sell(ship_id=1, item_id=1, quantity=10)
-    achat = Buy(ship_id=1, item_id=2, quantity=5)
+    vente = vend(1, 10)
+    achat = msgspec.structs.replace(vend(2, 5), side=Side.BUY)
     assert commandes(modele.trade((vente, achat))) == [vente]
-    suite = observation((navire(system=1, cargo=(20, 70)),), resultats=(resultat(1),))
+    suite = observation((navire(system=1, cargo=(20, 70), docked=1),), resultats=(resultat(1),))
     assert commandes(modele.on_update(mise_a_jour(suite))) == [achat]
 
 
@@ -230,10 +303,8 @@ def test_sans_vaisseau_aucune_vente_ni_duree() -> None:
 
 def test_une_vente_dans_l_historique() -> None:
     modele = ClientModel(ACTEUR)
-    vente = evenement(Sale(ship_id=1, station_id=1, item_id=2, quantity=100, payment=1500, tax=150))
-    autre = evenement(
-        Sale(ship_id=2, station_id=1, item_id=2, quantity=5, payment=75, tax=8), acteur=2
-    )
+    vente = evenement(execution(1, Side.SELL, 100, 1500, 150))
+    autre = evenement(execution(2, Side.SELL, 5, 75, 8), acteur=2)
     modele.on_update(mise_a_jour(observation((navire(system=1),), evenements=(vente, autre))))
     assert modele.history == (
         HistoryEntry(7, HistoryKind.SALE, "vente : 100 ore_b, ¤  1500, taxe ¤  150"),
@@ -242,10 +313,8 @@ def test_une_vente_dans_l_historique() -> None:
 
 def test_un_achat_dans_l_historique() -> None:
     modele = ClientModel(ACTEUR)
-    achat = evenement(Purchase(ship_id=1, station_id=1, item_id=2, quantity=10, payment=150))
-    autre = evenement(
-        Purchase(ship_id=2, station_id=1, item_id=1, quantity=5, payment=50), acteur=2
-    )
+    achat = evenement(execution(1, Side.BUY, 10, 150, 0))
+    autre = evenement(execution(2, Side.BUY, 5, 50, 0), acteur=2)
     modele.on_update(mise_a_jour(observation((navire(system=1),), evenements=(achat, autre))))
     assert modele.history == (HistoryEntry(7, HistoryKind.SALE, "achat : 10 ore_b, ¤  150"),)
 
@@ -433,7 +502,8 @@ def test_trajet_de_jump_ticks_ticks_et_alerte_d_arrivee(partie: Game) -> None:
 
 
 def test_la_vente_suivante_entre_au_tick_suivant(partie: Game) -> None:
-    """Deux minerais à bord, à la station : deux ventes sur deux ticks qui se suivent."""
+    """Deux minerais à bord, dans le système de la station : l'amarrage, puis deux ventes, sur
+    trois ticks qui se suivent."""
     ident = partie.create_character(ActorKind.HUMAN)
     modele = ClientModel(ident)
     partie.attach(ident, modele)
@@ -446,6 +516,8 @@ def test_la_vente_suivante_entre_au_tick_suivant(partie: Game) -> None:
     message = modele.sell_all()
     assert message is not None
     connexion.submit(message)
+    partie.advance(1)
+    assert partie.state.ships[0].docked_station_id is not None
     partie.advance(1)
     assert partie.state.ships[0].cargo == (30, 0)
     partie.advance(1)

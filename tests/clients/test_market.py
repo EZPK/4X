@@ -20,8 +20,8 @@ from fourx.clients.market import (
 from fourx.schema.actors import Activity
 from fourx.schema.market import Item, PriceRules
 from fourx.schema.observation import Observation
-from fourx.schema.orders import Buy, Sell
-from tests.aide_observation import avec_stations, navire, observation
+from fourx.schema.orders import PlaceOrder, Side, Source
+from tests.aide_observation import avec_stations, carnets, navire, observation
 
 REGLES = PriceRules(high_bp=15_000, low_bp=5_000, full_stock=16_000)
 
@@ -32,17 +32,38 @@ def marche(
     systeme: int = 1,
     solde: int = 0,
     capacite: int = 1000,
+    amarre: int | None = None,
 ) -> Observation:
     """Deux stations, dans system_1 (prix de base 10 et 15) et system_3 (20 et 15)."""
-    obs = observation((navire(system=systeme, cargo=cargo, capacity=capacite),), solde=solde)
+    obs = observation(
+        (navire(system=systeme, cargo=cargo, capacity=capacite, docked=amarre),), solde=solde
+    )
     obs = avec_stations(obs, (1, (10, 15)), (3, (20, 15)))
+    stations = tuple(
+        msgspec.structs.replace(s, stocks=stock)
+        for s, stock in zip(obs.stations, stocks, strict=True)
+    )
+    publics = msgspec.structs.replace(obs.public_tunables, price_rules=REGLES)
     return msgspec.structs.replace(
-        obs,
-        stations=tuple(
-            msgspec.structs.replace(s, stocks=stock)
-            for s, stock in zip(obs.stations, stocks, strict=True)
-        ),
-        public_tunables=msgspec.structs.replace(obs.public_tunables, price_rules=REGLES),
+        obs, stations=stations, public_tunables=publics, books=carnets(stations, publics)
+    )
+
+
+def premier_niveau(obs: Observation, station_id: int, item_id: int, side: Side) -> int:
+    """Le prix du meilleur niveau du carnet observé, du côté que rencontre un ordre de `side`."""
+    carnet = next(b for b in obs.books if (b.station_id, b.item_id) == (station_id, item_id))
+    return (carnet.asks if side is Side.BUY else carnet.bids)[0].price
+
+
+def ordre_de_marche(obs: Observation, item_id: int, quantite: int, side: Side) -> PlaceOrder:
+    return PlaceOrder(
+        ship_id=1,
+        side=side,
+        item_id=item_id,
+        quantity=quantite,
+        limit_price=premier_niveau(obs, 1, item_id, side),
+        duration_ticks=100,
+        source=Source.CARGO,
     )
 
 
@@ -121,9 +142,10 @@ def test_vendre_au_plus_ce_qui_est_en_soute() -> None:
     saisie.select(obs, 1)
     saisie.change(obs, 100)
     assert saisie.total(obs) == proceeds(obs, 1, 1, 200) + proceeds(obs, 1, 2, 100)
+    # Chaque quantité tient dans le premier niveau d'achat de la station (1000 unités).
     assert saisie.orders(obs) == (
-        Sell(ship_id=1, item_id=1, quantity=200),
-        Sell(ship_id=1, item_id=2, quantity=100),
+        ordre_de_marche(obs, 1, 200, Side.SELL),
+        ordre_de_marche(obs, 2, 100, Side.SELL),
     )
     saisie.switch()
     assert saisie.buying and saisie.quantities == {}
@@ -142,7 +164,7 @@ def test_acheter_selon_le_stock_la_place_et_l_argent() -> None:
     saisie.item_id = 2
     saisie.change(obs, 100)
     assert saisie.total(obs) == 750 and saisie.limit(obs, 2) == 100 + 20
-    assert saisie.orders(obs) == (Buy(ship_id=1, item_id=2, quantity=100),)
+    assert saisie.orders(obs) == (ordre_de_marche(obs, 2, 100, Side.BUY),)
     # Il reste 150 d'argent, et 900 unités de place.
     assert saisie.limit(obs, 1) == 30
     assert saisie.limit(marche(plein, solde=100_000, cargo=(0, 850)), 1) == 50

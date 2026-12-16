@@ -15,8 +15,8 @@ def test_champs_de_version() -> None:
 
 
 def test_valeurs_de_version() -> None:
-    assert snapshot.SNAPSHOT_SCHEMA_VERSION == 2
-    assert events.EVENT_SCHEMA_VERSION == 1
-    assert protocol.PROTOCOL_VERSION == 3
+    assert snapshot.SNAPSHOT_SCHEMA_VERSION == 3
+    assert events.EVENT_SCHEMA_VERSION == 2
+    assert protocol.PROTOCOL_VERSION == 4
     assert protocol.NOMINAL_TICK_PERIOD_S == 3.0
-    assert version.RULES_REVISION == 2
+    assert version.RULES_REVISION == 3

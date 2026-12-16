@@ -7,7 +7,7 @@ import msgspec
 from fourx.policies.gain import Destination, best_deposit, best_station, net_amount
 from fourx.schema.market import PriceRules
 from fourx.schema.observation import Observation, SystemView
-from tests.aide_observation import avec_stations, navire, observation
+from tests.aide_observation import avec_stations, carnets, navire, observation
 
 ISOLE = (
     SystemView(id=1, neighbors=(2,)),
@@ -32,8 +32,11 @@ def test_montant_net_selon_le_stock_de_l_objet() -> None:
     publics = msgspec.structs.replace(
         obs.public_tunables, price_rules=PriceRules(high_bp=15_000, low_bp=5_000, full_stock=100)
     )
-    obs = msgspec.structs.replace(obs, public_tunables=publics)
     station = msgspec.structs.replace(obs.stations[0], stocks=(100, 0))
+    # Le montant se lit dans le carnet observé, construit sur le stock de la station.
+    obs = msgspec.structs.replace(
+        obs, public_tunables=publics, stations=(station,), books=carnets((station,), publics)
+    )
     # Stock plein : 50 % de 10, soit 500 pour 100 unités, moins une taxe de 50.
     assert net_amount(obs, station, 1, 100) == 450
 

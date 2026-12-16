@@ -18,7 +18,17 @@ from fourx.schema.actors import Activity, ActorKind
 from fourx.schema.ids import OrderId
 from fourx.schema.market import PriceRules
 from fourx.schema.observation import DepositView, Observation, SystemView
-from fourx.schema.orders import Buy, Command, CreateCharacter, Mine, Move, Sell
+from fourx.schema.orders import (
+    Command,
+    CreateCharacter,
+    Direction,
+    Mine,
+    Move,
+    PlaceOrder,
+    Side,
+    Source,
+    Transfer,
+)
 from fourx.schema.results import OrderResult, RefusalCode
 from tests.aide_observation import ACTEUR, avec_stations, navire, observation
 
@@ -198,9 +208,21 @@ def test_cargaison_pleine_nomme_la_station_la_plus_proche() -> None:
     assert texte == "cargaison pleine : allez vendre ; la station la plus proche est S1 (1 saut)"
 
 
+def ordre_de_marche(side: Side, item_id: int, quantite: int) -> PlaceOrder:
+    return PlaceOrder(
+        ship_id=1,
+        side=side,
+        item_id=item_id,
+        quantity=quantite,
+        limit_price=1000,
+        duration_ticks=100,
+        source=Source.CARGO,
+    )
+
+
 def test_pas_de_station_ici() -> None:
     obs = observation((navire(system=3, cargo=(0, 10)),))
-    commande = Sell(ship_id=1, item_id=2, quantity=10)
+    commande = ordre_de_marche(Side.SELL, 2, 10)
     assert refusal_text(refus(RefusalCode.NOT_AT_STATION), commande, obs) == (
         "pas de station ici ; la plus proche est S1, dans system_1 (2 sauts)"
     )
@@ -213,15 +235,15 @@ def test_pas_de_station_ici() -> None:
 def test_aucune_station_accessible() -> None:
     obs = msgspec.structs.replace(observation((navire(system=3),)), stations=())
     with pytest.raises(ValueError, match="^aucune station accessible depuis le vaisseau$"):
-        refusal_text(refus(RefusalCode.NOT_AT_STATION), Sell(ship_id=1, item_id=1, quantity=1), obs)
+        refusal_text(refus(RefusalCode.NOT_AT_STATION), ordre_de_marche(Side.SELL, 1, 1), obs)
 
 
 def test_quantite_superieure_a_la_cargaison() -> None:
     obs = observation((navire(system=1, cargo=(30, 4)),))
-    commande = Sell(ship_id=1, item_id=2, quantity=10)
+    commande = ordre_de_marche(Side.SELL, 2, 10)
     texte = refusal_text(refus(RefusalCode.QUANTITY_EXCEEDS_CARGO), commande, obs)
     assert texte == "quantité supérieure à la cargaison (4 à bord)"
-    commande = Sell(ship_id=1, item_id=1, quantity=31)
+    commande = ordre_de_marche(Side.SELL, 1, 31)
     texte = refusal_text(refus(RefusalCode.QUANTITY_EXCEEDS_CARGO), commande, obs)
     assert texte == "quantité supérieure à la cargaison (30 à bord)"
 
@@ -231,10 +253,10 @@ def test_quantite_superieure_a_la_cargaison() -> None:
     [
         (RefusalCode.ALREADY_THERE, Mine(ship_id=1, ore_id=1)),
         (RefusalCode.NO_DEPOSIT_FOR_ORE, Move(ship_id=1, target_system_id=2)),
-        (RefusalCode.DEPOSIT_EMPTY, Sell(ship_id=1, item_id=1, quantity=1)),
+        (RefusalCode.DEPOSIT_EMPTY, ordre_de_marche(Side.SELL, 1, 1)),
         (RefusalCode.QUANTITY_EXCEEDS_CARGO, Mine(ship_id=1, ore_id=1)),
-        (RefusalCode.QUANTITY_EXCEEDS_CARGO, Sell(ship_id=1, item_id=3, quantity=1)),
-        (RefusalCode.QUANTITY_EXCEEDS_CARGO, Sell(ship_id=1, item_id=0, quantity=1)),
+        (RefusalCode.QUANTITY_EXCEEDS_CARGO, ordre_de_marche(Side.SELL, 3, 1)),
+        (RefusalCode.QUANTITY_EXCEEDS_CARGO, ordre_de_marche(Side.SELL, 0, 1)),
     ],
 )
 def test_refus_sans_rapport_avec_la_commande(code: RefusalCode, commande: Command) -> None:
@@ -274,19 +296,49 @@ def test_prix_affiches_avec_ou_sans_centimes() -> None:
 
 def test_refus_d_un_achat() -> None:
     obs = observation((navire(system=1, cargo=(0, 100)),))
-    achat = Buy(ship_id=1, item_id=1, quantity=10)
+    achat = ordre_de_marche(Side.BUY, 1, 10)
     textes = {
         RefusalCode.UNKNOWN_ITEM: "cet objet n'existe pas",
-        RefusalCode.STOCK_TOO_LOW: "la station n'en a pas assez",
         RefusalCode.INSUFFICIENT_FUNDS: "pas assez d'argent",
         RefusalCode.CARGO_FULL: "pas assez de place en soute",
     }
     assert {code: refusal_text(refus(code), achat, obs) for code in textes} == textes
 
 
+def test_pas_a_quai() -> None:
+    obs = observation((navire(system=1, cargo=(0, 10)),))
+    commande = ordre_de_marche(Side.SELL, 2, 10)
+    assert refusal_text(refus(RefusalCode.NOT_AT_STATION), commande, obs) == (
+        "vaisseau pas à quai : amarrez-vous d'abord"
+    )
+
+
+def test_decharger_plus_que_la_cargaison() -> None:
+    obs = observation((navire(system=1, cargo=(0, 4), docked=1),))
+    commande = Transfer(ship_id=1, item_id=2, quantity=10, direction=Direction.UNLOAD)
+    texte = refusal_text(refus(RefusalCode.QUANTITY_EXCEEDS_CARGO), commande, obs)
+    assert texte == "quantité supérieure à la cargaison (4 à bord)"
+
+
+def test_refus_du_marche_a_files() -> None:
+    obs = observation((navire(system=1, docked=1),))
+    commande = ordre_de_marche(Side.BUY, 1, 10)
+    textes = {
+        RefusalCode.SHIP_DOCKED: "vaisseau à quai : désamarrez d'abord",
+        RefusalCode.UNKNOWN_STATION: "pas de cette station dans ce système",
+        RefusalCode.UNKNOWN_ORDER: "cet ordre n'est plus en file",
+        RefusalCode.NOT_ORDER_OWNER: "cet ordre n'est pas le vôtre",
+        RefusalCode.TOO_MANY_ORDERS: "trop d'ordres en file",
+        RefusalCode.UNKNOWN_DURATION: "durée d'ordre inconnue",
+        RefusalCode.PRICE_NOT_POSITIVE: "prix nul ou négatif",
+        RefusalCode.QUANTITY_EXCEEDS_HANGAR: "quantité supérieure au contenu du hangar",
+    }
+    assert {code: refusal_text(refus(code), commande, obs) for code in textes} == textes
+
+
 def test_chaque_code_a_un_texte() -> None:
     """Aucun code de RefusalCode n'est oublié : chacun a son cas dans les tests ci-dessus."""
-    assert len(RefusalCode) == 21
+    assert len(RefusalCode) == 28
 
 
 # --- L'aide (amendement 2, Technical Plan, point 7 ter)
