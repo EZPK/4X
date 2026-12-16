@@ -8,3 +8,4 @@ marche.feature::Consulté de loin, le marché d'un objet montre les stations de 
 marche.feature::L'historique d'un objet dans une station se construit à partir des exécutions
 marche.feature::Les PNJ jouent chaque ordre nouveau du marché
 marche.feature::Un objet ajouté aux seuls réglages a un carnet dans chaque station, s'achète, se charge et se revend ailleurs
+observabilite.feature::Le domaine économie et jeu passe au rouge quand la partie générée viole un invariant, quand elle est incomplète, ou quand la construction a échoué en la jouant
