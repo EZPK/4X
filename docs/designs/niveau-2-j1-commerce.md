@@ -332,7 +332,7 @@ Chaque vaisseau gagne la **station où il est amarré**, s'il l'est. L'état gag
 1. phase des déplacements : les désamarrages, puis les déplacements, puis les amarrages, chacun par identifiant de vaisseau ;
 2. phase du minage, comme à J1 ;
 3. phase des échanges : les annulations, puis les transferts, chacun par identifiant de vaisseau ; puis les ordres de marché, un par un, dans l'ordre que J1 emploie déjà pour les échanges : le tirage à clé de motif `commerce`, avec le vaisseau pour entité, puis l'identifiant du vaisseau. La position dans ce tirage est le **rang de départage** de l'ordre ;
-4. phase du règlement : le budget d'actions, la reconstitution des gisements, la consommation des stations, puis le **rapprochement des stations** (ci-dessous), puis les expirations, par identifiant d'ordre. Le tick d'expiration d'un ordre est le tick de son arrivée plus sa durée ; l'ordre expire au règlement de ce tick, après le rapprochement des stations, qui peut encore l'exécuter.
+4. phase du règlement : le budget d'actions, la reconstitution des gisements, la consommation des stations, puis le **rapprochement des stations** (ci-dessous), puis les expirations, par identifiant d'ordre. Le tick d'arrivée d'un ordre est le tick que produit le `step` qui l'examine, celui que porte son identifiant (`OrderId.tick`). Le tick d'expiration d'un ordre est le tick de son arrivée plus sa durée ; un ordre de 100 ticks arrivé au tick 4 expire au règlement du tick 104 ; l'ordre expire au règlement de ce tick, après le rapprochement des stations, qui peut encore l'exécuter.
 
 **Le rapprochement d'un ordre de marché.** L'ordre rencontre la file opposée de sa station et de son objet, échelle de la station comprise. Il *rencontre* une offre quand son prix limite l'atteint : au moins égal pour un achat, au plus égal pour une vente. La priorité va au meilleur prix ; à prix égal, l'échelle de la station passe avant les ordres des acteurs, puis le tick d'arrivée le plus ancien, puis le rang de départage. Chaque exécution se fait **au prix de l'offre déjà présente**. Un ordre ne rencontre jamais un ordre du même acteur : il passe à l'offre suivante. Ce qui reste entre dans la file, avec son tick d'arrivée, son rang de départage et son tick d'expiration.
 
@@ -406,6 +406,8 @@ Deux politiques, chacune dans `policies`. Chaque PNJ suit l'une d'elles. Le nomb
 
   Il ne peut ni annuler ni charger de loin : l'annulation et le transfert demandent d'être à quai (point 3).
 
+  **(précisé au point 8 quinquies)** Sans mémoire, le pas 1 annulerait au tick suivant la vente que le pas 3 vient de placer. Le transporteur n'annule donc que ses ventes arrivées avant le tick de l'observation (`arrival_tick` plus petit que le tick observé), et, amarré à une station où une de ses ventes est arrivée au tick observé, il se désamarre d'abord. Au pas 4, une station A où il a déjà un ordre d'achat en file pour le même objet est écartée : sinon il y repasserait un second achat. Sans mémoire, il ne connaît plus B une fois chargé : avec de la marchandise en soute, sa station de vente est celle dont les offres d'achat observées paient le plus pour l'objet le plus abondant de sa soute, taxe déduite, puis la plus proche, puis le plus petit identifiant ; il y va, s'amarre, et place sa vente au prix de la meilleure offre d'achat observée. Amarré sans rien à faire (aucune vente, aucun voyage, ou portefeuille insuffisant), il se désamarre ; hors de toute station, il n'envoie aucun ordre.
+
 ### 7. L'écran
 
 Maquettes validées par le propriétaire le 2026-12-04 : [le marché](./maquettes/marche-j1.png) et [la fenêtre d'analyse](./maquettes/analyse-j1.png). Leurs chiffres sont des exemples, calculés avec d'anciens réglages.
@@ -464,7 +466,21 @@ Les règles, l'instantané, le journal des ordres, les événements, le protocol
   | croissance de la masse monétaire | la borne de J1 ; la fenêtre où les PNJ sont créés y ajoute leurs dotations | obligatoire |
   | destruction | égale aux taxes, aux achats aux stations et aux frais de mise en file de la fenêtre : l'écart `destruction_tax_gap` compte les trois, et sa fourchette reste de 0 à 0 | obligatoire |
   | part du temps où le stock d'un objet est plein | inchangée : au plus 25 % | obligatoire |
-  | indice de prix, vitesse de circulation, argent inactif, inégalité | inchangées | page d'accueil |
+  | indice de prix, argent inactif | inchangées | page d'accueil |
+  | vitesse de circulation | **(corrigé au point 8 quinquies)** de 0 au plafond calculé ci-dessous | page d'accueil |
+  | inégalité | **(corrigé au point 8 quinquies)** de 0 à 350 ‰ | page d'accueil |
+
+  **Corrections du point 8 quinquies (décisions du propriétaire, 2026-12-16), après la mesure du plan détaillé :**
+
+  - **Inégalité.** La fourchette de M2, de 0 à 100 ‰, supposait des PNJ qui gagnent à peu près autant. Avec le marché à files et deux rôles de PNJ, le coefficient de Gini des portefeuilles en sort sur toutes les fenêtres : de 162 à 330 ‰ sur 10 graines ; de 66 à 132 ‰ sans transporteur (graines 1 à 3, 30 000 ticks), contre 6 à 76 ‰ avant le marché à files. La cause de l'écart entre mineurs n'est pas isolée. La fourchette devient 0 à 350 ‰. Le transporteur perd de l'argent (environ 52 000 au bout de 30 000 ticks, pour une dotation de 60 000) : c'est un point à suivre, pas un défaut de l'objectif 9.
+  - **Vitesse.** La borne de M2 supposait que la taxe était la seule sortie des portefeuilles. Les achats du transporteur, les paiements entre acteurs et les frais en sortent aussi (mesuré : 291 et 328 ‰ sur la première fenêtre de deux graines, pour une borne de 250 ‰). Le plafond devient une borne calculée, comme l'émission. Notations du niveau 2 de M1 (plan détaillé, point 27 : N, Q, p_max, W, J) et du plan détaillé de ce document, point 8 quinquies (H, s_min, b′_h), avec V la borne d'émission, B = H × b′_h × Q × p_max les achats des transporteurs d'une fenêtre, t = `tax_rate_bp`, f = `order_fee_bp` et G = `npc_start_money` :
+    - sorties des portefeuilles d'une fenêtre, au plus O = B + ⌈(t + f) × (V + B) ÷ 10 000⌉ ;
+    - masse de fin de fenêtre, au moins (N − H) × G ;
+    - plafond : le plus grand de la borne de M2 et de ⌈1000 × O ÷ ((N − H) × G)⌉ ; sans transporteur ni frais, la borne de M2 ; si (N − H) × G est nul alors qu'il y a un transporteur ou des frais, le calcul s'arrête avec une erreur, sans valeur par défaut ;
+    - hypothèses : seuls des PNJ jouent (les achats d'un humain ou d'un joueur IA ne sont pas comptés) ; un transporteur achète au plus Q unités par voyage, à au plus p_max ; une unité entre en file au plus une fois par cycle ; un mineur ne descend pas sous sa dotation. Cette dernière hypothèse peut tomber sans défaut du code : une vente qui entre en file paie des frais, et si elle expire, ses objets restent au hangar, d'où le mineur ne vend pas ;
+    - O est une borne à l'arrondi près : la taxe est arrondie vers le haut à chaque groupe d'exécutions ou à chaque `Trade`, et les frais à chaque mise en file, soit moins d'une unité par événement, contre une sortie de l'ordre de 10⁵ par fenêtre ;
+    - le plafond est lâche (3 780 ‰ sur la graine 1, de 2 377 à 8 280 ‰ sur les graines 1 à 10, pour 328 ‰ mesurés au plus haut) : il ne signale qu'un emballement. Il devra être revu quand les PNJ partiront sans dotation (décision B2).
+  - **Croissance de la masse monétaire.** `tools/ranges.py` garde la fourchette de 0 à la borne d'émission, sans les dotations : `tests/observabilite/test_bornes_m1.py` exige l'égalité avec la borne d'émission. Les dotations ne sont ajoutées que dans `tests/economie/bornes.py`. Sur la partie générée, la première fenêtre (croissance de 600 280 sur la graine 1) reste sous la borne (1 748 000).
 
 - **Durée de la partie de référence :** le monde ne change pas ; la durée est mesurée avant la fusion des tests protégés (plan détaillé, point 8 quinquies).
 
@@ -666,7 +682,7 @@ Le plan suit le circuit des pull requests de `CLAUDE.md`. Les contrôles obligat
 
 **Difficulté principale :** des tests protégés emploient les noms actuels (`ore_prices`, `Sell.ore_id`, `ORE_SALE`), et une pull request de fonctionnalité ne peut pas les modifier. Les points 3 et 4 les rendent donc valables avant et après le changement. L'agent de code les essaie sur une branche locale du point 5, avant de demander leur fusion.
 
-**(amendement 1)** Le plan de J1 reste en vigueur pour les points 1 à 8, livrés. Les actions de l'amendement s'insèrent entre les points 8 et 9 : elles sont numérotées de 8 bis à 8 nonies, dans les paliers 3 bis à 3 quater. Le point 9 est précisé. Le circuit des pull requests de `CLAUDE.md` s'applique. Un fichier cité sans dossier est dans le même dossier que le précédent.
+**(amendement 1)** Le plan de J1 reste en vigueur pour les points 1 à 8, livrés. Les actions de l'amendement s'insèrent entre les points 8 et 9 : elles sont numérotées de 8 bis à 8 nonies, dans les paliers 3 bis à 3 quater ; le point 8 quater bis est ajouté au point 8 quinquies. Le point 9 est précisé. Le circuit des pull requests de `CLAUDE.md` s'applique. Un fichier cité sans dossier est dans le même dossier que le précédent.
 
 **Difficulté principale de l'amendement :** des tests protégés emploient des noms que l'amendement retire (`Sell`, `Buy`, `Sale`, `Purchase`, `STOCK_TOO_LOW`), et font vendre des vaisseaux qui ne sont pas amarrés. Une pull request de fonctionnalité ne peut pas les modifier. Quatre moyens les gardent valables avant et après le changement :
 - les champs nouveaux de l'état et des empreintes ont une valeur par défaut (Technical Plan, point 3) : les états que ces tests construisent restent valables ;
@@ -792,7 +808,7 @@ Sont refusés au chargement, en plus des contrôles de J1 : `ladder_steps` ou `l
 | `CancelOrder` | `cancel_order` | `ship_id`, `open_order_id` |
 | `Transfer` | `transfer` | `ship_id`, `item_id`, `quantity`, `direction` |
 
-Les énumérations suivent la forme d'`ActorKind` : `Side` (`BUY = "buy"`, `SELL = "sell"`) ; `Source` (`CARGO = "cargo"`, `HANGAR = "hangar"`) ; `Direction` (`LOAD = "load"` : du hangar vers la soute ; `UNLOAD = "unload"` : l'inverse) ; `Holder` (`STATION = "station"`, `HUMAN = "human"`, `AI_PLAYER = "ai_player"`, `NPC = "npc"`).
+Les énumérations suivent la forme d'`ActorKind`. `Side` (`BUY = "buy"`, `SELL = "sell"`), `Source` (`CARGO = "cargo"`, `HANGAR = "hangar"`) et `Direction` (`LOAD = "load"` : du hangar vers la soute ; `UNLOAD = "unload"` : l'inverse) sont dans `schema/orders.py` ; `Holder` (`STATION = "station"`, `HUMAN = "human"`, `AI_PLAYER = "ai_player"`, `NPC = "npc"`) est dans `schema/market.py`.
 
 **Les refus** (`schema/results.py`). Ajoutés : `SHIP_DOCKED`, `UNKNOWN_STATION`, `UNKNOWN_ORDER`, `NOT_ORDER_OWNER`, `TOO_MANY_ORDERS`, `UNKNOWN_DURATION`, `PRICE_NOT_POSITIVE`, `QUANTITY_EXCEEDS_HANGAR`. `STOCK_TOO_LOW` disparaît : un achat plus grand que l'offre s'exécute en partie, et le reste attend.
 
@@ -855,11 +871,13 @@ Enveloppe : pour `Trade`, `actor_id`, `actor_kind`, `policy_id`, `policy_version
 | Fonction | Signature et rôle |
 | :-- | :-- |
 | `ladder` | `ladder(station, item_id, tunables) -> tuple[tuple[Offer, ...], tuple[Offer, ...]]` : l'échelle d'achat et de vente, par `station_bids` et `station_asks` |
-| `match` | `match(state, incoming: Incoming) -> tuple[tuple[Fill, ...], int]`. `Incoming` porte l'acteur et le vaisseau, ou la station, puis le côté, l'objet, la station, la quantité et le prix limite. `Fill` porte la contrepartie (identifiant d'un ordre en file, ou la station), la quantité et le prix. L'entier rendu est le reste. Elle ne modifie pas l'état. Au règlement, le reste de l'échelle d'une station n'entre pas en file |
+| `match` | `match(state, incoming: Incoming, tunables: Tunables) -> tuple[tuple[Fill, ...], int]` (**corrigé au point 8 quinquies** : l'échelle d'une station se calcule avec les réglages). `Incoming` porte l'acteur et le vaisseau, ou la station, puis le côté, l'objet, la station, la quantité et le prix limite. `Fill` porte la contrepartie (identifiant d'un ordre en file, ou la station), la quantité et le prix. L'entier rendu est le reste. Elle ne modifie pas l'état. Au règlement, le reste de l'échelle d'une station n'entre pas en file |
 | `fee` | `fee(queued_quantity, limit_price, tunables) -> int` : appelle `order_fee` |
 | `expired` | `expired(state, tick) -> tuple[OpenOrder, ...]` : les ordres dont le tick d'expiration vaut `tick` |
 | `transfer` | `transfer(state, ship, item_id, quantity, direction) -> State` |
 | `dock`, `undock` | `dock(state, ship, station_id) -> State`, `undock(state, ship) -> State` |
+
+**(ajouté au point 8 quinquies)** `carnets(state, tunables) -> tuple[BookView, ...]`, dans `core/observe.py` et non dans `core/market/` : les carnets de chaque station et de chaque objet, dans l'ordre des identifiants. `observe(state, actor_id, tunables, books=None)` les reçoit déjà calculés, ou les calcule. Les carnets sont publics : le serveur les calcule une fois par tick pour toutes les vues. Sans cela, la partie générée était environ cinq fois plus lente (5 000 ticks : 2,7 s au lieu de 13 s, sous profileur).
 
 **Les politiques** (`policies/`) :
 
@@ -876,7 +894,7 @@ La constante du transporteur a un nom distinct, parce que `.github/scripts/versi
 | :-- | :-- |
 | `layout.SCREENS` | la liste des cadres de chaque écran (carte, marché, station) : nom, colonne, ligne, largeur, hauteur |
 | `units.THINGS` | dictionnaire à côté d'`ICONES` et de `SYMBOLES_SIMPLES` : pour chaque type d'élément de la carte (système, vaisseau, station, gisement), le couple (glyphe, symbole simple) ; `choisir_symboles` le lit aussi |
-| `market.books_for(observation, item_id) -> tuple[StationBook, ...]` | `StationBook` : `station_id`, `best_bid` (meilleure offre d'achat, la plus haute), `bid_quantity`, `best_ask` (meilleure offre de vente, la plus basse), `ask_quantity`, `last_price`, `travel_ticks`, chacun `None` s'il manque ; de la plus proche à la plus lointaine |
+| `market.books_for(observation, item_id) -> tuple[StationBook, ...]` | `StationBook` : `station_id`, `best_bid` (meilleure offre d'achat, la plus haute), `bid_quantity`, `best_ask` (meilleure offre de vente, la plus basse), `ask_quantity`, `last_price`, `travel_ticks`, chacun `None` s'il manque ; de la plus proche à la plus lointaine, puis par identifiant de station ; la meilleure offre d'un côté est le premier niveau du carnet observé ; `travel_ticks` vaut le nombre de sauts × `jump_ticks` |
 | `market.draft_order(observation, ship, side, item_id, quantity, limit_price, duration) -> Draft` | ce qui se passerait si personne d'autre n'échangeait au même tick : `filled_now`, `average_price`, `queued`, `fee`, `amount` (payé ou reçu), `wallet_after` |
 | `ClientModel.dock(station_id)`, `undock()`, `place(side, item_id, quantity, limit_price, duration_ticks, source)`, `cancel(open_order_id)`, `transfer(item_id, quantity, direction)` | rendent `SubmitOrders` ; les champs sont ceux des ordres, sans `ship_id` ; `ClientModel.trade` disparaît ; le modèle reconnaît ses exécutions par les `OrderFilled` et leur `ship_id` |
 | `ClientModel.sell_all()` | si le vaisseau n'est pas amarré, met d'abord `Dock` en file ; puis un `PlaceOrder` de vente par objet, le plus gros d'abord, un par tick, au plus bas niveau d'achat du carnet observé qu'il faut atteindre pour tout vendre, de la plus courte durée, depuis la soute |
@@ -1112,26 +1130,42 @@ Une seule pull request, pour ne régénérer les références et monter les vers
   | `montant(payload)` (nouvelle) | le champ `payment` |
   | `a_quai(etat, vaisseau)` (nouvelle) | pour un état construit à la main : l'état où le vaisseau est amarré à la station de son système, quand le code déclare `Dock` ; l'état inchangé sinon, ou dans un système sans station |
   | `amarrer(serveur, acteur)` (nouvelle) | dans une partie jouée par le serveur : si le code déclare `Dock` et que le vaisseau n'est pas amarré, envoie `Dock` vers la station de son système, puis joue 1 tick |
-  | `construire_tunables` | ajoute, quand `Tunables` déclare les réglages nouveaux, leurs valeurs de test (comme `MARCHE_DE_TEST` pour J1) : `order_fee_bp` = 0 (frais nuls, pour que les montants des scénarios de J1 ne changent pas), `order_durations` = (100, 28800, 86400, 201600), `ladder_steps` = 5, `ladder_block` = 1000, `max_open_orders` = 50, `hauler_count` = 0, `npc_start_money` = 0 |
+  | `echange_de_vente(item_id, quantity, price)` (nouvelle) | `None` avec les noms de J1 ; sinon le `Trade` public qui accompagne `evenement_de_vente` (un PNJ vend à la station 1, `price` × 100) : l'indice de prix lit les `Trade`, et les scénarios d'observabilité construisent leurs ventes à la main |
+  | `station(tunables, ident, system_id, stocks)` | un objet sans stock donné prend son `start_stock`, s'il le déclare |
+  | `construire_tunables` | accepte, dans les objets ajoutés, un quatrième terme : le `start_stock` de l'objet ; ajoute, quand `Tunables` déclare les réglages nouveaux, leurs valeurs de test (comme `MARCHE_DE_TEST` pour J1) : `order_fee_bp` = 0 (frais nuls, pour que les montants des scénarios de J1 ne changent pas), `order_durations` = (100, 28800, 86400, 201600), `ladder_steps` = 5, `ladder_block` = 1000, `max_open_orders` = 50, `hauler_count` = 0, `npc_start_money` = 0 |
 
 - `tests/scenarios/steps/steps_partie.py` (Modify) : `vente_du_proprietaire`, `autre_ne_voit_pas` et `vente_du_pnj` remplacent `isinstance(e.payload, events.Sale)` par `compat_j1.est_vente(e.payload)`. Dans `autre_ne_voit_pas`, le `Trade` public n'est pas une vente du propriétaire : le scénario « aucune mise à jour de l'autre acteur ne montre la vente du propriétaire » garde son texte et son sens. L'étape « le propriétaire ordonne à son vaisseau de vendre toute sa cargaison » appelle `compat_j1.amarrer`, puis envoie `compat_j1.ordre_de_vente`.
 - `tests/scenarios/steps/steps_ecrans.py` (Modify) : `deux_ventes` emploie `compat_j1.est_vente`. Le scénario « Vendre toute une cargaison mêlée » garde ses 3 ticks : `Dock`, puis les deux ventes de `sell_all`.
-- `tests/scenarios/steps/steps_observabilite.py`, `steps_noyau.py` (Modify) : les étapes qui lisent `Sale` ou construisent une vente passent par `est_vente`, `evenement_de_vente`, `ordre_de_vente` et `a_quai`.
-- Le texte des scénarios de `noyau.feature`, `partie.feature`, `ecrans.feature`, `rejeu.feature` et `observabilite.feature` ne change pas. Le scénario « deux ventes du même vaisseau dans un tick, seule la première est examinée » garde son sens : un ordre par vaisseau et par tick.
+- `tests/scenarios/steps/steps_observabilite.py`, `steps_noyau.py` (Modify) : les étapes qui lisent `Sale` ou construisent une vente passent par `est_vente`, `evenement_de_vente`, `echange_de_vente`, `ordre_de_vente` et `a_quai` ; une vente construite à la main est l'événement privé, suivi du `Trade` public quand il existe. L'étape « l'émission de vente de sa fenêtre est nulle » ne lit que le motif de la vente : la dotation des PNJ est aussi une émission.
+- Le texte des scénarios de `noyau.feature`, `partie.feature`, `ecrans.feature`, `rejeu.feature` et `observabilite.feature` ne change pas (**corrigé au point 8 quinquies** : sauf le nom d'un segment d'`observabilite.feature`, point 8 quater bis). Le scénario « deux ventes du même vaisseau dans un tick, seule la première est examinée » garde son sens : un ordre par vaisseau et par tick.
 - `tests/scenarios/en_attente.txt` (Modify) : ajoute S1 à S9.
+
+#### 8 quater bis (amendement 1, ajouté au point 8 quinquies). Action : le segment d'un scénario d'observabilité (pull request de scénarios)
+
+Le segment `sale` n'existe plus : `Sale` est remplacé par `Trade` (Technical Plan, point 8, amendement 1).
+
+- `tests/scenarios/observabilite.feature` (Modify) : dans le scénario « Le domaine économie et jeu passe au rouge quand la partie générée viole un invariant, quand elle est incomplète ou quand la construction a échoué en la jouant », « sans son segment sale » devient « sans son segment trade ».
+- `tests/scenarios/en_attente.txt` (Modify) : ajoute ce scénario. Sur `main`, la partie générée n'a pas de segment `trade`, et l'étape échoue.
+- Ordre : après la fusion du point 8 quinquies, avant le point 8 sexies, qui retire la marque.
 
 #### 8 quinquies (amendement 1). Action : les autres fichiers protégés
 
 - `tests/economie/bornes.py`, `test_bornes.py` (Modify) :
-  - les ventes et les achats aux stations sont reconnus par `est_vente`, `achat_a_une_station` et `montant` ; la destruction attendue comprend les frais (écritures `ORDER_FEE`) ; `test_bornes.py` remplace sa classe locale `Purchase` par `evenement_d_achat` ;
-  - la borne d'émission tient compte du transporteur. Soit H = `getattr(tunables, "hauler_count", 0)`, s_min la plus petite distance en sauts entre deux stations, C_h = 2 × s_min × J et b′_h = ⌈W ÷ C_h⌉ + 1. La borne devient (N − H) × b′ × Q × p_max + H × max(b′, b′_h) × Q × p_max. Avec H = 0, c'est la borne actuelle ;
-  - la croissance de la masse monétaire de la fenêtre où les PNJ sont créés est bornée par la borne d'émission plus N × `getattr(tunables, "npc_start_money", 0)`.
+  - les ventes et les achats aux stations sont reconnus par `est_vente`, `achat_a_une_station` et `montant` ; la destruction attendue comprend les frais (écritures `ORDER_FEE`), comptés par le champ `fee` des `OrderPlaced` ; `test_bornes.py` remplace sa classe locale `Purchase` par `evenement_d_achat` ;
+  - la taxe attendue d'une vente à une station se calcule sur le paiement de son `OrderFilled`, qui totalise les exécutions du groupe ; celle d'une vente à un acteur se calcule exécution par exécution, sur les `Trade` dont aucun côté n'est une station ;
+  - la borne d'émission tient compte du transporteur. Soit H = `getattr(tunables, "hauler_count", 0)`, s_min la plus petite distance en sauts entre deux stations, C_h = s_min × J et b′_h = ⌈W ÷ C_h⌉ + 1. **(corrigé au point 8 quinquies, après la revue EGM ; décision du propriétaire du 2026-12-16)** C_h compte un seul trajet, et non un aller-retour : le pas 4 du transporteur mesure le trajet du vaisseau à A puis à B, et A peut être la station où il vient de vendre. La borne devient (N − H) × b′ × Q × p_max + H × max(b′, b′_h) × Q × p_max. Avec H = 0, c'est la borne actuelle ;
+  - la croissance de la masse monétaire d'une fenêtre est bornée par la borne d'émission plus `getattr(tunables, "npc_start_money", 0)` pour chaque PNJ créé dans cette fenêtre (`CharacterCreated` de type `NPC`).
 - `tests/observabilite/test_bornes_m1.py`, `test_fourchettes.py` : restent valables tant que `tools/ranges.py` applique la même formule (point 8 sexies) ; à vérifier sur la branche locale.
-- `tests/economie/test_prix.py` (Modify) : le stock d'une station change aussi par les exécutions (`Trade` dont la station est l'acheteur ou le vendeur) ; la mesure de l'objectif 9 ne change pas.
+- `tests/economie/test_prix.py` (Modify) : le stock d'une station change aussi par les exécutions (`Trade` dont la station est l'acheteur ou le vendeur) ; la mesure de l'objectif 9 ne change pas. Le calcul part de stocks nuls : il reste juste tant que le `start_stock` des minerais vaut 0, ce que le test vérifie sur l'état initial.
 - `tests/rejeu/test_partie_reference.py` : reste valable, grâce aux valeurs par défaut de `Fingerprints` ; aucune modification.
 - `setup.cfg`, `tests/outillage/test_mutation.py` (Modify) : excluent des tests de mutation les nouveaux cadres d'écran, dans cet ordre, à la suite de `market_view.py` : `hangar_view.py`, `station_view.py`, `system_view.py`.
 
 **Mesure avant la fusion.** Sur la branche locale du point 8 sexies, l'agent de code joue 10 graines de 100 000 ticks. Il vérifie l'objectif 9, les fourchettes du Technical Plan, point 8, S8 sur la graine 1, et la durée de la partie générée de la CI, qui doit tenir sous la limite de 10 minutes du contrôle `panneau`. Si une valeur ne tient pas, il propose de nouveaux réglages au propriétaire, puis corrige ce document.
+
+**Résultat de la mesure (2026-12-11 au 2026-12-16).** Sur les 10 graines : aucune violation d'invariant, aucun écart aux bornes de l'économie, aucun stock plein (part la plus haute : 0 %). S8 est vu sur la graine 1 : les PNJ s'amarrent, placent, annulent et laissent expirer des ordres, et transfèrent. L'inégalité et la vitesse sortaient de leurs fourchettes : le Technical Plan, point 8, amendement 1, est corrigé (décisions du propriétaire du 2026-12-16). Après le calcul des carnets une fois par tick, la régénération des références (100 000 ticks, avec le rejeu) a duré 95 s sur l'ordinateur portable, sur secteur. La partie générée de la CI (graine 1, 100 000 ticks) a duré 362,5 s sur batterie, en mode d'économie d'énergie (2026-12-16) ; le contrôle `panneau` joue aussi la partie de `main` (7 à 10 s pour 30 000 ticks). La durée sur un runner de GitHub se lit à la première exécution du point 8 sexies ; si elle dépasse 10 minutes, la décision du risque « La partie générée s'allonge » s'applique.
+
+- `tests/rejeu/partie_reference.py` (Modify, **ajouté au point 8 quinquies**) : la docstring dit que chaque PNJ suit la politique que lui donne `decide_for`, et non plus `scripted_miner` seul.
+- **Écart :** `tests/scenarios/observabilite.feature` nomme le segment `sale` (« sans son segment sale »), qui n'existe plus : il devient `trade`. Contrairement à ce que dit le point 8 quater, le texte de ce scénario change. C'est un fichier de scénario : le changement passe par une pull request de scénarios à part (point 8 quater bis), où le scénario est marqué en attente, puisqu'il échoue sur `main` ; la pull request du point 8 sexies retire la marque.
 
 ### Palier 3 quater (amendement 1) : code (pull requests de fonctionnalité, puis une protégée)
 
@@ -1175,7 +1209,8 @@ Une seule pull request, pour ne monter les versions et régénérer les référe
   - les ventes et les taxes viennent des `OrderFilled` de côté `SELL`, les achats aux stations des `OrderFilled` de côté `BUY` contre une station, et les frais des écritures `ORDER_FEE` ; la destruction attendue de `destruction_tax_gap` est leur somme ;
   - l'indice de prix lit le prix du dernier `Trade` de chaque (station, objet) ;
   - les écritures `ORDER_ESCROW` et `ESCROW_RELEASE` ne comptent pas comme sorties pour la vitesse de circulation ; les comptes de séquestre restent dans la masse monétaire, mais n'entrent ni dans l'inégalité ni dans l'argent inactif.
-- `src/fourx/tools/ranges.py` (Modify) : `emission_max` applique la formule du point 8 quinquies, pour que `test_bornes_m1.py` reste égal.
+- `src/fourx/tools/ranges.py` (Modify) : `emission_max` applique la formule du point 8 quinquies, pour que `test_bornes_m1.py` reste égal ; **(corrigé au point 8 quinquies)** le plafond de la vitesse et la fourchette de l'inégalité du Technical Plan, point 8, amendement 1 ; `vitesse_max(initial, npc_count, tunables)` prend le nombre de PNJ.
+- `src/fourx/server/game.py` (Modify) : **(ajouté au point 8 quinquies)** calcule `carnets` une fois par tick et le passe à `observe` pour chaque acteur.
 - `src/fourx/tools/economy.py`, `figures.py`, `status.py`, `homepage.py` (Modify) : les motifs nouveaux, et les métriques recalculées.
 
 **Le client, changements minimaux** pour que l'écran actuel s'importe, passe `mypy` et reste jouable jusqu'au point 8 septies : `src/fourx/clients/model.py`, `market.py`, `market_view.py`, `analysis.py`, `current.py`, `texts.py`, `frames.py`, `map_view.py`, `price_history.py`, `chart.py`, `textual_app.py` (Modify).
@@ -1189,6 +1224,7 @@ Une seule pull request, pour ne monter les versions et régénérer les référe
 - `tests/core/test_market_matching.py`, `test_market_hangar.py`, `test_market_expiry.py`, `test_market_docking.py`, `test_market_fees.py` (Create) : chaque mécanique seule, avec ses refus dans l'ordre des interfaces ; le rapprochement des stations après la consommation ; un ordre qui ne rencontre pas ceux de son acteur ; les écritures de chaque cas du registre.
 - `tests/proprietes/test_marche.py` (Modify) : objectifs 1, 3, 8 et 14 sur les files ; conservation sur des suites d'ordres tirées au hasard.
 - `tests/policies/test_hauler.py`, `test_roles.py` (Create) ; `test_scripted_miner.py`, `test_gain.py`, `test_cargo.py` (Modify).
+- `tests/core/test_step.py` (Modify) : `test_achat_et_vente_au_prix_du_stock_de_l_objet_echange`, ajouté par la pull request 94 pour que la mutation de `step.py` ne baisse pas au point 8 quater, est retiré avec `Sell` et `Buy`.
 - `tests/core/test_step.py`, `test_tunables.py`, `test_observe.py`, `test_ledger.py`, `test_entiers_64_bits.py`, `test_monde_version_empreintes.py`, `test_versions.py`, `tests/proprietes/test_proprietes.py` (Modify) : les ordres, refus, réglages, motifs et versions nouveaux.
 - `tests/aide_monde.py`, `aide_observation.py`, `aide_evenements.py`, `aide_carte.py` (Modify) : les nouveaux champs.
 - `tests/schema/test_schema.py`, `tests/server/test_evenements.py`, `test_journal.py`, `test_partie.py`, `test_versions_journal.py`, `tests/clients/test_npc_host.py`, `tests/test_point_d_entree.py`, `tests/mesure/test_indicateur_avance.py` (Modify) : là où un nom retiré apparaît.
@@ -1196,7 +1232,8 @@ Une seule pull request, pour ne monter les versions et régénérer les référe
 - `tests/tools/test_invariants.py`, `test_ranges.py`, `test_economy.py`, `test_figures.py`, `test_homepage.py`, `test_status.py`, `test_segments.py`, `test_generated_game.py`, `test_divergence.py` (Modify) : les métriques, les motifs, la liste `COMPOSANTS`.
 - `tests/clients/test_model.py`, `test_market.py`, `test_market_view.py`, `test_current.py`, `test_texts.py`, `test_textual_app.py`, `test_map_view.py` (Modify) ; `tests/clients/test_analysis.py` (Create : annoncé au point 8, il n'a pas été créé).
 - `tests/references/rules-3/` (Create), `tests/references/rules-2/` (Delete) : régénérées par l'outil, avec le rapport de différences en tête de la pull request.
-- `tests/scenarios/en_attente.txt` (Modify) : retire S1 à S5, S8 et S9.
+- `tests/scenarios/en_attente.txt` (Modify) : retire S1 à S5, S8 et S9, et le scénario du point 8 quater bis.
+- `tests/tools/test_ranges.py` (Modify, **ajouté au point 8 quinquies**) : sur la graine 1 et `tunables.toml`, la fourchette de la vitesse vaut (0, 3780) et celle de l'inégalité (0, 350) ; sans transporteur ni frais, `vitesse_max` rend la borne de M2 ; elle lève `ValueError` quand (N − H) × G est nul et qu'il y a un transporteur ou des frais.
 
 #### 8 septies (amendement 1). Action : l'écran (S6)
 

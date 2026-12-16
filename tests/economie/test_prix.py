@@ -1,8 +1,13 @@
 """Aucun prix ne reste au plus bas (docs/designs/niveau-2-j1-commerce.md, objectif 9 ; Technical
 Plan, point 8) : sur la partie de référence, le stock d'un objet est plein au plus 25 % du temps,
 dans chaque station. Les stocks sont recalculés à partir des événements, depuis 0.
+
+Depuis l'amendement 1 de J1 (plan détaillé, point 8 quinquies), le stock d'une station change aussi
+par les exécutions : un `Trade` dont la station est l'acheteur l'augmente, un `Trade` dont elle est
+le vendeur le diminue. La mesure de l'objectif 9 ne change pas.
 """
 
+import enum
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -19,6 +24,19 @@ from tests.rejeu.partie_reference import GRAINE, TICKS, dossier_de_revision
 SENS = {"Sale": 1, "Purchase": -1, "StationConsumed": -1}
 
 
+def variation(charge: Any) -> int | None:
+    """La variation du stock de la station de l'événement, ou `None` s'il ne le change pas."""
+    nom = type(charge).__name__
+    if nom == "Trade":
+        if charge.buyer_kind.name == "STATION":
+            return int(charge.quantity)
+        if charge.seller_kind.name == "STATION":
+            return -int(charge.quantity)
+        return None
+    sens = SENS.get(nom)
+    return None if sens is None else sens * charge.quantity
+
+
 def ticks_pleins(
     charges: Iterable[tuple[int, Any]], full_stock: int, ticks: int
 ) -> dict[tuple[int, int], int]:
@@ -26,10 +44,10 @@ def ticks_pleins(
     `charges` : des couples (tick, charge utile d'un événement)."""
     variations: dict[tuple[int, int], dict[int, int]] = {}
     for tick, charge in charges:
-        sens = SENS.get(type(charge).__name__)
-        if sens is not None:
+        ecart = variation(charge)
+        if ecart is not None:
             par_tick = variations.setdefault((charge.station_id, charge.item_id), {})
-            par_tick[tick] = par_tick.get(tick, 0) + sens * charge.quantity
+            par_tick[tick] = par_tick.get(tick, 0) + ecart
     resultat: dict[tuple[int, int], int] = {}
     for cle, par_tick in variations.items():
         stock = plein = 0
@@ -56,6 +74,24 @@ class StationConsumed(Sale):
     pass
 
 
+class Holder(enum.Enum):
+    """Reconnu par le nom de ses membres (amendement 1 de J1)."""
+
+    STATION = "station"
+    NPC = "npc"
+
+
+@dataclass
+class Trade:
+    """Une exécution, reconnue par son nom (amendement 1 de J1)."""
+
+    station_id: int
+    item_id: int
+    quantity: int
+    buyer_kind: Holder
+    seller_kind: Holder
+
+
 def test_ticks_pleins() -> None:
     charges = [
         (3, Sale(1, 1, 60)),
@@ -66,6 +102,18 @@ def test_ticks_pleins() -> None:
         (4, Purchase(2, 1, 1)),  # jamais plein en fin de tick
     ]
     assert ticks_pleins(charges, 100, 10) == {(1, 1): 5, (2, 1): 0}
+
+
+def test_ticks_pleins_par_les_executions() -> None:
+    """La station achète 100 au tick 2 (plein aux ticks 2 et 3), vend 1 au tick 4 ; un échange
+    entre deux PNJ ne change pas son stock."""
+    charges = [
+        (2, Trade(1, 1, 100, Holder.STATION, Holder.NPC)),
+        (3, Trade(1, 1, 50, Holder.NPC, Holder.NPC)),
+        (4, Trade(1, 1, 1, Holder.NPC, Holder.STATION)),
+        (6, Trade(1, 1, 1, Holder.STATION, Holder.NPC)),  # plein à nouveau, ticks 6 à 10
+    ]
+    assert ticks_pleins(charges, 100, 10) == {(1, 1): 7}
 
 
 @pytest.mark.lent

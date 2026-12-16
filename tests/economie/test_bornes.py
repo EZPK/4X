@@ -1,5 +1,8 @@
-"""Tests des bornes de l'économie (docs/designs/niveau-2-m1-noyau.md, plan détaillé, point 27)."""
+"""Tests des bornes de l'économie (docs/designs/niveau-2-m1-noyau.md, plan détaillé, point 27 ;
+docs/designs/niveau-2-j1-commerce.md, plan détaillé, point 8 quinquies)."""
 
+import dataclasses
+import enum
 from dataclasses import dataclass
 from typing import Any
 
@@ -8,12 +11,13 @@ import msgspec.structs
 import pytest
 
 from fourx.core.world import generate
-from fourx.schema.events import Event, LedgerEntryRecorded
+from fourx.schema.actors import ActorKind
+from fourx.schema.events import CharacterCreated, Event, LedgerEntryRecorded
 from fourx.schema.ledger import LedgerEntry, Reason
 from fourx.schema.visibility import Visibility
 from fourx.server.tunables_loader import load_tunables
 from tests.economie.bornes import Bornes, bornes, distances, ecarts, taxe
-from tests.scenarios.steps.compat_j1 import evenement_de_vente, motif_de_vente
+from tests.scenarios.steps.compat_j1 import evenement_d_achat, evenement_de_vente, motif_de_vente
 
 
 def evenement(tick: int, payload: object) -> Event:
@@ -33,26 +37,26 @@ def evenement(tick: int, payload: object) -> Event:
 
 
 def vente(tick: int, paiement: int, taxe_ecrite: int) -> list[Event]:
-    """Une vente : l'événement Sale, l'écriture d'émission et l'écriture de taxe."""
-
-    def ecriture(debit: int, credit: int, montant: int, motif: Reason) -> Event:
-        entree = LedgerEntry(
-            debit_account_id=debit,
-            credit_account_id=credit,
-            amount=montant,
-            reason=motif,
-            cause=None,
-        )
-        return evenement(tick, LedgerEntryRecorded(entry=entree))
-
+    """Une vente à la station : l'événement de vente, l'écriture d'émission et celle de taxe."""
     return [
         evenement(
             tick,
             evenement_de_vente(item_id=2, quantity=1, price=paiement, tax=taxe_ecrite),
         ),
-        ecriture(1, 3, paiement, motif_de_vente()),
-        ecriture(3, 2, taxe_ecrite, Reason.SALE_TAX),
+        ecriture(tick, 1, 3, paiement, motif_de_vente()),
+        ecriture(tick, 3, 2, taxe_ecrite, Reason.SALE_TAX),
     ]
+
+
+def ecriture(tick: int, debit: int, credit: int, montant: int, motif: Any) -> Event:
+    entree = LedgerEntry(
+        debit_account_id=debit,
+        credit_account_id=credit,
+        amount=montant,
+        reason=motif,
+        cause=None,
+    )
+    return evenement(tick, LedgerEntryRecorded(entry=entree))
 
 
 LIMITES = Bornes(
@@ -90,6 +94,16 @@ def test_bornes_de_la_graine_1() -> None:
     tunables = load_tunables()
     assert (tunables.jump_ticks, tunables.cargo_capacity, tunables.mining_rate) == (400, 2000, 1)
     p_max, emission_max = (23, 1_380_000) if hasattr(tunables, "items") else (15, 900_000)
+    transporteurs = {}
+    if hasattr(tunables, "hauler_count"):
+        # Un transporteur ; les stations sont à 2 sauts : C_h = 800, b'_h = 14 ;
+        # 4 × 6 × 2 000 × 23 + 1 × 14 × 2 000 × 23 = 1 748 000.
+        emission_max = 1_748_000
+        transporteurs = {
+            "n_transporteurs": 1,
+            "cycles_max_d_un_transporteur": 14,
+            "dotation_d_un_pnj": 60_000,
+        }
     assert bornes(generate(1, tunables), 5, tunables) == Bornes(
         fenetre=10_000,
         n_pnj=5,
@@ -98,7 +112,37 @@ def test_bornes_de_la_graine_1() -> None:
         duree_minimale_d_un_cycle=2000,
         cycles_max_par_fenetre=6,
         emission_max=emission_max,
+        **transporteurs,
     )
+
+
+class AvecTransporteurs:
+    """Les réglages chargés, avec `hauler_count` et `npc_start_money` donnés, que le code les
+    déclare ou non."""
+
+    def __init__(self, tunables: Any, hauler_count: int, npc_start_money: int) -> None:
+        self._tunables = tunables
+        self.hauler_count = hauler_count
+        self.npc_start_money = npc_start_money
+
+    def __getattr__(self, nom: str) -> Any:
+        return getattr(self._tunables, nom)
+
+
+def test_la_borne_d_emission_compte_le_transporteur() -> None:
+    """Graine 1 : les deux stations sont à 2 sauts l'une de l'autre, C_h = 2 × 400 = 800,
+    b'_h = ⌈10 000 ÷ 800⌉ + 1 = 14 ; b' = 6. La borne est (5 − H) × 6 × 2 000 × p_max
+    + H × 14 × 2 000 × p_max."""
+    tunables = load_tunables()
+    etat = generate(1, tunables)
+    sans = bornes(etat, 5, AvecTransporteurs(tunables, 0, 0))  # type: ignore[arg-type]
+    avec = bornes(etat, 5, AvecTransporteurs(tunables, 2, 500))  # type: ignore[arg-type]
+    p = sans.p_max
+    assert sans.emission_max == 5 * 6 * 2000 * p
+    assert (sans.n_transporteurs, sans.cycles_max_d_un_transporteur) == (0, 0)
+    assert avec.emission_max == 3 * 6 * 2000 * p + 2 * 14 * 2000 * p
+    assert (avec.n_transporteurs, avec.cycles_max_d_un_transporteur) == (2, 14)
+    assert avec.dotation_d_un_pnj == 500
 
 
 def test_bornes_avec_trajet_et_minage_arrondi() -> None:
@@ -121,7 +165,12 @@ def test_bornes_avec_trajet_et_minage_arrondi() -> None:
     else:
         lignes = variables.station_ore_prices[: len(etat.stations)]
         assert limites.p_max == max(p for ligne in lignes for p in ligne)
-    assert limites.emission_max == 2 * limites.cycles_max_par_fenetre * 2000 * limites.p_max
+    h = limites.n_transporteurs
+    cycles_h = max(limites.cycles_max_par_fenetre, limites.cycles_max_d_un_transporteur)
+    par_cycle = 2000 * limites.p_max
+    assert limites.emission_max == (
+        (2 - h) * limites.cycles_max_par_fenetre * par_cycle + h * cycles_h * par_cycle
+    )
 
 
 def test_un_cycle_dure_au_moins_un_tick() -> None:
@@ -137,17 +186,84 @@ def test_aucun_ecart() -> None:
     assert [f.first_tick for f in fenetres] == [1, 11]
 
 
-@dataclass
-class Purchase:
-    """Un achat, reconnu par son nom : l'événement n'existe qu'à partir de J1."""
-
-    payment: int
-
-
 def test_un_achat_sans_destruction_est_releve() -> None:
-    evenements = [*vente(2, 150, 15), evenement(3, Purchase(payment=40))]
+    achat = evenement_d_achat(item_id=1, quantity=4, price=10)
+    evenements = [*vente(2, 150, 15), evenement(3, achat)]
     _, erreurs = ecarts(evenements, LIMITES, 1000, 1)
-    assert erreurs == ["fenêtre 1-10 : autre destruction 0, achats 40"]
+    assert erreurs == ["fenêtre 1-10 : autre destruction 0, achats et frais 40"]
+
+
+@dataclass
+class OrderPlaced:
+    """Une mise en file, reconnue par son nom : l'événement n'existe qu'à partir de l'amendement 1
+    de J1. Seuls les frais comptent ici."""
+
+    fee: int
+
+
+class Holder(enum.Enum):
+    """Les types de détenteur d'une offre, reconnus par leur nom (amendement 1 de J1)."""
+
+    STATION = "station"
+    NPC = "npc"
+
+
+@dataclass
+class Trade:
+    """Une exécution publique, reconnue par son nom (amendement 1 de J1)."""
+
+    quantity: int
+    price: int
+    buyer_kind: Holder
+    seller_kind: Holder
+
+
+def motif(nom: str) -> Reason:
+    """Un motif de l'amendement 1 de J1 ; le test est sauté avec le code de J1."""
+    if nom not in Reason.__members__:
+        pytest.skip(f"motif {nom} absent : code de J1")
+    return Reason[nom]
+
+
+def test_les_frais_de_mise_en_file_sont_une_destruction_attendue() -> None:
+    frais = motif("ORDER_FEE")
+    evenements = [*vente(2, 150, 15), evenement(3, OrderPlaced(fee=3)), ecriture(3, 3, 2, 3, frais)]
+    _, erreurs = ecarts(evenements, LIMITES, 1000, 1)
+    assert erreurs == []
+    _, erreurs = ecarts(evenements[:-1], LIMITES, 1000, 1)
+    assert erreurs == ["fenêtre 1-10 : autre destruction 0, achats et frais 3"]
+
+
+def test_la_taxe_d_une_execution_entre_acteurs_se_calcule_sur_chaque_trade() -> None:
+    """Deux exécutions entre PNJ, chacune de 3 unités à 4,00 : 12 chacune, taxe 2 chacune, soit 4
+    (et non ⌈2,4⌉ = 3 sur le total). Une exécution dont un côté est une station n'en fait attendre
+    aucune ici : la vente à une station est comptée par son `OrderFilled`."""
+    evenements = [
+        *vente(2, 150, 15),
+        evenement(3, Trade(3, 400, Holder.NPC, Holder.NPC)),
+        evenement(3, Trade(3, 400, Holder.NPC, Holder.NPC)),
+        evenement(3, Trade(5, 1000, Holder.STATION, Holder.NPC)),
+        ecriture(3, 3, 2, 4, Reason.SALE_TAX),
+    ]
+    _, erreurs = ecarts(evenements, LIMITES, 1000, 1)
+    assert erreurs == []
+
+
+def test_la_fenetre_de_creation_des_pnj_compte_leur_dotation() -> None:
+    """Deux PNJ créés au tick 1, avec une dotation de 500 chacun : la croissance de la fenêtre
+    (900 − 90 + 1 000 = 1 810) peut dépasser la borne d'émission (1 000), jusqu'à 1 000 + 2 × 500.
+    Sans leur création dans la fenêtre, elle est relevée."""
+    dotation = motif("STARTING_GRANT")
+    limites = dataclasses.replace(LIMITES, dotation_d_un_pnj=500)
+    creation = [
+        evenement(1, CharacterCreated(actor_id=a, actor_kind=ActorKind.NPC, ship_id=a))
+        for a in (2, 3)
+    ]
+    dotations = [ecriture(1, 1, 3, 500, dotation) for _ in creation]
+    _, erreurs = ecarts([*creation, *dotations, *vente(2, 900, 90)], limites, 1000, 1)
+    assert erreurs == []
+    _, erreurs = ecarts([*dotations, *vente(2, 900, 90)], limites, 1000, 1)
+    assert erreurs == ["fenêtre 1-10 : croissance 1810 hors de [0, 1000]"]
 
 
 def test_ecarts_releves() -> None:
@@ -160,7 +276,7 @@ def test_ecarts_releves() -> None:
     assert erreurs == [
         "3 fenêtres au lieu de 4",
         "fenêtre 1-10 : émission 1200 au-dessus de 1000",
-        "fenêtre 1-10 : croissance 1080 hors de [0, émission max]",
+        "fenêtre 1-10 : croissance 1080 hors de [0, 1000]",
         "fenêtre 11-20 : destruction 9, taxes des ventes 10",
         "fenêtre 21-30 : aucune vente",
     ]

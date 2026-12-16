@@ -28,6 +28,9 @@ EXCLUS = [
     "src/fourx/clients/textual_app.py",
     "src/fourx/clients/frames.py",
     "src/fourx/clients/market_view.py",
+    "src/fourx/clients/hangar_view.py",
+    "src/fourx/clients/station_view.py",
+    "src/fourx/clients/system_view.py",
     "src/fourx/clients/analysis.py",
 ]
 
