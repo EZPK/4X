@@ -189,11 +189,20 @@ def test_un_refus_est_traduit_dans_l_historique() -> None:
             Transfer(ship_id=1, item_id=2, quantity=3, direction=Direction.LOAD),
             "charger 3 ore_b",
         ),
+        (
+            Transfer(ship_id=1, item_id=1, quantity=4, direction=Direction.UNLOAD),
+            "décharger 4 ore_a",
+        ),
         (CreateCharacter(actor_kind=ActorKind.NPC), "créer un personnage npc"),
     ],
 )
 def test_decrire(commande: object, attendu: str) -> None:
     assert decrire(commande, observation()) == attendu  # type: ignore[arg-type]
+
+
+def test_decrire_une_commande_inconnue() -> None:
+    with pytest.raises(ValueError, match="^commande inconnue : object$"):
+        decrire(object(), observation())  # type: ignore[arg-type]
 
 
 # --- File de vente
@@ -548,3 +557,57 @@ def test_gisements_vus_vides_se_vident_quand_tous_y_sont() -> None:
     assert modele.seen_empty == frozenset({2})  # l'ensemble repart des seuls vides visibles
     modele.on_update(mise_a_jour(observation((navire(system=2),), stocks=(0, 0))))
     assert modele.seen_empty == frozenset()
+
+
+def test_chaque_action_du_joueur_vise_son_vaisseau() -> None:
+    modele = ClientModel(ACTEUR)
+    modele.on_update(mise_a_jour(observation((navire(ident=3, system=1),))))
+    assert commandes(modele.mine(2)) == [Mine(ship_id=3, ore_id=2)]
+    assert commandes(modele.dock(1)) == [Dock(ship_id=3, station_id=1)]
+    assert commandes(modele.undock()) == [Undock(ship_id=3)]
+    assert commandes(modele.cancel(8)) == [CancelOrder(ship_id=3, open_order_id=8)]
+    assert commandes(modele.transfer(2, 40, Direction.UNLOAD)) == [
+        Transfer(ship_id=3, item_id=2, quantity=40, direction=Direction.UNLOAD)
+    ]
+    assert commandes(modele.place(Side.BUY, 2, 30, 1250, 1000, Source.HANGAR)) == [
+        PlaceOrder(
+            ship_id=3,
+            side=Side.BUY,
+            item_id=2,
+            quantity=30,
+            limit_price=1250,
+            duration_ticks=1000,
+            source=Source.HANGAR,
+        )
+    ]
+
+
+def test_sans_vaisseau_aucune_action() -> None:
+    modele = ClientModel(ACTEUR)
+    modele.on_update(mise_a_jour(observation(())))
+    assert modele.mine(1) is None
+    assert modele.dock(1) is None
+    assert modele.undock() is None
+    assert modele.cancel(1) is None
+    assert modele.transfer(1, 1, Direction.LOAD) is None
+    assert modele.place(Side.SELL, 1, 1, 100, 100, Source.CARGO) is None
+
+
+def test_des_echanges_hors_d_une_station_s_y_amarrent_d_abord() -> None:
+    vente = msgspec.structs.replace(vend(1, 10), ship_id=3)
+    assert ClientModel(ACTEUR).trade((vente,)) is None
+    modele = ClientModel(ACTEUR)
+    modele.on_update(mise_a_jour(observation((navire(ident=3, system=1, cargo=(30, 0)),))))
+    assert commandes(modele.trade((vente,))) == [Dock(ship_id=3, station_id=1)]
+    amarre = observation(
+        (navire(ident=3, system=1, cargo=(30, 0), docked=1),), resultats=(resultat(1),)
+    )
+    assert commandes(modele.on_update(mise_a_jour(amarre))) == [vente]
+
+
+def test_des_echanges_en_route_partent_sans_amarrage() -> None:
+    vente = vend(1, 10)
+    modele = ClientModel(ACTEUR)
+    en_route = navire(system=1, activity=Activity.EN_ROUTE, route=(2,), cargo=(30, 0))
+    modele.on_update(mise_a_jour(observation((en_route,))))
+    assert commandes(modele.trade((vente,))) == [vente]

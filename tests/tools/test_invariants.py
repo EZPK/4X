@@ -6,10 +6,12 @@ from pathlib import Path
 import msgspec.structs
 import pytest
 
-from fourx.core.state import State
+from fourx.core.ledger import Account
+from fourx.core.state import Hangar, State
 from fourx.core.step import step
 from fourx.schema.events import Event, MiningEnded, OrderFilled, StationConsumed
-from fourx.schema.orders import Mine, Move
+from fourx.schema.ledger import AccountKind
+from fourx.schema.orders import Mine, Move, Side
 from fourx.tools.invariants import (
     COMPTEUR_D_EMISSION,
     COMPTEUR_DE_DESTRUCTION,
@@ -19,6 +21,7 @@ from fourx.tools.invariants import (
     read_violations,
 )
 from tests.aide_monde import GRAINE, REGLAGES, monde, ordre, station, vaisseau, vente
+from tests.core.aide_marche import en_file
 
 
 def partie() -> list[tuple[State, State, tuple[Event, ...]]]:
@@ -205,3 +208,25 @@ def test_read_violations(tmp_path: Path) -> None:
         b'{"invariant": 3, "tick": 9, "detail": "y"}\n'
     )
     assert read_violations(tmp_path) == (Violation(2, 1234, "x"), Violation(3, 9, "y"))
+
+
+def test_sequestre_d_un_ordre_et_de_son_compte() -> None:
+    verificateur, avant, apres, evenements = premier_tick()
+    achat = msgspec.structs.replace(en_file(1, 1, Side.BUY, 1000, 10), escrow=50)
+    compte = Account(id=5, kind=AccountKind.ESCROW, owner_id=1, balance=0)
+    faux = avec_registre(apres, accounts=(*apres.ledger.accounts, compte))
+    faux = msgspec.structs.replace(faux, open_orders=(achat,))
+    assert verificateur.check(avant, faux, evenements) == (
+        Violation(2, 1, "séquestre 50 de l'ordre 1 au lieu de 100"),
+        Violation(2, 1, "compte de séquestre 5 à 0 au lieu de 50"),
+    )
+
+
+def test_hangar_negatif() -> None:
+    verificateur, avant, apres, evenements = premier_tick()
+    faux = msgspec.structs.replace(
+        apres, hangars=(Hangar(actor_id=1, station_id=1, quantities=(-1, 0)),)
+    )
+    assert verificateur.check(avant, faux, evenements)[0] == Violation(
+        3, 1, "hangar négatif de l'acteur 1, station 1"
+    )

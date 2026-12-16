@@ -111,3 +111,12 @@ def test_arrondis_de_l_echange_du_sequestre_et_des_frais() -> None:
 def test_frais_nuls_sans_taux_ou_sans_quantite() -> None:
     assert order_fee(1000, 1000, 0) == 0
     assert order_fee(0, 1000, 100) == 0
+
+
+def test_frais_d_un_seul_point_de_base() -> None:
+    assert order_fee(10_000, 100, 1) == 1
+
+
+def test_une_soute_d_une_autre_longueur_que_les_objets_est_refusee() -> None:
+    with pytest.raises(ValueError):
+        used_volume((1, 2), OBJETS)

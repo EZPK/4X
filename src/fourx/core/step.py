@@ -116,6 +116,7 @@ class _Tick:
     """Tables de travail d'un tick ; elles redeviennent des tuples triés à la fin de `step`."""
 
     def __init__(self, state: State, world_seed: int, tunables: Tunables) -> None:
+        self.debut = state
         self.tick = state.tick + 1
         self.world_seed = world_seed
         self.tunables = tunables
@@ -142,19 +143,15 @@ class _Tick:
         self.totaux: dict[tuple[int, int, Holder], _Total] = {}
 
     def etat(self) -> State:
-        """L'état de travail du moment, pour les fonctions de `core/market`."""
-        return State(
-            tick=self.tick,
-            systems=tuple(self.systems[i] for i in sorted(self.systems)),
-            deposits=tuple(self.deposits[i] for i in sorted(self.deposits)),
+        """L'état de travail du moment, pour les fonctions de `core/market` : seuls les champs
+        qu'elles lisent sont à jour (stations, vaisseaux, ordres en file, hangars) ; les autres
+        restent ceux du début du tick."""
+        return msgspec.structs.replace(
+            self.debut,
             stations=tuple(self.stations[i] for i in sorted(self.stations)),
-            actors=tuple(self.actors[i] for i in sorted(self.actors)),
             ships=tuple(self.ships[i] for i in sorted(self.ships)),
-            ledger=self.ledger,
-            last_tick=LastTick(events=(), results=()),
             open_orders=tuple(self.ordres[i] for i in sorted(self.ordres)),
             hangars=self.hangars,
-            next_order_id=self.next_order_id,
         )
 
     def emettre(
@@ -294,13 +291,19 @@ def plus_court_chemin(
 # --- Examen des ordres (« Moment des contrôles », Interfaces (amendement 1))
 
 
-def _incoming(vaisseau: Ship, commande: PlaceOrder) -> Incoming:
+def _quai(vaisseau: Ship) -> int:
+    """La station où le vaisseau est amarré : les contrôles du tick ont déjà refusé tout ordre de
+    quai d'un vaisseau qui ne l'est pas."""
     if vaisseau.docked_station_id is None:
-        raise AssertionError("ordre de marché d'un vaisseau qui n'est pas à quai")
+        raise AssertionError(vaisseau.id)
+    return vaisseau.docked_station_id
+
+
+def _incoming(vaisseau: Ship, commande: PlaceOrder) -> Incoming:
     return Incoming(
         actor_id=vaisseau.owner_id,
         ship_id=vaisseau.id,
-        station_id=vaisseau.docked_station_id,
+        station_id=_quai(vaisseau),
         item_id=commande.item_id,
         side=commande.side,
         quantity=commande.quantity,
@@ -322,36 +325,32 @@ def _cout_d_achat(executions: tuple[Fill, ...]) -> int:
     return div_trunc(_valeur(station), CENT) + acteurs
 
 
-def _refus_de_marche(
-    t: _Tick, commande: PlaceOrder
-) -> tuple[RefusalCode | None, tuple[Fill, ...], int]:
+def _refus_de_marche(t: _Tick, commande: PlaceOrder) -> RefusalCode | tuple[tuple[Fill, ...], int]:
     """Les contrôles « au passage » d'un ordre de marché, sur l'état du moment : marchandise,
-    nombre d'ordres en file, argent. Rend aussi les exécutions et le reste."""
+    nombre d'ordres en file, argent. Rend le refus, ou les exécutions et le reste."""
     vaisseau = t.ships[commande.ship_id]
     acteur = vaisseau.owner_id
-    station_id = vaisseau.docked_station_id or 0
     if commande.side is Side.SELL:
         if commande.source is Source.CARGO:
             if commande.quantity > vaisseau.cargo[commande.item_id - 1]:
-                return RefusalCode.QUANTITY_EXCEEDS_CARGO, (), 0
-        elif commande.quantity > t.hangar(acteur, station_id)[commande.item_id - 1]:
-            return RefusalCode.QUANTITY_EXCEEDS_HANGAR, (), 0
+                return RefusalCode.QUANTITY_EXCEEDS_CARGO
+        elif commande.quantity > t.hangar(acteur, _quai(vaisseau))[commande.item_id - 1]:
+            return RefusalCode.QUANTITY_EXCEEDS_HANGAR
     executions, reste = match(t.etat(), _incoming(vaisseau, commande), t.tunables)
     if reste > 0 and t.ordres_en_file(acteur) >= t.tunables.max_open_orders:
-        return RefusalCode.TOO_MANY_ORDERS, (), 0
+        return RefusalCode.TOO_MANY_ORDERS
     besoin = fee(reste, commande.limit_price, t.tunables)
     if commande.side is Side.BUY:
         besoin += _cout_d_achat(executions) + escrow_amount(reste, commande.limit_price)
     if besoin > t.portefeuille(acteur).balance:
-        return RefusalCode.INSUFFICIENT_FUNDS, (), 0
-    return None, executions, reste
+        return RefusalCode.INSUFFICIENT_FUNDS
+    return executions, reste
 
 
 def _refus_de_transfert(t: _Tick, commande: Transfer) -> RefusalCode | None:
     vaisseau = t.ships[commande.ship_id]
     if commande.direction is Direction.LOAD:
-        station_id = vaisseau.docked_station_id or 0
-        if commande.quantity > t.hangar(vaisseau.owner_id, station_id)[commande.item_id - 1]:
+        if commande.quantity > t.hangar(vaisseau.owner_id, _quai(vaisseau))[commande.item_id - 1]:
             return RefusalCode.QUANTITY_EXCEEDS_HANGAR
         if commande.quantity > t.place(vaisseau, commande.item_id):
             return RefusalCode.CARGO_FULL
@@ -444,7 +443,8 @@ def _refus_d_etat(t: _Tick, soumis: SubmittedOrder) -> RefusalCode | None:
     if t.budget(ordre.actor_id) <= 0:
         return RefusalCode.NO_ACTION_LEFT
     if isinstance(commande, PlaceOrder):
-        return _refus_de_marche(t, commande)[0]
+        examen = _refus_de_marche(t, commande)
+        return examen if isinstance(examen, RefusalCode) else None
     if isinstance(commande, Transfer):
         return _refus_de_transfert(t, commande)
     return None
@@ -615,16 +615,13 @@ def _examiner(t: _Tick, orders: tuple[SubmittedOrder, ...]) -> None:
 
 
 def _vaisseau(etat: State, ship_id: int) -> Ship:
-    for s in etat.ships:
-        if s.id == ship_id:
-            return s
-    raise KeyError(ship_id)
+    return next(s for s in etat.ships if s.id == ship_id)
 
 
 def _deplacement(t: _Tick) -> None:
     for soumis, desamarrage in sorted(t.desamarrages, key=lambda e: e[1].ship_id):
         vaisseau = t.ships[desamarrage.ship_id]
-        station_id = vaisseau.docked_station_id or 0
+        station_id = _quai(vaisseau)
         t.ships[vaisseau.id] = _vaisseau(undock(t.etat(), vaisseau), vaisseau.id)
         t.emettre(
             Undocked(ship_id=vaisseau.id, system_id=vaisseau.system_id, station_id=station_id),
@@ -772,7 +769,7 @@ def _transferer(t: _Tick, soumis: SubmittedOrder, commande: Transfer) -> None:
         _refuser(t, soumis, refus)
         return
     vaisseau = t.ships[commande.ship_id]
-    station_id = vaisseau.docked_station_id or 0
+    station_id = _quai(vaisseau)
     apres = transfer(t.etat(), vaisseau, commande.item_id, commande.quantity, commande.direction)
     t.ships[vaisseau.id] = _vaisseau(apres, vaisseau.id)
     t.hangars = apres.hangars
@@ -792,13 +789,14 @@ def _transferer(t: _Tick, soumis: SubmittedOrder, commande: Transfer) -> None:
 
 def _placer(t: _Tick, soumis: SubmittedOrder, commande: PlaceOrder, rang: int) -> None:
     """Un ordre de marché, à son passage : contrôles, exécutions, puis le reste en file."""
-    refus, executions, reste = _refus_de_marche(t, commande)
-    if refus is not None:
-        _refuser(t, soumis, refus)
+    examen = _refus_de_marche(t, commande)
+    if isinstance(examen, RefusalCode):
+        _refuser(t, soumis, examen)
         return
+    executions, reste = examen
     vaisseau = t.ships[commande.ship_id]
     acteur = vaisseau.owner_id
-    station_id = vaisseau.docked_station_id or 0
+    station_id = _quai(vaisseau)
     if commande.side is Side.SELL:
         if commande.source is Source.CARGO:
             t.ships[vaisseau.id] = msgspec.structs.replace(
@@ -1066,7 +1064,7 @@ def _reglement(t: _Tick) -> None:
         for station_id in sorted(t.stations):
             _consommer(t, station_id)
     for station_id in sorted(t.stations):
-        for item_id in range(1, len(t.tunables.items) + 1):
+        for item_id, _ in enumerate(t.tunables.items, start=1):
             _rapprocher(t, station_id, item_id)
     for ordre in expired(t.etat(), t.tick):
         _retirer(t, ordre, None)

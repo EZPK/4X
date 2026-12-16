@@ -501,3 +501,23 @@ def test_sans_rappel_aucun_appel(tmp_path: Path) -> None:
     partie.advance(2)
     partie.close()
     assert partie.state.tick == 2
+
+
+def test_les_carnets_sont_calcules_une_fois_par_tick_pour_tous_les_acteurs(
+    jeu: Game, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Le serveur passe à `observe` les carnets qu'il a calculés : `observe` ne les recalcule pas,
+    ni pour une connexion ni pour un client synchrone."""
+    connecte = jeu.create_character(ActorKind.HUMAN)
+    connexion = jeu.connect(connecte)
+    synchrone = jeu.create_character(ActorKind.HUMAN)
+    client = Enregistreur()
+    jeu.attach(synchrone, client)
+
+    def recalcul(*_: object) -> None:
+        raise AssertionError("observe recalcule les carnets")
+
+    monkeypatch.setattr("fourx.core.observe.carnets", recalcul)
+    jeu.advance(1)
+    assert connexion.mises_a_jour.qsize() == 1
+    assert len(client.mises_a_jour) == 1

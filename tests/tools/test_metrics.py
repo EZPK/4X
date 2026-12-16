@@ -25,11 +25,15 @@ from fourx.tools import metrics
 from fourx.tools.metrics import (
     Metrics,
     WindowMetrics,
+    _prix_par_minerai,
     compute,
     gini,
+    indice,
     ligne,
     principal,
+    produit,
     run_metrics,
+    texte,
 )
 from tests.aide_evenements import evenement
 
@@ -239,6 +243,9 @@ def test_ligne_affichee() -> None:
         f"émission {emis} ; destruction {detruit} ; écart destruction-taxes 41 ; "
         "indice de prix 51 ‰ ; vitesse 52 ‰ ; argent inactif 53 ‰ ; inégalité non mesurable"
     )
+    mesuree = msgspec.structs.replace(mesures, inequality=247)
+    assert ligne("fenêtre", mesuree).endswith(" ; inégalité 247 ‰")
+    assert (texte(7), texte(None)) == ("7", "non mesurable")
 
 
 def test_l_indice_ne_compte_que_les_minerais() -> None:
@@ -430,3 +437,17 @@ def test_memes_metriques_sous_deux_valeurs_de_pythonhashseed(tmp_path: Path) -> 
         sorties.append(sortie.stdout)
     assert sorties[0] == sorties[1]
     assert "vitesse" in sorties[0]
+
+
+def test_prix_par_minerai_somme_et_nombre_de_stations() -> None:
+    derniers = {(1, 1): 100, (2, 1): 200, (1, 2): 50, (1, 3): 70}
+    assert _prix_par_minerai(derniers, [1, 3]) == {1: (300, 2), 3: (70, 1)}
+
+
+def test_produit_et_indice_a_deux_minerais() -> None:
+    assert (produit([2, 3, 4]), produit([])) == (24, 1)
+    # Π q = 6 ; Σ (P × Q des autres) = 100 × 3 + 300 × 2 = 900, base comprise.
+    pareils = {1: (100, 2), 2: (300, 3)}
+    assert indice(pareils, pareils, [1, 2]) == 1000
+    # Paiements doublés pour ore_a : 200 × 3 + 300 × 2 = 1200, soit 1000 × 1200 ÷ 900.
+    assert indice({1: (200, 2), 2: (300, 3)}, pareils, [1, 2]) == 1333

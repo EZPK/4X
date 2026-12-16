@@ -7,7 +7,13 @@ import pytest
 
 from fourx.core.observe import observe
 from fourx.core.state import State
-from fourx.policies.scripted_miner import POLICY_ID, POLICY_VERSION, decide, mettre_a_jour
+from fourx.policies.scripted_miner import (
+    POLICY_ID,
+    POLICY_VERSION,
+    decide,
+    mettre_a_jour,
+    sell_order,
+)
 from fourx.schema.actors import Activity
 from fourx.schema.observation import DepositView, Observation, OwnShipView, SystemView
 from fourx.schema.orders import (
@@ -242,3 +248,9 @@ def test_un_cycle_complet_rapporte() -> None:
     obs = observe(state, ACTEUR, REGLAGES)
     assert obs.wallet_balance > 0
     assert sum(obs.own_ships[0].cargo) < REGLAGES.cargo_capacity
+
+
+def test_sans_carnet_l_ordre_de_vente_est_au_prix_le_plus_bas() -> None:
+    obs = msgspec.structs.replace(observation((navire(),)), books=())
+    ordre = sell_order(obs, obs.own_ships[0], 1, 1, 10)
+    assert (ordre.side, ordre.quantity, ordre.limit_price) == (Side.SELL, 10, 1)
