@@ -120,13 +120,14 @@ def bornes(etat_initial: State, n_pnj: int, tunables: Tunables) -> Bornes:
 
 
 def cycles_d_un_transporteur(etat: State, jump_ticks: int) -> int:
-    """b'_h = ⌈W ÷ C_h⌉ + 1, avec C_h = 2 × s_min × J ; 0 s'il y a moins de deux stations, où
-    le transporteur ne trouve aucun voyage."""
+    """b'_h = ⌈W ÷ C_h⌉ + 1, avec C_h = s_min × J : un voyage peut tenir en un seul trajet, quand
+    le transporteur achète là où il vient de vendre ; 0 s'il y a moins de deux stations, où le
+    transporteur ne trouve aucun voyage."""
     systemes = [s.system_id for s in etat.stations]
     paires = [distances(etat, a)[b] for a in systemes for b in systemes if a != b]
     if not paires:
         return 0
-    c_h = 2 * min(paires) * jump_ticks
+    c_h = min(paires) * jump_ticks
     if c_h <= 0:
         raise ValueError("un voyage du transporteur dure au moins un tick")
     return -(-FENETRE // c_h) + 1

@@ -96,12 +96,12 @@ def test_bornes_de_la_graine_1() -> None:
     p_max, emission_max = (23, 1_380_000) if hasattr(tunables, "items") else (15, 900_000)
     transporteurs = {}
     if hasattr(tunables, "hauler_count"):
-        # Un transporteur ; les stations sont à 2 sauts : C_h = 1 600, b'_h = 8 ;
-        # 4 × 6 × 2 000 × 23 + 1 × 8 × 2 000 × 23 = 1 472 000.
-        emission_max = 1_472_000
+        # Un transporteur ; les stations sont à 2 sauts : C_h = 800, b'_h = 14 ;
+        # 4 × 6 × 2 000 × 23 + 1 × 14 × 2 000 × 23 = 1 748 000.
+        emission_max = 1_748_000
         transporteurs = {
             "n_transporteurs": 1,
-            "cycles_max_d_un_transporteur": 8,
+            "cycles_max_d_un_transporteur": 14,
             "dotation_d_un_pnj": 60_000,
         }
     assert bornes(generate(1, tunables), 5, tunables) == Bornes(
@@ -130,9 +130,9 @@ class AvecTransporteurs:
 
 
 def test_la_borne_d_emission_compte_le_transporteur() -> None:
-    """Graine 1 : les deux stations sont à 2 sauts l'une de l'autre, C_h = 2 × 2 × 400 = 1 600,
-    b'_h = ⌈10 000 ÷ 1 600⌉ + 1 = 8 ; b' = 6. La borne est (5 − H) × 6 × 2 000 × p_max
-    + H × 8 × 2 000 × p_max."""
+    """Graine 1 : les deux stations sont à 2 sauts l'une de l'autre, C_h = 2 × 400 = 800,
+    b'_h = ⌈10 000 ÷ 800⌉ + 1 = 14 ; b' = 6. La borne est (5 − H) × 6 × 2 000 × p_max
+    + H × 14 × 2 000 × p_max."""
     tunables = load_tunables()
     etat = generate(1, tunables)
     sans = bornes(etat, 5, AvecTransporteurs(tunables, 0, 0))  # type: ignore[arg-type]
@@ -140,8 +140,8 @@ def test_la_borne_d_emission_compte_le_transporteur() -> None:
     p = sans.p_max
     assert sans.emission_max == 5 * 6 * 2000 * p
     assert (sans.n_transporteurs, sans.cycles_max_d_un_transporteur) == (0, 0)
-    assert avec.emission_max == 3 * 6 * 2000 * p + 2 * 8 * 2000 * p
-    assert (avec.n_transporteurs, avec.cycles_max_d_un_transporteur) == (2, 8)
+    assert avec.emission_max == 3 * 6 * 2000 * p + 2 * 14 * 2000 * p
+    assert (avec.n_transporteurs, avec.cycles_max_d_un_transporteur) == (2, 14)
     assert avec.dotation_d_un_pnj == 500
 
 
@@ -165,7 +165,12 @@ def test_bornes_avec_trajet_et_minage_arrondi() -> None:
     else:
         lignes = variables.station_ore_prices[: len(etat.stations)]
         assert limites.p_max == max(p for ligne in lignes for p in ligne)
-    assert limites.emission_max == 2 * limites.cycles_max_par_fenetre * 2000 * limites.p_max
+    h = limites.n_transporteurs
+    cycles_h = max(limites.cycles_max_par_fenetre, limites.cycles_max_d_un_transporteur)
+    par_cycle = 2000 * limites.p_max
+    assert limites.emission_max == (
+        (2 - h) * limites.cycles_max_par_fenetre * par_cycle + h * cycles_h * par_cycle
+    )
 
 
 def test_un_cycle_dure_au_moins_un_tick() -> None:
