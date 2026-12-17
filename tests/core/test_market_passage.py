@@ -306,11 +306,13 @@ def test_les_frais_comptent_dans_l_argent_demande() -> None:
 
 
 def test_un_achat_contre_une_vente_en_file_demande_son_prix() -> None:
-    """La vente en file de l'acteur 2 coûte 110 ; 109 ne suffisent pas."""
-    etat = avec_argent(monde((vaisseau(1, 1, 1, docked=1), vaisseau(2, 2, 1, docked=1))), {1: 109})
-    etat = etat_avec(etat, en_file(7, 2, Side.SELL, 1100, 10))
-    apres, _ = avancer(etat, (ordre(etat, 1, 1, achat(1, 1, 10, 1200)),))
-    assert refus(apres, 1) is RefusalCode.INSUFFICIENT_FUNDS
+    """La vente en file de l'acteur 2 coûte 110, et non 120 au prix limite de l'acheteur : 109 ne
+    suffisent pas, 110 suffisent."""
+    deux = monde((vaisseau(1, 1, 1, docked=1), vaisseau(2, 2, 1, docked=1)))
+    for solde, attendu in ((109, RefusalCode.INSUFFICIENT_FUNDS), (110, None)):
+        etat = etat_avec(avec_argent(deux, {1: solde}), en_file(7, 2, Side.SELL, 1100, 10))
+        apres, _ = avancer(etat, (ordre(etat, 1, 1, achat(1, 1, 10, 1200)),))
+        assert refus(apres, 1) is attendu, solde
 
 
 # --- Nombre d'ordres en file
@@ -406,27 +408,30 @@ def test_une_vente_en_file_cumule_ses_executions_et_ses_taxes() -> None:
 # --- Règlement
 
 
+def achat_en_file(solde: int, item_id: int, quantite: int, prix: int) -> State:
+    """L'acteur 1 place un achat dans la station 1, sans stock : l'ordre attend en file, son
+    séquestre ouvert par `step`."""
+    etat = avec_argent(monde((vaisseau(1, 1, 1, docked=1),)), {1: solde})
+    apres, _ = avancer(etat, (ordre(etat, 1, 1, achat(1, item_id, quantite, prix)),))
+    assert refus(apres, 1) is None
+    (attente,) = apres.open_orders
+    assert attente.remaining == quantite
+    return apres
+
+
 def test_un_achat_en_file_de_plus_de_cinq_blocs() -> None:
-    """La station présente 5 × 1000 unités à chaque passage : un achat de 6000 en file est servi
-    en deux passages du même règlement."""
-    etat = avec_argent(monde((vaisseau(1, 1, 1, docked=1),)), {1: 100_000})
-    etat = msgspec.structs.replace(
-        etat,
-        stations=(station(1, 1, (10_000, 0)),),
-        open_orders=(en_file(7, 1, Side.BUY, 5000, 6000),),
-    )
+    """La station présente 5 × 1000 unités à chaque passage : un achat de 6000 en file, à 50, est
+    servi en deux passages du même règlement quand la station reçoit du stock."""
+    etat = achat_en_file(300_000, 1, 6000, 5000)
+    etat = msgspec.structs.replace(etat, stations=(station(1, 1, (10_000, 0)),))
     apres, _ = avancer(etat)
     assert apres.open_orders == ()
     assert [(h.actor_id, h.quantities) for h in apres.hangars] == [(1, (6000, 0))]
 
 
 def test_un_achat_en_file_du_second_objet_servi_au_reglement() -> None:
-    etat = avec_argent(monde((vaisseau(1, 1, 1, docked=1),)), {1: 1000})
-    etat = msgspec.structs.replace(
-        etat,
-        stations=(station(1, 1, (0, 10)),),
-        open_orders=(en_file(7, 1, Side.BUY, 5000, 10, item_id=2),),
-    )
+    etat = achat_en_file(1000, 2, 10, 5000)
+    etat = msgspec.structs.replace(etat, stations=(station(1, 1, (0, 10)),))
     apres, _ = avancer(etat)
     assert apres.open_orders == ()
     assert [(h.actor_id, h.quantities) for h in apres.hangars] == [(1, (0, 10))]

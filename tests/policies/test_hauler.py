@@ -2,14 +2,14 @@
 amendement 1). Carte de tests/aide_observation.py : systèmes 1 – 2 – 3, saut de 5 ticks, taxe de
 10 %, prix fixes. Station 1 dans le système 1 : 5000 ore_a en stock, vendus à 10. Station 2 dans
 le système 3, sans stock : elle achète ore_a à 20. Le seul voyage rentable : 100 ore_a achetés
-1000 à la station 1, revendus 2000 moins 200 de taxe à la station 2."""
+1000 à la station 1, revendus 2000 moins 200 de taxe à la station 2. Ses ordres durent un jour :
+28 800 ticks (Technical Plan, point 3)."""
 
 import msgspec
 
 from fourx.policies.hauler import (
     HAULER_POLICY_VERSION,
     POLICY_ID,
-    UN_JOUR,
     decide,
     station_de_vente,
     voyage,
@@ -69,7 +69,7 @@ def mien(station_id: int, side: Side, arrivee: int, item_id: int = 1) -> OwnOrde
         rank=0,
         actor_id=ACTEUR,
         ship_id=1,
-        expiry_tick=arrivee + UN_JOUR,
+        expiry_tick=arrivee + 28_800,
         escrow=0,
     )
 
@@ -100,7 +100,7 @@ def test_acheter_pour_un_jour_au_prix_de_la_derniere_unite() -> None:
         item_id=1,
         quantity=100,
         limit_price=1000,
-        duration_ticks=UN_JOUR,
+        duration_ticks=28_800,
         source=Source.CARGO,
     )
 
@@ -137,7 +137,7 @@ def test_vendre_toute_la_soute_a_la_meilleure_offre() -> None:
         item_id=1,
         quantity=100,
         limit_price=2000,
-        duration_ticks=UN_JOUR,
+        duration_ticks=28_800,
         source=Source.CARGO,
     )
 
