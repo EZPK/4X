@@ -9,6 +9,7 @@ import msgspec
 import pytest
 
 from fourx.clients.texts import (
+    fourchette,
     help_pages,
     objet,
     prix_affiches,
@@ -292,6 +293,30 @@ def test_prix_affiches_avec_ou_sans_centimes() -> None:
     assert prix_affiches(obs, vue) == ("10", "15,30")
     with pytest.raises(ValueError, match="zip"):
         prix_affiches(obs, msgspec.structs.replace(vue, stocks=(50,)))
+
+
+def test_les_prix_affiches_sont_ceux_de_la_station() -> None:
+    # station_2 a ses propres prix de base, 20 et 30 : à mi-stock (50), 100 % du prix de base.
+    obs = avec_stations(observation(), (1, (10, 15)), (3, (20, 30)))
+    publics = msgspec.structs.replace(
+        obs.public_tunables,
+        price_rules=PriceRules(high_bp=15_000, low_bp=5_000, full_stock=100),
+    )
+    obs = msgspec.structs.replace(obs, public_tunables=publics)
+    vue = msgspec.structs.replace(obs.stations[1], stocks=(50, 50))
+    assert prix_affiches(obs, vue) == ("20", "30")
+
+
+def test_la_fourchette_d_un_objet() -> None:
+    obs = avec_stations(observation(), (1, (10, 15)), (3, (20, 15)))
+    publics = msgspec.structs.replace(
+        obs.public_tunables,
+        price_rules=PriceRules(high_bp=15_000, low_bp=5_000, full_stock=100),
+    )
+    stations = tuple(msgspec.structs.replace(s, stocks=(50, 50)) for s in obs.stations)
+    obs = msgspec.structs.replace(obs, public_tunables=publics, stations=stations)
+    assert fourchette(obs, 1) == "10 à 20"
+    assert fourchette(obs, 2) == "15"
 
 
 def test_refus_d_un_achat() -> None:

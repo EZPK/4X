@@ -4,6 +4,7 @@ Document : docs/designs/niveau-2-j1-commerce.md, plan détaillé, « Interfaces 
 module n'affiche rien.
 """
 
+import math
 from dataclasses import dataclass
 
 from fourx.policies.gain import book, walk
@@ -106,7 +107,7 @@ def books_for(observation: Observation, item_id: int) -> tuple[StationBook, ...]
     return tuple(
         sorted(
             lignes,
-            key=lambda b: (b.travel_ticks is None, b.travel_ticks or 0, b.station_id),
+            key=lambda b: (math.inf if b.travel_ticks is None else b.travel_ticks, b.station_id),
         )
     )
 
@@ -127,11 +128,13 @@ def draft_order(
     la station sont payées ensemble, arrondies vers le bas, et la taxe d'une vente porte sur ce
     total ; un niveau tenu par d'autres acteurs est payé et taxé à part (approché : un niveau qui
     mêle la station et des acteurs compte comme des acteurs). Lève ValueError si le vaisseau
-    n'est pas amarré : seul un vaisseau à quai place un ordre."""
+    n'est pas amarré, ou si la durée n'est pas permise : le noyau refuserait l'ordre."""
     if ship.docked_station_id is None:
         raise ValueError(f"le vaisseau {ship.id} n'est pas amarré")
-    del duration  # la durée ne change ni l'exécution ni les frais
     publics = observation.public_tunables
+    if duration not in publics.order_durations:
+        # La durée ne change ni l'exécution ni les frais, mais le noyau refuserait l'ordre.
+        raise ValueError(f"durée non permise : {duration}")
     carnet = book(observation, ship.docked_station_id, item_id)
     if carnet is None:
         niveaux: tuple[LevelView, ...] = ()
@@ -364,15 +367,15 @@ class Transfert:
         """L'objet suivant (`step` = 1) ou précédent (−1) parmi ceux du hangar ou de la soute ;
         la quantité repart de zéro si l'objet change."""
         navire = observation.own_ships[0]
+        hangar = hangar_here(observation)
         presents = tuple(
-            rang
-            for rang, (h, c) in enumerate(
-                zip(hangar_here(observation), navire.cargo, strict=True), 1
-            )
-            if h or c
+            i for i in range(1, len(hangar) + 1) if hangar[i - 1] or navire.cargo[i - 1]
         ) or (self.item_id,)
-        rang = presents.index(self.item_id) + step if self.item_id in presents else 0
-        choisi = presents[min(max(rang, 0), len(presents) - 1)]
+        if self.item_id in presents:
+            rang = presents.index(self.item_id) + step
+            choisi = presents[min(max(rang, 0), len(presents) - 1)]
+        else:
+            choisi = presents[0]
         if choisi != self.item_id:
             self.item_id = choisi
             self.quantity = 0

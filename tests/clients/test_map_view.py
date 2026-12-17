@@ -85,11 +85,20 @@ def test_zoom_autour_d_une_case_garde_le_point_sous_la_case() -> None:
     assert 0 <= loin.center[0] <= 1 and 0 <= loin.center[1] <= 1
 
 
+def test_zoom_d_une_vue_deja_zoomee_et_decentree() -> None:
+    vue = View(1, (0.3, 0.6), 70, 23)  # ×1,5
+    point = ((10.5 - 35) / (70 * 1.5) + 0.3, (5.5 - 11.5) / (23 * 1.5) + 0.6)
+    apres = zoom(vue, 1, (10, 5))
+    assert apres.zoom_index == 2
+    assert to_cells(apres, point) == pytest.approx((10.5, 5.5))
+
+
 def test_pan_deplace_en_colonnes_et_en_lignes_et_reste_dans_le_carre() -> None:
     assert pan(VUE, 7, 2).center == pytest.approx((0.6, 0.5 + 2 / 23))
     assert pan(VUE, 1000, -1000).center == (1.0, 0.0)
     assert center_on(VUE, (1.4, -0.2)).center == (1.0, 0.0)
     assert center_on(VUE, (0.3, 0.6)).center == (0.3, 0.6)
+    assert center_on(VUE, (0.5, 1.5)).center == (0.5, 1.0)
 
 
 def test_systeme_sous_le_pointeur_le_losange_et_ses_voisines() -> None:
@@ -111,6 +120,20 @@ def test_portee_et_position_du_vaisseau() -> None:
     position = ship_position(modele_de(observation((en_route,))), POSITIONS)
     assert position == pytest.approx((0.28, 0.4))
     assert ship_position(modele_de(observation(())), POSITIONS) is None
+    assert ship_position(a_l_arret(), {2: (0.4, 0.4)}) is None
+    # Une route sans être en route (un minage) : le vaisseau reste sur son système.
+    mine = navire(system=1, activity=Activity.MINING, route=(2,))
+    assert ship_position(modele_de(observation((mine,))), POSITIONS) == (0.1, 0.4)
+    # Un lien qui monte en x et en y : (0 ; 0) → (1 ; 0,5), à la fraction 0,6.
+    biais = ship_position(modele_de(observation((en_route,))), {1: (0.0, 0.0), 2: (1.0, 0.5)})
+    assert biais == pytest.approx((0.6, 0.3))
+
+
+def test_une_case_est_dans_la_grille() -> None:
+    grille = _Grille(VUE)
+    assert grille.dedans(0, 0) and grille.dedans(69, 22)
+    assert not grille.dedans(70, 0) and not grille.dedans(0, 23)
+    assert not grille.dedans(-1, 0) and not grille.dedans(0, -1)
 
 
 # --- La grille

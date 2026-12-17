@@ -71,8 +71,4 @@ def place(frame: Frame, width: int, height: int) -> tuple[int, int, int, int]:
 
 def names() -> tuple[str, ...]:
     """Le nom de chaque cadre d'au moins un écran, une seule fois, dans l'ordre de `SCREENS`."""
-    vus: dict[str, None] = {}
-    for cadres in SCREENS.values():
-        for cadre in cadres:
-            vus.setdefault(cadre.name, None)
-    return tuple(vus)
+    return tuple(dict.fromkeys(cadre.name for cadres in SCREENS.values() for cadre in cadres))

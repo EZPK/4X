@@ -12,6 +12,7 @@ CORPS = (120, 32)  # une fenêtre de 120 × 36, moins les deux barres
     ("cadre", "attendu"),
     [
         (Frame("a", 3, 4, 10, 5), (3, 4, 10, 5)),
+        (Frame("a", 3, 4, 1, 1), (3, 4, 1, 1)),  # une seule case
         (Frame("a", -37, 2, 37, 14), (83, 2, 37, 14)),  # colonne depuis le bord droit
         (Frame("a", 0, -8, 40, 8), (0, 24, 40, 8)),  # ligne depuis le bas
         (Frame("a", 31, 1, 0, 14), (31, 1, 89, 14)),  # largeur nulle : jusqu'au bord

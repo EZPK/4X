@@ -213,12 +213,54 @@ def test_la_station_est_payee_en_une_fois_et_un_acteur_a_part() -> None:
     assert vente.amount == 93 - 10 + 46 - 5
 
 
+def test_deux_niveaux_tenus_par_des_acteurs_sont_payes_et_taxes_chacun() -> None:
+    obs = marche(solde=100_000, amarre=1)
+    acteurs = (Holder.HUMAN,)
+    carnet = BookView(
+        station_id=1,
+        item_id=2,
+        bids=(
+            LevelView(price=1550, quantity=3, holders=acteurs),
+            LevelView(price=1545, quantity=3, holders=acteurs),
+        ),
+        asks=(
+            LevelView(price=1545, quantity=3, holders=acteurs),
+            LevelView(price=1550, quantity=3, holders=acteurs),
+        ),
+    )
+    obs = msgspec.structs.replace(obs, books=(carnet,))
+    # 3 × 15,45 = 46,35 → 46 et 3 × 15,50 = 46,50 → 46 ; la taxe de 10 % de chacun : 5.
+    assert draft_order(obs, obs.own_ships[0], Side.BUY, 2, 6, 1550, 100).amount == 92
+    assert draft_order(obs, obs.own_ships[0], Side.SELL, 2, 6, 1545, 100).amount == 92 - 10
+
+
+def test_la_station_est_arrondie_une_seule_fois_sur_le_total() -> None:
+    obs = marche(solde=100_000, amarre=1)
+    carnet = BookView(
+        station_id=1,
+        item_id=2,
+        bids=(),
+        asks=(LevelView(price=1533, quantity=3, holders=(Holder.STATION,)),),
+    )
+    obs = msgspec.structs.replace(obs, books=(carnet,))
+    # 3 × 15,33 = 45,99 → 45.
+    assert draft_order(obs, obs.own_ships[0], Side.BUY, 2, 3, 1533, 100).amount == 45
+
+
+def test_une_duree_non_permise_est_refusee() -> None:
+    obs = marche(solde=100_000, amarre=1)
+    with pytest.raises(ValueError, match="durée non permise : 50"):
+        draft_order(obs, obs.own_ships[0], Side.BUY, 2, 3, 1547, 50)
+
+
 def test_l_argent_qui_manque() -> None:
     pauvre = marche(solde=4, amarre=1)
     vente = draft_order(pauvre, pauvre.own_ships[0], Side.SELL, 1, 10, 1500, 100)
     assert vente.fee == 3 and not funds_short(pauvre, Side.SELL, vente)
     plus_cher = draft_order(pauvre, pauvre.own_ships[0], Side.SELL, 1, 20, 1500, 100)
     assert plus_cher.fee == 6 and funds_short(pauvre, Side.SELL, plus_cher)
+    juste = draft_order(pauvre, pauvre.own_ships[0], Side.SELL, 1, 11, 1500, 100)
+    assert juste.fee == 4 and not funds_short(pauvre, Side.SELL, juste)
     achat = draft_order(pauvre, pauvre.own_ships[0], Side.BUY, 2, 1, 1547, 100)
     assert achat.wallet_after == 4 - 15 and funds_short(pauvre, Side.BUY, achat)
     assert not funds_short(pauvre, Side.BUY, dataclasses.replace(achat, wallet_after=0))
@@ -314,6 +356,8 @@ def test_le_prix_par_defaut_est_la_meilleure_offre_d_en_face() -> None:
     assert NouvelOrdre(item_id=2, side=Side.SELL).price(obs) == 1453
     # Personne ne vend ore_a à station_1 : le prix de base de la station.
     assert NouvelOrdre(item_id=1).price(obs) == CENT * 10
+    sans_carnet = msgspec.structs.replace(obs, books=())
+    assert NouvelOrdre(item_id=1).price(sans_carnet) == CENT * 10
     assert NouvelOrdre(item_id=1, limit_price=7).price(obs) == 7
     loin = marche(systeme=2)
     assert NouvelOrdre().price(loin) == 1
@@ -338,6 +382,10 @@ def test_la_duree_parcourt_les_durees_permises_en_boucle() -> None:
     assert ordre.duration(obs) == 1000
     ordre.next_duration(obs)
     assert (ordre.duration_rank, ordre.duration(obs)) == (0, 100)
+    trois = msgspec.structs.replace(obs.public_tunables, order_durations=(100, 1000, 10_000))
+    obs = msgspec.structs.replace(obs, public_tunables=trois)
+    ordre.next_duration(obs)
+    assert ordre.duration(obs) == 1000
 
 
 def test_le_projet_du_panneau_suit_ses_choix() -> None:
@@ -439,6 +487,8 @@ def test_sans_carnet_l_ordre_de_marche_est_au_prix_le_plus_bas() -> None:
 
 def test_l_ordre_de_marche_atteint_le_niveau_qu_il_faut() -> None:
     obs = marche()
+    # Un achat de 1 500 ore_b à station_1 prend les deux premières ventes : 1547 et 1641.
+    assert market_order(obs, 1, 2, 1500, Side.BUY).limit_price == 1641
     assert market_order(obs, 1, 1, 1500, Side.SELL) == PlaceOrder(
         ship_id=1,
         side=Side.SELL,
