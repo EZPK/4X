@@ -1,11 +1,14 @@
 """Tests de fourx.clients.map_view (docs/designs/niveau-2-m1-noyau.md, Technical Plan, point 7 ter,
-vue de la carte ; plan détaillé, point 23 decies).
+vue de la carte ; docs/designs/niveau-2-j1-commerce.md, plan détaillé, point 8 septies, et
+maquette carte-j1a1.png). Symboles simples (conftest.py) : ◆ pour un système, ▲ pour le
+vaisseau.
 
-Carte de tests/aide_observation.py : chaîne system_1 – system_2 – system_3, S1 dans system_1,
-ore_a dans system_2, ore_b dans system_3 ; jump_ticks 5. Les positions sont fixées à la main :
-system_1 en (0,1 ; 0,4), system_2 en (0,4 ; 0,4), system_3 en (0,7 ; 0,4). Sur une carte de
-70 × 23 au zoom 1, une colonne vaut x × 70 et une ligne y × 23 : les cadres ont leur coin en
-haut à gauche en (7, 9), (28, 9) et (49, 9), et leur centre en (8,5 ; 10), (29,5 ; 10), (50,5 ; 10).
+Carte de tests/aide_observation.py : chaîne system_1 – system_2 – system_3, la station dans
+system_1 ; jump_ticks 5. Les positions sont fixées à la main : system_1 en (0,1 ; 0,4),
+system_2 en (0,4 ; 0,4), system_3 en (0,7 ; 0,4). Sur une carte de 70 × 23 au zoom 1, une
+colonne vaut x × 70 et une ligne y × 23 : les boîtes ont leur coin en haut à gauche en (7, 9),
+(28, 9) et (49, 9) ; les losanges, deux cases plus à droite, en (9, 9), (30, 9) et (51, 9), et
+leur centre en points Braille (2 × 4 par case) en (19, 38), (61, 38) et (103, 38).
 """
 
 import msgspec
@@ -18,7 +21,6 @@ from fourx.clients.map_view import (
     View,
     _cases_du_trait,
     _centre_du_cadre,
-    _etiquette,
     _Grille,
     anchor,
     center_on,
@@ -26,6 +28,7 @@ from fourx.clients.map_view import (
     initial_view,
     pan,
     render,
+    role_du_systeme,
     ship_position,
     system_at,
     to_cells,
@@ -89,12 +92,11 @@ def test_pan_deplace_en_colonnes_et_en_lignes_et_reste_dans_le_carre() -> None:
     assert center_on(VUE, (0.3, 0.6)).center == (0.3, 0.6)
 
 
-def test_systeme_sous_le_pointeur_le_cadre_entier() -> None:
-    assert system_at(VUE, POSITIONS, 7, 9) == 1
-    assert system_at(VUE, POSITIONS, 10, 11) == 1
-    assert system_at(VUE, POSITIONS, 11, 10) is None
-    assert system_at(VUE, POSITIONS, 7, 12) is None
-    assert system_at(VUE, POSITIONS, 50, 10) == 3
+def test_systeme_sous_le_pointeur_le_losange_et_ses_voisines() -> None:
+    assert [system_at(VUE, POSITIONS, x, 9) for x in (7, 8, 9, 10, 11)] == [None, 1, 1, 1, None]
+    assert system_at(VUE, POSITIONS, 9, 10) is None
+    assert system_at(VUE, POSITIONS, 9, 8) is None
+    assert system_at(VUE, POSITIONS, 51, 9) == 3
 
 
 def test_portee_et_position_du_vaisseau() -> None:
@@ -120,44 +122,50 @@ def test_grille_vide_sans_observation() -> None:
     assert all(c == VIDE for ligne in grille for c in ligne)
 
 
-def test_cadres_a_portee_et_loin() -> None:
+def test_un_losange_par_systeme_dans_la_couleur_de_son_role() -> None:
     grille = render(VUE, POSITIONS, a_l_arret(), None)
-    # system_2, à portée : cadre plein, numéro sur cadre_clair.
-    assert texte(grille, 9, 28, 32) == "┌──┐" and grille[9][28].fg == "texte"
-    assert texte(grille, 10, 28, 32) == "│ 2│"
-    assert grille[10][30] == Cell("2", "texte", "cadre_clair")
-    assert texte(grille, 11, 28, 32) == "└──┘"
-    # system_3, hors de portée : cadre en tirets, atténué.
-    assert texte(grille, 9, 49, 53) == "┌┄┄┐" and grille[9][49].fg == "texte_attenue"
-    assert texte(grille, 10, 49, 53) == "┆ 3┆"
-    assert grille[10][51] == Cell("3", "texte_attenue", "fond")
+    assert grille[9][9] == Cell("◆", "station", "fond")  # system_1 a une station
+    assert grille[9][30] == Cell("◆", "texte", "fond")  # system_2, à portée
+    assert grille[9][51] == Cell("◆", "texte_attenue", "fond")  # system_3, au loin
+    obs = a_l_arret().observation
+    assert obs is not None
+    portee = frozenset({1, 2})
+    assert [role_du_systeme(obs, i, portee) for i in (1, 2, 3)] == [
+        "station",
+        "texte",
+        "texte_attenue",
+    ]
 
 
-def test_station_gisement_et_stock() -> None:
+def test_ni_nom_ni_gisement_ni_autre_vaisseau() -> None:
+    autres = (
+        OtherShipView(id=7, owner_id=2, system_id=2, capacity=100),
+        OtherShipView(id=9, owner_id=3, system_id=1, capacity=100),
+    )
+    obs = msgspec.structs.replace(observation((navire(system=1),)), other_ships=autres)
+    grille = render(View(2, (0.25, 0.4), 70, 23), POSITIONS, modele_de(obs), None)
+    caracteres = {c.char for ligne in grille for c in ligne}
+    assert {c for c in caracteres if not "\u2800" <= c <= "\u28ff"} == {" ", "◆", "▲"}
+    assert sum(c.char == "▲" for ligne in grille for c in ligne) == 1
+
+
+def test_le_vaisseau_a_l_arret_dans_les_deux_cases_a_gauche_de_son_losange() -> None:
     grille = render(VUE, POSITIONS, a_l_arret(), None)
-    assert grille[9][11:13] == (Cell("S", "fond", "station"), Cell("1", "fond", "station"))
-    assert grille[12][28] == Cell("◆", "ore_a", "fond")
-    assert texte(grille, 12, 29, 34) == "20000" and grille[12][29].fg == "texte"
-    inconnus = modele_de(observation((navire(system=1),), stocks=(None, None)))
-    grille_inconnue = render(VUE, POSITIONS, inconnus, None)
-    assert texte(grille_inconnue, 12, 28, 30) == "◆?"
-    assert grille_inconnue[12][29].fg == "texte_attenue"
-
-
-def test_le_vaisseau_a_l_arret_dans_la_bordure_de_son_cadre() -> None:
-    grille = render(VUE, POSITIONS, a_l_arret(), None)
-    assert grille[9][8] == Cell("▲", "vaisseau", "fond")
-    assert texte(grille, 9, 7, 11) == "┌▲─┐"
+    assert grille[9][7:10] == (
+        Cell("▲", "vaisseau", "fond"),
+        Cell(" ", "vaisseau", "fond"),
+        Cell("◆", "station", "fond"),
+    )
 
 
 def test_liens_traits_fins_a_portee_points_sinon() -> None:
     grille = render(VUE, POSITIONS, a_l_arret(), None)
-    # Centres en points : (18, 42), (60, 42), (102, 42) ; la rangée 42 % 4 = 2 des cases.
-    assert grille[10][20] == Cell("⠤", "trait_fort", "fond")  # system_1 – system_2, plein
-    # system_2 – system_3, un point sur trois depuis (60, 42) : le point 81 est le rang 21.
-    assert grille[10][40] == Cell("⠠", "trait_faible", "fond")
-    assert grille[10][41] == VIDE
-    assert grille[10][8].char == " " and grille[10][8].bg == "cadre_clair"  # le cadre couvre
+    # La rangée 38 des points est la rangée 2 de la ligne 9 : les points 3 et 6 de la case.
+    assert grille[9][20] == Cell("⠤", "trait_fort", "fond")  # system_1 – system_2, plein
+    # system_2 – system_3, un point sur trois depuis x = 61 : x = 82 (rang 21) dans la case 41,
+    # à gauche ; la case 40 (x = 80 et 81, rangs 19 et 20) reste vide.
+    assert grille[9][40] == VIDE
+    assert grille[9][41] == Cell("⠄", "trait_faible", "fond")
 
 
 def test_route_en_jaune_et_vaisseau_sur_son_lien() -> None:
@@ -166,26 +174,27 @@ def test_route_en_jaune_et_vaisseau_sur_son_lien() -> None:
     )
     grille = render(VUE, POSITIONS, modele_de(observation((en_route,))), None)
     # Déjà parcouru (de system_1 au vaisseau) : le lien à portée reprend son tracé.
-    assert grille[10][15] == Cell("⠤", "trait_fort", "fond")
+    assert grille[9][15] == Cell("⠤", "trait_fort", "fond")
     # Reste à parcourir (du vaisseau à system_2, puis jusqu'à system_3) : en jaune.
-    assert grille[10][25] == Cell("⠤", "vaisseau", "fond")
-    assert grille[10][40] == Cell("⠤", "vaisseau", "fond")  # la route couvre le lien lointain
-    assert grille[10][21] == Cell("▲", "vaisseau", "fond")  # 8,5 + 0,6 × 21 = 21,1
-    assert grille[9][8].char == "─"  # plus de ▲ dans la bordure du cadre
+    assert grille[9][25] == Cell("⠤", "vaisseau", "fond")
+    assert grille[9][40] == Cell("⠤", "vaisseau", "fond")  # la route couvre le lien lointain
+    # Fraction 0,6 : boîte en 0,28 × 70 = 19,6, soit la colonne 19 ; losange en 21.
+    assert grille[9][21] == Cell("▲", "vaisseau", "fond")
+    assert grille[9][7] == VIDE  # plus de ▲ à gauche du losange de départ
 
 
 def test_les_sauts_suivants_de_la_route_partent_de_leur_systeme() -> None:
     # system_3 sous system_2 : la route tourne à angle droit en system_2. Le deuxième saut part du
-    # centre du cadre de system_2, (60, 42) en points, et descend jusqu'à (60, 78), et non du
-    # vaisseau : la colonne 30 est jaune entre les deux cadres.
+    # centre du losange de system_2, (61, 38) en points, et descend jusqu'à (61, 74), et non du
+    # vaisseau : la colonne de droite de la case 30 est jaune entre les deux losanges.
     positions = {1: (0.1, 0.4), 2: (0.4, 0.4), 3: (0.4, 0.8)}
     en_route = msgspec.structs.replace(
         navire(system=1, activity=Activity.EN_ROUTE, route=(2, 3)), ticks_to_next_jump=2
     )
     grille = render(VUE, positions, modele_de(observation((en_route,))), None)
-    for ligne in (14, 15, 16):
-        assert grille[ligne][30] == Cell("⡇", "vaisseau", "fond"), ligne
-    assert grille[15][25] == VIDE  # là où passerait un trait parti du vaisseau
+    for ligne in (12, 14, 16):
+        assert grille[ligne][30] == Cell("⢸", "vaisseau", "fond"), ligne
+    assert grille[14][25] == VIDE  # là où passerait un trait parti du vaisseau
 
 
 def test_la_route_est_le_lien_lui_meme_et_non_un_second_trait() -> None:
@@ -218,72 +227,20 @@ def test_la_route_est_le_lien_lui_meme_et_non_un_second_trait() -> None:
     assert parcourues  # le début du lien reste blanc
 
 
-def test_le_vaisseau_en_route_ne_cache_ni_cadre_ni_etiquette() -> None:
-    # Le saut vient de commencer : la case de sa fraction est dans le cadre de départ.
+def test_le_vaisseau_en_route_ne_cache_pas_un_losange() -> None:
+    # Le saut vient de commencer : la case de sa fraction est le losange de départ.
     en_route = msgspec.structs.replace(
         navire(system=1, activity=Activity.EN_ROUTE, route=(2,)), ticks_to_next_jump=5
     )
     grille = render(VUE, POSITIONS, modele_de(observation((en_route,))), None)
-    assert texte(grille, 10, 7, 11) == "│ 1│"
-    assert grille[10][11] == Cell("▲", "vaisseau", "fond")  # première case libre du trait
-
-
-def test_vaisseaux_proches_dans_la_bordure_du_bas() -> None:
-    autres = (
-        OtherShipView(id=7, owner_id=2, system_id=2, capacity=100),
-        OtherShipView(id=8, owner_id=3, system_id=2, capacity=100),
-        OtherShipView(id=9, owner_id=3, system_id=1, capacity=100),
-    )
-    obs = msgspec.structs.replace(observation((navire(system=1),)), other_ships=autres)
-    grille = render(VUE, POSITIONS, modele_de(obs), None)
-    assert texte(grille, 11, 28, 32) == "└▲2┘" and grille[11][29].fg == "texte_attenue"
-    assert texte(grille, 11, 7, 11) == "└▲─┘"
+    assert grille[9][9] == Cell("◆", "station", "fond")
+    assert grille[9][10] == Cell("▲", "vaisseau", "fond")  # première case libre du trait
 
 
 def test_le_systeme_survole() -> None:
     grille = render(VUE, POSITIONS, a_l_arret(), 3)
-    assert grille[9][49].fg == "accent" and grille[9][50].fg == "accent"
-    assert grille[10][51] == Cell("3", "fond", "accent")
-
-
-def test_etiquettes_a_partir_du_zoom_2() -> None:
-    modele = a_l_arret()
-    sans = render(zoom(VUE, 1, None), POSITIONS, modele, None)
-    assert not any("system_" in "".join(c.char for c in ligne) for ligne in sans)
-    vue = View(2, (0.5, 0.5), 70, 23)  # une colonne vaut (x − 0,5) × 140 + 35
-    positions = {1: (0.3, 0.45), 2: (0.5, 0.45), 3: (0.6932, 0.45)}
-    grille = render(vue, positions, modele, None)
-    # system_1 en (7, 9), S1 en 11 et 12, ses prix à partir de 14 ; le libellé en 12.
-    assert texte(grille, 9, 11, 29) == "S1 a ¤  10 b ¤  15"
-    assert [grille[9][x].fg for x in (14, 16, 22, 24)] == ["ore_a", "vaisseau", "ore_b", "vaisseau"]
-    assert texte(grille, 10, 12, 20) == "system_1"
-    # system_2 en (35, 9) : le libellé en 40, le minerai et le stock sous le cadre.
-    assert texte(grille, 10, 40, 48) == "system_2"
-    assert texte(grille, 12, 35, 47) == "◆ore_a 20000"
-    # system_3 en (62, 9) : 3 cases avant le bord, « system_3 » ne tient pas.
-    assert texte(grille, 10, 67, 70) == "…  "
-
-
-def test_un_mot_ne_coupe_jamais_un_nombre() -> None:
-    vue = View(2, (0.5, 0.5), 70, 23)
-    # Le cadre de system_2 occupe la colonne 23 de la ligne 9 : le prix de b n'y tient pas.
-    positions = {1: (0.3, 0.45), 2: (0.4144, 0.424), 3: (0.9, 0.9)}
-    grille = render(vue, positions, a_l_arret(), None)
-    assert texte(grille, 9, 14, 21) == "a ¤  10"
-    assert grille[9][22] == Cell("…", "texte_attenue", "fond")
-    assert "b" not in texte(grille, 9, 14, 23)
-
-
-def test_l_espace_entre_deux_mots_ne_couvre_jamais_une_case_occupee() -> None:
-    grille = _Grille(View(0, (0.5, 0.5), 30, 1))
-    grille.ecrire(2, 0, "X", "texte")  # juste après le premier mot
-    _etiquette(grille, 0, 0, [(("ab", "texte"),), (("cd", "texte"),)])
-    ligne = grille.rendre()[0]
-    assert "".join(c.char for c in ligne[:5]) == "abX  "  # « cd » n'est pas écrit au-delà
-    libre = _Grille(View(0, (0.5, 0.5), 30, 1))
-    libre.ecrire(5, 0, "X", "texte")
-    _etiquette(libre, 0, 0, [(("ab", "texte"),), (("cd", "texte"),)])
-    assert "".join(c.char for c in libre.rendre()[0][:6]) == "ab cdX"
+    assert grille[9][51] == Cell("◆", "fond", "accent")
+    assert grille[9][30] == Cell("◆", "texte", "fond")
 
 
 def test_tracer_a_partir_d_une_fraction_du_trait() -> None:
@@ -299,9 +256,16 @@ def test_tracer_a_partir_d_une_fraction_du_trait() -> None:
     assert entier.braille[(0, 0)] == (0x09, "vaisseau")  # x = 0 et 1 : tout le trait
 
 
+def test_un_mot_s_ecrit_case_par_case_dans_la_grille() -> None:
+    grille = _Grille(View(0, (0.5, 0.5), 4, 1))
+    grille.mot(2, 0, "abc", "texte")
+    assert "".join(c.char for c in grille.rendre()[0]) == "  ab"
+    assert grille.occupee(2, 0) and not grille.occupee(1, 0) and grille.occupee(4, 0)
+
+
 def test_la_grille_sans_vaisseau_du_joueur() -> None:
     grille = render(VUE, POSITIONS, modele_de(observation(())), None)
-    assert texte(grille, 9, 49, 53) == "┌┄┄┐"  # aucun système à portée sans vaisseau
+    assert grille[9][30].fg == "texte_attenue"  # aucun système à portée sans vaisseau
     assert not any(c.char == "▲" for ligne in grille for c in ligne)
 
 
@@ -313,6 +277,6 @@ def test_positions_manquantes_ou_inconnues() -> None:
         navire(system=1, activity=Activity.EN_ROUTE, route=(2, 3)), ticks_to_next_jump=2
     )
     grille = render(VUE, positions, modele_de(observation((en_route,))), None)
-    assert grille[2][49] == VIDE  # là où serait le cadre de 99
-    assert grille[10][25] == Cell("⠤", "vaisseau", "fond")
-    assert grille[10][40] == VIDE  # plus de lien ni de route vers system_3
+    assert grille[2][51] == VIDE  # là où serait le losange de 99
+    assert grille[9][25] == Cell("⠤", "vaisseau", "fond")
+    assert grille[9][40] == VIDE  # plus de lien ni de route vers system_3

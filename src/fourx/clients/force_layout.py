@@ -30,10 +30,14 @@ ITERATIONS = 300
 PAS_INITIAL = 0.1
 DISTANCE_MINIMALE = 0.01
 RAPPEL = 0.05
-# La boîte d'un système, dans la plus petite carte (70 × 23 cases, terminal de 120 × 36) :
+# La boîte d'un système, dans la plus petite carte de M1 (70 × 23 cases, terminal de 120 × 36) :
 # 7 colonnes (cadre de 4, étiquette de station de 2, une de marge) et 5 lignes (cadre de 3,
 # gisement et stock, une de marge), à partir du coin en haut à gauche du cadre, plus une
 # demi-case de réserve dans chaque sens, pour que l'arrondi aux cases garde la case de marge.
+# Depuis J1 (plan détaillé, point 8 septies), la carte ne dessine plus qu'un losange et la fusée
+# du vaisseau, dans une carte d'au moins 80 × 28 : la boîte reste pourtant la même, car le
+# scénario de la disposition (amendement 2 de M1, tests/scenarios/steps/steps_ecrans.py, chemin
+# protégé) la fixe. Les systèmes restent donc plus écartés que le losange ne l'exige.
 CARTE_MINIMALE = (70, 23)
 LARGEUR_BOITE = 7.5 / CARTE_MINIMALE[0]
 HAUTEUR_BOITE = 5.5 / CARTE_MINIMALE[1]

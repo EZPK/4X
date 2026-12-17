@@ -288,17 +288,6 @@ def test_un_resultat_d_un_autre_ordre_ne_fait_pas_partir_la_vente_suivante() -> 
     assert commandes(modele.on_update(mise_a_jour(vendu))) == [vend(1, 30)]
 
 
-def test_des_echanges_partent_l_un_apres_l_autre_dans_l_ordre_recu() -> None:
-    modele = ClientModel(ACTEUR)
-    modele.on_update(mise_a_jour(observation((navire(system=1, cargo=(30, 70), docked=1),))))
-    assert modele.trade(()) is None and modele.pending == ()
-    vente = vend(1, 10)
-    achat = msgspec.structs.replace(vend(2, 5), side=Side.BUY)
-    assert commandes(modele.trade((vente, achat))) == [vente]
-    suite = observation((navire(system=1, cargo=(20, 70), docked=1),), resultats=(resultat(1),))
-    assert commandes(modele.on_update(mise_a_jour(suite))) == [achat]
-
-
 def test_sans_vaisseau_aucune_vente_ni_duree() -> None:
     modele = ClientModel(ACTEUR)
     assert modele.remaining_ticks() is None
@@ -593,21 +582,49 @@ def test_sans_vaisseau_aucune_action() -> None:
     assert modele.place(Side.SELL, 1, 1, 100, 100, Source.CARGO) is None
 
 
-def test_des_echanges_hors_d_une_station_s_y_amarrent_d_abord() -> None:
-    vente = msgspec.structs.replace(vend(1, 10), ship_id=3)
-    assert ClientModel(ACTEUR).trade((vente,)) is None
-    modele = ClientModel(ACTEUR)
-    modele.on_update(mise_a_jour(observation((navire(ident=3, system=1, cargo=(30, 0)),))))
-    assert commandes(modele.trade((vente,))) == [Dock(ship_id=3, station_id=1)]
-    amarre = observation(
-        (navire(ident=3, system=1, cargo=(30, 0), docked=1),), resultats=(resultat(1),)
+# --- Ce qu'un achat vient de livrer (niveau 2 de J1, plan détaillé, point 8 septies)
+
+
+def achat_livre(quantite: int, item_id: int = 2) -> Event:
+    return evenement(
+        msgspec.structs.replace(execution(1, Side.BUY, quantite, 150, 0), item_id=item_id)
     )
-    assert commandes(modele.on_update(mise_a_jour(amarre))) == [vente]
 
 
-def test_des_echanges_en_route_partent_sans_amarrage() -> None:
-    vente = vend(1, 10)
+def test_les_achats_livres_s_additionnent_par_objet() -> None:
     modele = ClientModel(ACTEUR)
-    en_route = navire(system=1, activity=Activity.EN_ROUTE, route=(2,), cargo=(30, 0))
-    modele.on_update(mise_a_jour(observation((en_route,))))
-    assert commandes(modele.trade((vente,))) == [vente]
+    assert modele.load_delivered() is None
+    a_quai = (navire(system=1, docked=1),)
+    modele.on_update(mise_a_jour(observation(a_quai, evenements=(achat_livre(10),))))
+    assert modele.delivered == (2, 10)
+    modele.on_update(mise_a_jour(observation(a_quai, evenements=(achat_livre(5),))))
+    assert modele.delivered == (2, 15)
+    modele.on_update(mise_a_jour(observation(a_quai, evenements=(achat_livre(3, 1),))))
+    assert modele.delivered == (1, 3)
+    autre = evenement(execution(2, Side.BUY, 7, 70, 0), acteur=2)
+    modele.on_update(mise_a_jour(observation(a_quai, evenements=(autre,))))
+    assert modele.delivered == (1, 3)
+
+
+def test_charger_la_livraison_l_oublie() -> None:
+    modele = ClientModel(ACTEUR)
+    a_quai = (navire(system=1, docked=1),)
+    modele.on_update(mise_a_jour(observation(a_quai, evenements=(achat_livre(10),))))
+    assert commandes(modele.load_delivered()) == [
+        Transfer(ship_id=1, item_id=2, quantity=10, direction=Direction.LOAD)
+    ]
+    assert modele.delivered is None and modele.load_delivered() is None
+
+
+def test_seul_le_chargement_du_meme_objet_ou_le_desamarrage_oublie_la_livraison() -> None:
+    modele = ClientModel(ACTEUR)
+    a_quai = (navire(system=1, docked=1),)
+    modele.on_update(mise_a_jour(observation(a_quai, evenements=(achat_livre(10),))))
+    modele.transfer(1, 4, Direction.LOAD)
+    modele.transfer(2, 4, Direction.UNLOAD)
+    assert modele.delivered == (2, 10)
+    modele.transfer(2, 4, Direction.LOAD)
+    assert modele.delivered is None
+    modele.on_update(mise_a_jour(observation(a_quai, evenements=(achat_livre(10),))))
+    modele.undock()
+    assert modele.delivered is None

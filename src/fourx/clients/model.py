@@ -112,6 +112,9 @@ class ClientModel:
         self._historique: list[HistoryEntry] = []
         self.seen_empty: frozenset[int] = frozenset()
         self.prices = PriceHistory()
+        self.delivered: tuple[int, int] | None = None
+        """Ce que des achats viennent de livrer au hangar : (objet, quantité), jusqu'au
+        chargement de cet objet ou au désamarrage."""
 
     @property
     def pending(self) -> tuple[tuple[int, Command], ...]:
@@ -137,6 +140,13 @@ class ClientModel:
         return self.observation.own_ships[0]
 
     def _message(self, command: Command) -> SubmitOrders:
+        if isinstance(command, Undock) or (
+            isinstance(command, Transfer)
+            and command.direction is Direction.LOAD
+            and self.delivered is not None
+            and command.item_id == self.delivered[0]
+        ):
+            self.delivered = None
         self._numero += 1
         self._envoyes[self._numero] = command
         ordre = Order(
@@ -250,17 +260,13 @@ class ClientModel:
             ventes.insert(0, Dock(ship_id=navire.id, station_id=ici.id))
         return self._suite(tuple(ventes))
 
-    def trade(self, orders: tuple[PlaceOrder, ...]) -> SubmitOrders | None:
-        """Des ordres de marché, un par tick ; `Dock` d'abord si le vaisseau n'est pas amarré.
-        None si le tuple est vide."""
-        navire = self.vaisseau()
-        if not orders or navire is None or self.observation is None:
+    def load_delivered(self) -> SubmitOrders | None:
+        """Charge dans la soute ce qu'un achat vient de livrer au hangar (l'action « NOUVEAU » du
+        service Marché) ; None s'il n'y a rien de nouveau."""
+        if self.delivered is None:
             return None
-        ici = station_here(self.observation)
-        commandes: list[Command] = list(orders)
-        if navire.docked_station_id is None and ici is not None:
-            commandes.insert(0, Dock(ship_id=navire.id, station_id=ici.id))
-        return self._suite(tuple(commandes))
+        item_id, quantite = self.delivered
+        return self.transfer(item_id, quantite, Direction.LOAD)
 
     def _suite(self, commandes: tuple[Command, ...]) -> SubmitOrders:
         """Le premier ordre part tout de suite, chaque suivant après le résultat accepté du
@@ -375,6 +381,11 @@ class ClientModel:
                     f"achat : {charge.quantity} {objet(observation, charge.item_id)}, "
                     f"{amount('argent', str(charge.payment))}",
                 )
+                deja = self.delivered
+                if deja is not None and deja[0] == charge.item_id:
+                    self.delivered = (charge.item_id, deja[1] + charge.quantity)
+                else:
+                    self.delivered = (charge.item_id, charge.quantity)
             elif (
                 isinstance(charge, Arrived)
                 and charge.ship_id in propres

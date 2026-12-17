@@ -2,17 +2,26 @@
 point 7 ter, disposition de la carte) : utilisée sur 50 graines (marque `proprietes`) et sur les
 graines 1 à 2 000 (marque `lent`).
 
-Les systèmes passent par `observe(generate(graine, réglages), 1, réglages).systems`. Pour dessiner
-les vaisseaux, l'observation reçoit, par `msgspec.structs.replace`, un vaisseau du joueur et deux
-autres vaisseaux dans chaque système (« ▲2 »), et le modèle la reçoit par `on_update`. L'emprise
-d'un système est son cadre (4 × 3 cases), l'étiquette de sa station à droite du cadre, et la ligne
-de son gisement sous le cadre (◆ et le stock) ; les vaisseaux sont dans les bordures du cadre.
+Les systèmes passent par `observe(generate(graine, réglages), 1, réglages).systems`.
+L'observation reçoit, par `msgspec.structs.replace`, un vaisseau du joueur et deux autres
+vaisseaux dans chaque système (que la carte ne montre pas), et le modèle la reçoit par
+`on_update`. L'emprise d'un système est sa boîte (niveau 2 de J1, plan détaillé, point 8
+septies) : une ligne de `LARGEUR_CADRE` cases, la place de la fusée puis le losange. Le losange
+est toujours dessiné ; la place de la fusée, seulement dans le système du vaisseau du joueur.
 """
 
 import msgspec
 
 from fourx.clients.force_layout import CARTE_MINIMALE, force_layout, recouvrement
-from fourx.clients.map_view import HAUTEUR_CADRE, LARGEUR_CADRE, VIDE, View, anchor, render
+from fourx.clients.map_view import (
+    HAUTEUR_CADRE,
+    LARGEUR_CADRE,
+    PLACE_DE_LA_FUSEE,
+    VIDE,
+    View,
+    anchor,
+    render,
+)
 from fourx.clients.model import ClientModel
 from fourx.core import world
 from fourx.core.observe import observe
@@ -51,21 +60,27 @@ def observation_chargee(graine: int) -> Observation:
 def empreintes(
     vue: View, positions: dict[int, tuple[float, float]], obs: Observation
 ) -> dict[int, set[tuple[int, int]]]:
-    """Les cases que chaque système occupe : cadre, étiquette de station, ligne du gisement."""
+    """Les cases de la boîte de chaque système : la place de la fusée, puis le losange."""
     cases: dict[int, set[tuple[int, int]]] = {}
     for s in obs.systems:
         colonne, ligne = anchor(vue, positions[s.id])
-        siennes = {
+        cases[s.id] = {
             (colonne + dx, ligne + dy) for dx in range(LARGEUR_CADRE) for dy in range(HAUTEUR_CADRE)
         }
-        for st in obs.stations:
-            if st.system_id == s.id:
-                siennes |= {(colonne + LARGEUR_CADRE + k, ligne) for k in range(len(f"S{st.id}"))}
-        for d in obs.deposits:
-            if d.system_id == s.id:
-                stock = "?" if d.stock is None else str(d.stock)
-                siennes |= {(colonne + k, ligne + HAUTEUR_CADRE) for k in range(1 + len(stock))}
-        cases[s.id] = siennes
+    return cases
+
+
+def dessinees(
+    vue: View, positions: dict[int, tuple[float, float]], obs: Observation
+) -> dict[int, set[tuple[int, int]]]:
+    """Les cases que la carte dessine toujours : le losange de chaque système, et la fusée et son
+    espace dans le système du vaisseau du joueur."""
+    cases: dict[int, set[tuple[int, int]]] = {}
+    for s in obs.systems:
+        colonne, ligne = anchor(vue, positions[s.id])
+        cases[s.id] = {(colonne + PLACE_DE_LA_FUSEE, ligne)}
+        if s.id == obs.own_ships[0].system_id:
+            cases[s.id] |= {(colonne, ligne), (colonne + 1, ligne)}
     return cases
 
 
@@ -88,6 +103,8 @@ def verifier_carte(graine: int) -> None:
         for ident, siennes in cases.items():
             for colonne, ligne in siennes:
                 assert 0 <= colonne < largeur and 0 <= ligne < hauteur, (graine, largeur, ident)
+        for ident, siennes in dessinees(vue, positions, obs).items():
+            for colonne, ligne in siennes:
                 assert grille[ligne][colonne] != VIDE, (graine, largeur, ident, colonne, ligne)
         for rang, a in enumerate(idents):
             for b in idents[rang + 1 :]:

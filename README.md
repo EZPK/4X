@@ -55,32 +55,59 @@ make jouer
 
 ### Les touches
 
+La barre du bas montre toujours les touches utiles à l'écran courant ; une action qui vient de devenir possible y porte la puce « NOUVEAU ».
+
 | Touche | Action |
 | :-- | :-- |
+| `1`, `2`, `3` | la carte, le marché vu de loin, la station où le vaisseau est à quai (à quai seulement) |
+| `h` | ouvrir l'aide ; à quai, `?` |
+| `q` | quitter le jeu (avec confirmation) ; à quai, quitter le quai et revenir à la carte |
+| Échap | annuler |
+
+Sur la carte :
+
+| Touche | Action |
+| :-- | :-- |
+| Entrée | entrer à quai dans la station du système ; sinon, acquitter une alerte. Entrer à quai ouvre l'onglet 3 |
 | `d` | déplacer le vaisseau (liste des destinations ; Entrée envoie, Échap annule). Un clic sur la carte marche aussi |
 | `m` | miner le gisement du système |
-| `1`, `2` | afficher la carte, ou le marché. `v` ouvre aussi le marché |
-| `z` / `x` | zoomer, dézoomer la carte |
-| `c` | recentrer la carte sur son vaisseau |
-| flèches | déplacer la carte |
-| Entrée | confirmer, ou acquitter une alerte |
-| Échap | annuler |
-| `h` | ouvrir ou fermer l'aide |
-| `q` | quitter |
+| Tab | choisir la station suivante ; `d` ouvre alors la liste sur son système |
+| `z` / `x`, `c`, flèches | zoomer et dézoomer, recentrer sur son vaisseau, déplacer la carte |
 
-Au marché :
+Au marché vu de loin (onglet 2), on consulte sans pouvoir passer d'ordre :
 
 | Touche | Action |
 | :-- | :-- |
-| `/` | chercher un objet ; Entrée ou Échap ferme la recherche |
-| `↑` `↓` | choisir l'objet |
-| `←` `→` | changer la quantité de 100 |
-| Début, Fin | quantité nulle, quantité la plus grande possible |
-| Tab | passer de « vendre » à « acheter » |
-| Entrée | envoyer les ordres |
+| `↑` `↓` | choisir la station |
+| `/` | chercher un objet ; `↑` `↓` choisissent l'objet ; Entrée ou Échap ferme la recherche |
+| `d` | aller à la station choisie |
 | `g` | voir l'évolution des prix : `↑` `↓` station, `←` `→` période, `o` outils, Échap fermer |
 
-Sur un clavier AZERTY, `&`, `é` et `:` remplacent `1`, `2` et `/`, sans Majuscule.
+À quai (onglet 3), `m` et `h` ouvrent les services Marché, et Hangar et soute. Au service Marché :
+
+| Touche | Action |
+| :-- | :-- |
+| `↑` `↓` | choisir l'objet, ou l'ordre quand « Tes ordres ici » est choisi |
+| Tab | acheter, vendre, puis « Tes ordres ici » |
+| `←` `→` | changer la quantité de 1 ; de 100 avec Majuscule |
+| Page préc., Page suiv. | changer le prix limite de 0,10 |
+| `o` | changer la durée de l'ordre |
+| Entrée | placer l'ordre ; « Ce qui va se passer » dit avant ce qui s'exécutera tout de suite et ce qui ira en file |
+| Échap | effacer l'ordre en préparation |
+| `x` | annuler l'ordre choisi dans « Tes ordres ici » (les frais sont perdus) |
+| `c` | charger dans la soute ce qu'un achat vient de livrer au hangar |
+| `g` | voir l'évolution des prix |
+
+Au service Hangar et soute :
+
+| Touche | Action |
+| :-- | :-- |
+| `↑` `↓` | choisir l'objet |
+| Tab | charger (du hangar vers la soute) ou décharger |
+| `←` `→`, Fin | changer la quantité (de 100 avec Majuscule), tout |
+| Entrée | transférer |
+
+Sur un clavier AZERTY, `&`, `é`, `"` et `:` remplacent `1`, `2`, `3` et `/`, sans Majuscule.
 
 En mode développement (`DEV=1`) :
 - `p` met en pause ;

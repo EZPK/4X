@@ -4,30 +4,55 @@ Document : docs/designs/niveau-2-j1-commerce.md, plan détaillé, « Interfaces 
 module n'affiche rien.
 """
 
-from bisect import bisect_right
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from fourx.policies.gain import book, walk
 from fourx.policies.geometry import distances
 from fourx.schema.actors import Activity
-from fourx.schema.market import posted_price, purchase_cost, room_for, sale_amount, sale_tax
-from fourx.schema.observation import Observation, StationView
-from fourx.schema.orders import PlaceOrder, Side, Source
+from fourx.schema.events import Trade
+from fourx.schema.market import (
+    Holder,
+    escrow_amount,
+    order_fee,
+    posted_price,
+    room_for,
+    sale_tax,
+    trade_amount,
+)
+from fourx.schema.observation import LevelView, Observation, OwnShipView, StationView
+from fourx.schema.orders import Direction, PlaceOrder, Side, Source
 
-HAUT = "plus haut que d'habitude ici"
-BAS = "plus bas que d'habitude ici"
-HABITUEL = "prix habituel"
+CENT = 100
 
 
 @dataclass(frozen=True)
-class Offer:
-    """Un objet dans une station : prix affiché en centièmes, stock, trajet en sauts et en ticks."""
+class StationBook:
+    """Le carnet d'un objet dans une station, vu de loin : la meilleure offre de chaque côté (prix
+    en centièmes et quantité), le prix de la dernière exécution vue, et le trajet en ticks ;
+    chacun None s'il manque."""
 
     station_id: int
-    price: int
-    stock: int
-    jumps: int
-    ticks: int
+    best_bid: int | None
+    bid_quantity: int | None
+    best_ask: int | None
+    ask_quantity: int | None
+    last_price: int | None
+    travel_ticks: int | None
+
+
+@dataclass(frozen=True)
+class Draft:
+    """Ce qui se passerait si personne d'autre n'échangeait au même tick : la quantité exécutée
+    tout de suite et son prix moyen en centièmes (None sans exécution), la quantité mise en file,
+    les frais, le montant payé (achat) ou reçu après taxe (vente), et le solde après l'ordre,
+    séquestre d'un achat en file déduit."""
+
+    filled_now: int
+    average_price: int | None
+    queued: int
+    fee: int
+    amount: int
+    wallet_after: int
 
 
 def search(observation: Observation, text: str) -> tuple[int, ...]:
@@ -47,44 +72,119 @@ def _prix(observation: Observation, vue: StationView, item_id: int) -> int:
     return posted_price(base, vue.stocks[item_id - 1], observation.public_tunables.price_rules)
 
 
-def offers(observation: Observation, item_id: int) -> tuple[Offer, ...]:
-    """Une ligne par station accessible, de la plus proche à la plus lointaine, puis par
-    identifiant."""
-    dist = distances(observation.systems, observation.own_ships[0].system_id)
-    lignes = [
-        Offer(
-            station_id=s.id,
-            price=_prix(observation, s, item_id),
-            stock=s.stocks[item_id - 1],
-            jumps=dist[s.system_id],
-            ticks=dist[s.system_id] * observation.public_tunables.jump_ticks,
+def books_for(observation: Observation, item_id: int) -> tuple[StationBook, ...]:
+    """Une ligne par station, de la plus proche à la plus lointaine, puis par identifiant ; une
+    station hors d'atteinte vient en dernier, sans trajet. La meilleure offre d'un côté est le
+    premier niveau du carnet observé ; le dernier prix, celui de la dernière exécution (`Trade`)
+    de l'observation dans la station."""
+    navire = observation.own_ships[0] if observation.own_ships else None
+    dist = {} if navire is None else distances(observation.systems, navire.system_id)
+    derniers = {
+        e.payload.station_id: e.payload.price
+        for e in observation.events
+        if isinstance(e.payload, Trade) and e.payload.item_id == item_id
+    }
+    lignes = []
+    for s in observation.stations:
+        carnet = book(observation, s.id, item_id)
+        achat = carnet.bids[0] if carnet is not None and carnet.bids else None
+        vente = carnet.asks[0] if carnet is not None and carnet.asks else None
+        sauts = dist.get(s.system_id)
+        lignes.append(
+            StationBook(
+                station_id=s.id,
+                best_bid=None if achat is None else achat.price,
+                bid_quantity=None if achat is None else achat.quantity,
+                best_ask=None if vente is None else vente.price,
+                ask_quantity=None if vente is None else vente.quantity,
+                last_price=derniers.get(s.id),
+                travel_ticks=None
+                if sauts is None
+                else sauts * observation.public_tunables.jump_ticks,
+            )
         )
-        for s in observation.stations
-        if s.system_id in dist
-    ]
-    return tuple(sorted(lignes, key=lambda o: (o.jumps, o.station_id)))
+    return tuple(
+        sorted(
+            lignes,
+            key=lambda b: (b.travel_ticks is None, b.travel_ticks or 0, b.station_id),
+        )
+    )
+
+
+def draft_order(
+    observation: Observation,
+    ship: OwnShipView,
+    side: Side,
+    item_id: int,
+    quantity: int,
+    limit_price: int,
+    duration: int,
+) -> Draft:
+    """Ce qui se passerait si personne d'autre n'échangeait au même tick, pour un ordre du
+    vaisseau dans la station où il est amarré : les niveaux du carnet observé que le prix limite
+    atteint s'exécutent tout de suite, du meilleur au moins bon ; le reste entre en file, pour
+    `duration` ticks, et paie les frais. Comme dans le noyau, les exécutions contre l'échelle de
+    la station sont payées ensemble, arrondies vers le bas, et la taxe d'une vente porte sur ce
+    total ; un niveau tenu par d'autres acteurs est payé et taxé à part (approché : un niveau qui
+    mêle la station et des acteurs compte comme des acteurs). Lève ValueError si le vaisseau
+    n'est pas amarré : seul un vaisseau à quai place un ordre."""
+    if ship.docked_station_id is None:
+        raise ValueError(f"le vaisseau {ship.id} n'est pas amarré")
+    del duration  # la durée ne change ni l'exécution ni les frais
+    publics = observation.public_tunables
+    carnet = book(observation, ship.docked_station_id, item_id)
+    if carnet is None:
+        niveaux: tuple[LevelView, ...] = ()
+    elif side is Side.BUY:
+        niveaux = tuple(n for n in carnet.asks if n.price <= limit_price)
+    else:
+        niveaux = tuple(n for n in carnet.bids if n.price >= limit_price)
+    executee, valeur, _ = walk(niveaux, quantity)
+    restant = executee
+    a_la_station = 0  # valeur en centièmes, payée en une fois
+    aux_acteurs = 0
+    taxe = 0
+    for niveau in niveaux:
+        pris = min(restant, niveau.quantity)
+        restant -= pris
+        if niveau.holders == (Holder.STATION,):
+            a_la_station += pris * niveau.price
+        else:
+            paiement = trade_amount(pris, niveau.price)
+            aux_acteurs += paiement
+            taxe += sale_tax(paiement, publics.tax_rate_bp)
+    paiement_station = a_la_station // CENT
+    montant = paiement_station + aux_acteurs
+    en_file = quantity - executee
+    frais = order_fee(en_file, limit_price, publics.order_fee_bp)
+    if side is Side.BUY:
+        apres = observation.wallet_balance - montant - frais - escrow_amount(en_file, limit_price)
+    else:
+        montant -= taxe + sale_tax(paiement_station, publics.tax_rate_bp)
+        apres = observation.wallet_balance + montant - frais
+    return Draft(
+        filled_now=executee,
+        average_price=valeur // executee if executee else None,
+        queued=en_file,
+        fee=frais,
+        amount=montant,
+        wallet_after=apres,
+    )
+
+
+def funds_short(observation: Observation, side: Side, draft: Draft) -> bool:
+    """L'argent manque-t-il pour cet ordre ? Le noyau le vérifie avant toute exécution : un achat
+    paie ses exécutions, le séquestre de ce qui entre en file et les frais ; une vente, les
+    seuls frais, que l'argent qu'elle rapporte ne couvre pas."""
+    if side is Side.BUY:
+        return draft.wallet_after < 0
+    return draft.fee > observation.wallet_balance
 
 
 def price_range(observation: Observation, item_id: int) -> tuple[int, int]:
     """Le prix le plus bas et le prix le plus haut parmi les stations, en centièmes."""
     prix = [_prix(observation, s, item_id) for s in observation.stations]
     return min(prix), max(prix)
-
-
-def reason(price: int, base: int) -> str:
-    """Le prix affiché (en centièmes), comparé au prix de base de la station."""
-    if price >= 110 * base:
-        return HAUT
-    return BAS if price <= 90 * base else HABITUEL
-
-
-def proceeds(observation: Observation, station_id: int, item_id: int, quantity: int) -> int:
-    """Ce que rapporterait maintenant la vente à cette station, après taxe."""
-    publics = observation.public_tunables
-    stock = next(s.stocks[item_id - 1] for s in observation.stations if s.id == station_id)
-    base = base_price(observation, station_id, item_id)
-    montant = sale_amount(base, stock, quantity, publics.price_rules)
-    return montant - sale_tax(montant, publics.tax_rate_bp)
 
 
 def station_here(observation: Observation) -> StationView | None:
@@ -98,15 +198,26 @@ def station_here(observation: Observation) -> StationView | None:
     return next((s for s in observation.stations if s.system_id == navire.system_id), None)
 
 
+PAS_DE_PRIX = 10
+"""Le pas du prix limite, en centièmes : Page préc. et Page suiv. le changent de 0,10."""
+
+
 @dataclass
-class Draft:
-    """Ce que le joueur prépare au marché : sa recherche, l'objet choisi, vendre ou acheter, et la
-    quantité de chaque objet."""
+class NouvelOrdre:
+    """Ce que le joueur prépare au marché : sa recherche, l'objet choisi, acheter ou vendre, la
+    quantité, le prix limite en centièmes (None : la meilleure offre d'en face, sinon le prix de
+    base) et le rang de la durée parmi les durées permises."""
 
     text: str = ""
     item_id: int = 1
-    buying: bool = False
-    quantities: dict[int, int] = field(default_factory=dict)
+    side: Side = Side.BUY
+    quantity: int = 0
+    limit_price: int | None = None
+    duration_rank: int = 0
+
+    def _effacer(self) -> None:
+        self.quantity = 0
+        self.limit_price = None
 
     def search(self, observation: Observation, text: str) -> None:
         """Change la recherche ; l'objet choisi reste parmi les objets trouvés, s'il y en a."""
@@ -114,80 +225,169 @@ class Draft:
         trouves = search(observation, text)
         if trouves and self.item_id not in trouves:
             self.item_id = trouves[0]
+            self._effacer()
 
     def select(self, observation: Observation, step: int) -> None:
-        """Choisit l'objet trouvé suivant (`step` = 1) ou précédent (−1)."""
+        """Choisit l'objet trouvé suivant (`step` = 1) ou précédent (−1) ; l'ordre repart de zéro
+        si l'objet change."""
         trouves = search(observation, self.text)
         if trouves:
             rang = trouves.index(self.item_id) + step
-            self.item_id = trouves[min(max(rang, 0), len(trouves) - 1)]
+            choisi = trouves[min(max(rang, 0), len(trouves) - 1)]
+            if choisi != self.item_id:
+                self.item_id = choisi
+                self._effacer()
 
     def switch(self) -> None:
-        """Passe de vendre à acheter, ou l'inverse ; les quantités repartent de 0."""
-        self.buying = not self.buying
-        self.quantities = {}
+        """Passe d'acheter à vendre, ou l'inverse ; la quantité et le prix repartent de zéro."""
+        self.side = Side.SELL if self.side is Side.BUY else Side.BUY
+        self._effacer()
 
-    def _cost(self, observation: Observation, vue: StationView, item_id: int, quantity: int) -> int:
-        base = base_price(observation, vue.id, item_id)
-        regles = observation.public_tunables.price_rules
-        return purchase_cost(base, vue.stocks[item_id - 1], quantity, regles)
+    def clear(self) -> None:
+        """Efface le panneau : quantité nulle, prix de la meilleure offre."""
+        self._effacer()
 
-    def limit(self, observation: Observation, item_id: int) -> int:
-        """La plus grande quantité possible de cet objet : ce qui est en soute ; pour un achat, ce
-        que permettent le stock, la place et l'argent, une fois les autres achats comptés."""
-        vue = station_here(observation)
-        if vue is None:
-            return 0
+    def source(self, observation: Observation) -> Source:
+        """D'où part une vente : la soute si elle contient l'objet, sinon le hangar de la station.
+        Un achat est livré au hangar, quelle que soit la source."""
         navire = observation.own_ships[0]
-        if not self.buying:
-            return navire.cargo[item_id - 1]
-        autres = {i: q for i, q in self.quantities.items() if i != item_id}
-        soute = tuple(q + autres.get(i, 0) for i, q in enumerate(navire.cargo, start=1))
-        argent = observation.wallet_balance - sum(
-            self._cost(observation, vue, i, q) for i, q in autres.items()
+        if self.side is Side.SELL and navire.cargo[self.item_id - 1] == 0:
+            return Source.HANGAR
+        return Source.CARGO
+
+    def available(self, observation: Observation) -> int | None:
+        """La plus grande quantité à vendre, dans la source ; None pour un achat, que seul
+        l'argent limite."""
+        if self.side is Side.BUY:
+            return None
+        navire = observation.own_ships[0]
+        if self.source(observation) is Source.CARGO:
+            return navire.cargo[self.item_id - 1]
+        return next(
+            (
+                h.quantities[self.item_id - 1]
+                for h in observation.hangars
+                if h.station_id == navire.docked_station_id
+            ),
+            0,
         )
-        place = room_for(navire.capacity, soute, observation.public_tunables.items, item_id)
-        possibles = range(min(vue.stocks[item_id - 1], place) + 1)
-        payables = bisect_right(
-            possibles, argent, key=lambda n: self._cost(observation, vue, item_id, n)
+
+    def change_quantity(self, observation: Observation, step: int) -> None:
+        """Ajoute `step` à la quantité, ramenée entre 0 et la plus grande possible."""
+        plafond = self.available(observation)
+        voulue = max(self.quantity + step, 0)
+        self.quantity = voulue if plafond is None else min(voulue, plafond)
+
+    def everything(self, observation: Observation) -> None:
+        """Toute la quantité de la source, pour une vente ; sans effet sur un achat."""
+        plafond = self.available(observation)
+        if plafond is not None:
+            self.quantity = plafond
+
+    def price(self, observation: Observation) -> int:
+        """Le prix limite : celui choisi, sinon la meilleure offre d'en face dans la station où
+        le vaisseau est amarré, sinon le prix de base de cette station."""
+        if self.limit_price is not None:
+            return self.limit_price
+        ici = station_here(observation)
+        if ici is None:
+            return 1
+        carnet = book(observation, ici.id, self.item_id)
+        niveaux = () if carnet is None else carnet.asks if self.side is Side.BUY else carnet.bids
+        if niveaux:
+            return niveaux[0].price
+        return CENT * base_price(observation, ici.id, self.item_id)
+
+    def change_price(self, observation: Observation, step: int) -> None:
+        """Ajoute `step` pas de 0,10 au prix limite, qui reste d'au moins 0,01."""
+        self.limit_price = max(self.price(observation) + step * PAS_DE_PRIX, 1)
+
+    def duration(self, observation: Observation) -> int:
+        """La durée choisie, en ticks."""
+        durees = observation.public_tunables.order_durations
+        return durees[self.duration_rank % len(durees)]
+
+    def next_duration(self, observation: Observation) -> None:
+        """La durée permise suivante, en revenant à la première après la dernière."""
+        self.duration_rank = (self.duration_rank + 1) % len(
+            observation.public_tunables.order_durations
         )
-        return max(payables - 1, 0)
 
-    def change(self, observation: Observation, quantity: int) -> None:
-        """La quantité de l'objet choisi, ramenée entre 0 et la plus grande possible."""
-        possible = min(max(quantity, 0), self.limit(observation, self.item_id))
-        self.quantities.pop(self.item_id, None)
-        if possible:
-            self.quantities[self.item_id] = possible
-
-    def adjust(self, observation: Observation) -> None:
-        """Après un tick, ramène chaque quantité à ce qui est encore possible."""
-        voulues, self.quantities = self.quantities, {}
-        for item_id, quantite in voulues.items():
-            possible = min(quantite, self.limit(observation, item_id))
-            if possible:
-                self.quantities[item_id] = possible
-
-    def total(self, observation: Observation) -> int:
-        """Ce que le joueur recevra après taxe, ou ce qu'il paiera."""
-        vue = station_here(observation)
-        if vue is None:
-            return 0
-        if self.buying:
-            return sum(self._cost(observation, vue, i, q) for i, q in self.quantities.items())
-        return sum(proceeds(observation, vue.id, i, q) for i, q in self.quantities.items())
-
-    def orders(self, observation: Observation) -> tuple[PlaceOrder, ...]:
-        """Un ordre de marché par objet dont la quantité n'est pas nulle, depuis la soute, de la
-        plus courte durée, au prix limite qui suffit à tout exécuter dans le carnet observé
-        (changement minimal jusqu'à l'écran du point 8 septies)."""
-        vue = station_here(observation)
-        if vue is None:
-            return ()
-        return tuple(
-            market_order(observation, vue.id, i, q, Side.BUY if self.buying else Side.SELL)
-            for i, q in self.quantities.items()
+    def draft(self, observation: Observation) -> Draft | None:
+        """Ce qui se passerait ; None si le vaisseau n'est pas amarré."""
+        navire = observation.own_ships[0] if observation.own_ships else None
+        if navire is None or navire.docked_station_id is None:
+            return None
+        return draft_order(
+            observation,
+            navire,
+            self.side,
+            self.item_id,
+            self.quantity,
+            self.price(observation),
+            self.duration(observation),
         )
+
+
+def hangar_here(observation: Observation) -> tuple[int, ...]:
+    """Les quantités du hangar du joueur dans la station où son vaisseau est amarré, par objet ;
+    des zéros sans hangar ou hors d'une station."""
+    navire = observation.own_ships[0]
+    for h in observation.hangars:
+        if h.station_id == navire.docked_station_id:
+            return h.quantities
+    return tuple(0 for _ in observation.public_tunables.items)
+
+
+@dataclass
+class Transfert:
+    """Le panneau « Transférer » du service Hangar et soute : l'objet choisi, charger (du hangar
+    vers la soute) ou décharger, et la quantité."""
+
+    item_id: int = 1
+    direction: Direction = Direction.LOAD
+
+    quantity: int = 0
+
+    def maximum(self, observation: Observation) -> int:
+        """La plus grande quantité possible : ce que contient le hangar, dans la place libre de la
+        soute, pour charger ; ce que contient la soute, pour décharger."""
+        navire = observation.own_ships[0]
+        if self.direction is Direction.UNLOAD:
+            return navire.cargo[self.item_id - 1]
+        place = room_for(
+            navire.capacity, navire.cargo, observation.public_tunables.items, self.item_id
+        )
+        return min(hangar_here(observation)[self.item_id - 1], place)
+
+    def select(self, observation: Observation, step: int) -> None:
+        """L'objet suivant (`step` = 1) ou précédent (−1) parmi ceux du hangar ou de la soute ;
+        la quantité repart de zéro si l'objet change."""
+        navire = observation.own_ships[0]
+        presents = tuple(
+            rang
+            for rang, (h, c) in enumerate(
+                zip(hangar_here(observation), navire.cargo, strict=True), 1
+            )
+            if h or c
+        ) or (self.item_id,)
+        rang = presents.index(self.item_id) + step if self.item_id in presents else 0
+        choisi = presents[min(max(rang, 0), len(presents) - 1)]
+        if choisi != self.item_id:
+            self.item_id = choisi
+            self.quantity = 0
+
+    def switch(self) -> None:
+        """Passe de charger à décharger, ou l'inverse ; la quantité repart de zéro."""
+        self.direction = Direction.UNLOAD if self.direction is Direction.LOAD else Direction.LOAD
+        self.quantity = 0
+
+    def change(self, observation: Observation, step: int) -> None:
+        """Ajoute `step` à la quantité, ramenée entre 0 et la plus grande possible."""
+        self.quantity = min(max(self.quantity + step, 0), self.maximum(observation))
+
+    def everything(self, observation: Observation) -> None:
+        self.quantity = self.maximum(observation)
 
 
 def market_order(
