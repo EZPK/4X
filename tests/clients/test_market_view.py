@@ -94,11 +94,10 @@ def test_echanger_rien_a_echanger() -> None:
 
 
 def test_le_dernier_refus_reste_visible() -> None:
-    modele = modele_de(marche(cargo=(5, 0)))
-    modele.trade(Draft(quantities={1: 5}).orders(marche(cargo=(5, 0))))
-    refus = msgspec.structs.replace(
-        marche(cargo=(5, 0)), results=(resultat(1, RefusalCode.NO_ACTION_LEFT),)
-    )
+    amarre = marche(cargo=(5, 0), amarre=1)
+    modele = modele_de(amarre)
+    modele.trade(Draft(quantities={1: 5}).orders(amarre))
+    refus = msgspec.structs.replace(amarre, results=(resultat(1, RefusalCode.NO_ACTION_LEFT),))
     modele.on_update(TickUpdate(protocol_version=PROTOCOL_VERSION, observation=refus))
     assert texte_echange(modele, Draft()).plain.endswith(
         "t7 ordre « vendre 5 ore_a » : refusé : plus d'action disponible ce tick"

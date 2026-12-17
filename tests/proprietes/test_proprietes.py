@@ -12,7 +12,7 @@ from hypothesis import strategies as st
 from fourx.core.fingerprints import fingerprints
 from fourx.core.observe import classes, observe, portee, systeme_de_reference
 from fourx.core.state import Actor, Deposit, Ship, State, Station, System
-from fourx.core.step import step
+from fourx.core.step import ORDRES_DE_VAISSEAU, step
 from fourx.core.tunables import Tunables
 from fourx.schema.ledger import AccountKind
 from fourx.schema.observation import (
@@ -23,7 +23,19 @@ from fourx.schema.observation import (
     StationView,
     SystemView,
 )
-from fourx.schema.orders import Buy, Mine, Move, Sell, SubmittedOrder
+from fourx.schema.orders import (
+    CancelOrder,
+    Direction,
+    Dock,
+    Mine,
+    Move,
+    PlaceOrder,
+    Side,
+    Source,
+    SubmittedOrder,
+    Transfer,
+    Undock,
+)
 from fourx.schema.results import RefusalCode
 from fourx.schema.types import MAX_INT64, MIN_INT64
 from fourx.schema.visibility import Visibility
@@ -36,11 +48,25 @@ pytestmark = pytest.mark.proprietes
 commandes = st.one_of(
     st.builds(Move, ship_id=st.integers(1, 4), target_system_id=st.integers(1, 4)),
     st.builds(Mine, ship_id=st.integers(1, 4), ore_id=st.integers(1, 3)),
+    st.builds(Dock, ship_id=st.integers(1, 4), station_id=st.integers(0, 2)),
+    st.builds(Undock, ship_id=st.integers(1, 4)),
     st.builds(
-        Sell, ship_id=st.integers(1, 4), item_id=st.integers(1, 3), quantity=st.integers(-2, 120)
+        PlaceOrder,
+        ship_id=st.integers(1, 4),
+        side=st.sampled_from(Side),
+        item_id=st.integers(0, 3),
+        quantity=st.integers(-2, 120),
+        limit_price=st.integers(-1, 2500),
+        duration_ticks=st.sampled_from((100, 1000, 7)),
+        source=st.sampled_from(Source),
     ),
+    st.builds(CancelOrder, ship_id=st.integers(1, 4), open_order_id=st.integers(0, 6)),
     st.builds(
-        Buy, ship_id=st.integers(1, 4), item_id=st.integers(0, 3), quantity=st.integers(-2, 60)
+        Transfer,
+        ship_id=st.integers(1, 4),
+        item_id=st.integers(0, 3),
+        quantity=st.integers(-2, 120),
+        direction=st.sampled_from(Direction),
     ),
 )
 tour = st.lists(st.tuples(st.integers(1, 3), st.integers(0, 6), commandes), max_size=6)
@@ -221,7 +247,7 @@ def test_chaque_ordre_recoit_un_resultat(ordres_bruts: list[Any]) -> None:
         (s.order.actor_id, s.order.command.ship_id)
         for s in soumis
         if (s.order.actor_id, s.order.number) in acceptes
-        and isinstance(s.order.command, (Move, Mine, Sell, Buy))
+        and isinstance(s.order.command, ORDRES_DE_VAISSEAU)
     ]
     assert len(vus) == len(set(vus))
 

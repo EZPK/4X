@@ -35,6 +35,8 @@ def test_les_composants_sont_les_champs_des_empreintes_sauf_le_tick() -> None:
         "ships",
         "ledger",
         "last_tick",
+        "open_orders",
+        "hangars",
     )
 
 

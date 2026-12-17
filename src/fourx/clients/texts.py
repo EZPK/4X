@@ -13,7 +13,16 @@ from fourx.clients.units import duration_text as duration_text
 from fourx.policies.geometry import distances
 from fourx.schema.market import posted_price
 from fourx.schema.observation import Observation, OwnShipView, StationView
-from fourx.schema.orders import Buy, Command, CreateCharacter, Mine, Move, Sell
+from fourx.schema.orders import (
+    Command,
+    CreateCharacter,
+    Direction,
+    Mine,
+    Move,
+    PlaceOrder,
+    Side,
+    Transfer,
+)
 from fourx.schema.results import OrderResult, RefusalCode
 
 TEXTES_FIXES = {
@@ -22,7 +31,6 @@ TEXTES_FIXES = {
     RefusalCode.UNKNOWN_SYSTEM: "système inconnu",
     RefusalCode.QUANTITY_NOT_POSITIVE: "quantité nulle ou négative",
     RefusalCode.UNKNOWN_ITEM: "cet objet n'existe pas",
-    RefusalCode.STOCK_TOO_LOW: "la station n'en a pas assez",
     RefusalCode.INSUFFICIENT_FUNDS: "pas assez d'argent",
     RefusalCode.NO_ACTION_LEFT: "plus d'action disponible ce tick",
     RefusalCode.SUPERSEDED: "remplacé par un autre ordre du même tick",
@@ -31,6 +39,14 @@ TEXTES_FIXES = {
     RefusalCode.QUOTA_EXCEEDED: "trop d'ordres ce tick",
     RefusalCode.ACTOR_MISMATCH: "ordre au nom d'un autre personnage",
     RefusalCode.FORBIDDEN_CATEGORY: "catégorie d'ordre interdite",
+    RefusalCode.SHIP_DOCKED: "vaisseau à quai : désamarrez d'abord",
+    RefusalCode.UNKNOWN_STATION: "pas de cette station dans ce système",
+    RefusalCode.UNKNOWN_ORDER: "cet ordre n'est plus en file",
+    RefusalCode.NOT_ORDER_OWNER: "cet ordre n'est pas le vôtre",
+    RefusalCode.TOO_MANY_ORDERS: "trop d'ordres en file",
+    RefusalCode.UNKNOWN_DURATION: "durée d'ordre inconnue",
+    RefusalCode.PRICE_NOT_POSITIVE: "prix nul ou négatif",
+    RefusalCode.QUANTITY_EXCEEDS_HANGAR: "quantité supérieure au contenu du hangar",
 }
 
 
@@ -92,7 +108,9 @@ def ticks_de_trajet(navire: OwnShipView, jump_ticks: int) -> int:
     return navire.ticks_to_next_jump + (len(navire.route) - 1) * jump_ticks
 
 
-def _navire(observation: Observation, command: Move | Mine | Sell | Buy) -> OwnShipView | None:
+def _navire(observation: Observation, command: Command) -> OwnShipView | None:
+    if isinstance(command, CreateCharacter):
+        return None
     return next((v for v in observation.own_ships if v.id == command.ship_id), None)
 
 
@@ -159,7 +177,7 @@ def refusal_text(result: OrderResult, command: Command, observation: Observation
         return _sans_gisement(observation, command.ore_id, dist)
     if code is RefusalCode.DEPOSIT_EMPTY and isinstance(command, Mine):
         return _gisement_vide(observation, command.ore_id, navire.system_id, dist)
-    if code is RefusalCode.CARGO_FULL and isinstance(command, Buy):
+    if code is RefusalCode.CARGO_FULL and not isinstance(command, Mine):
         return "pas assez de place en soute"
     if code is RefusalCode.CARGO_FULL:
         ident, lieu = _station_la_plus_proche(observation, dist)
@@ -167,6 +185,10 @@ def refusal_text(result: OrderResult, command: Command, observation: Observation
             "cargaison pleine : allez vendre ; la station la plus proche est "
             f"{station(ident)} ({sauts(dist[lieu])})"
         )
+    if code is RefusalCode.NOT_AT_STATION and any(
+        s.system_id == navire.system_id for s in observation.stations
+    ):
+        return "vaisseau pas à quai : amarrez-vous d'abord"
     if code is RefusalCode.NOT_AT_STATION:
         ident, lieu = _station_la_plus_proche(observation, dist)
         return (
@@ -175,7 +197,10 @@ def refusal_text(result: OrderResult, command: Command, observation: Observation
         )
     if (
         code is RefusalCode.QUANTITY_EXCEEDS_CARGO
-        and isinstance(command, Sell)
+        and (
+            (isinstance(command, PlaceOrder) and command.side is Side.SELL)
+            or (isinstance(command, Transfer) and command.direction is Direction.UNLOAD)
+        )
         and 1 <= command.item_id <= len(navire.cargo)
     ):
         a_bord = navire.cargo[command.item_id - 1]

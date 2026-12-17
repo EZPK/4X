@@ -16,10 +16,14 @@ from fourx.__main__ import relayer
 from fourx.clients.npc_host import NpcHost
 from fourx.core import snapshot
 from fourx.core.fingerprints import fingerprints
+from fourx.core.observe import carnets
+from fourx.core.state import State
 from fourx.core.step import step
+from fourx.core.tunables import Tunables
 from fourx.policies.scripted_miner import POLICY_ID, decide
 from fourx.schema.actors import ActorKind
 from fourx.schema.events import CharacterCreated, event_columns
+from fourx.schema.observation import BookView
 from fourx.schema.orders import CreateCharacter, Mine, Move, Order, OrderCategory
 from fourx.schema.protocol import NOMINAL_TICK_PERIOD_S, PROTOCOL_VERSION, SubmitOrders, TickUpdate
 from fourx.server.game import RACINE_DEPOT, Game
@@ -501,3 +505,31 @@ def test_sans_rappel_aucun_appel(tmp_path: Path) -> None:
     partie.advance(2)
     partie.close()
     assert partie.state.tick == 2
+
+
+def test_les_carnets_sont_calcules_une_fois_par_tick_pour_tous_les_acteurs(
+    jeu: Game, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Le serveur calcule les carnets une seule fois par tick et les passe à `observe`, qui ne les
+    recalcule pas, ni pour une connexion ni pour un client synchrone."""
+    connecte = jeu.create_character(ActorKind.HUMAN)
+    connexion = jeu.connect(connecte)
+    synchrone = jeu.create_character(ActorKind.HUMAN)
+    client = Enregistreur()
+    jeu.attach(synchrone, client)
+
+    def recalcul(*_: object) -> None:
+        raise AssertionError("observe recalcule les carnets")
+
+    appels: list[int] = []
+
+    def compte(state: State, tunables: Tunables) -> tuple[BookView, ...]:
+        appels.append(state.tick)
+        return carnets(state, tunables)
+
+    monkeypatch.setattr("fourx.core.observe.carnets", recalcul)
+    monkeypatch.setattr("fourx.server.game.carnets", compte)
+    jeu.advance(2)
+    assert len(appels) == 2
+    assert connexion.mises_a_jour.qsize() == 2
+    assert len(client.mises_a_jour) == 2

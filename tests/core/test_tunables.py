@@ -1,5 +1,6 @@
 """Tests des contrôles croisés des réglages (docs/designs/niveau-2-m1-noyau.md, Technical Plan,
-point 2, amendement 1).
+point 2, amendement 1 ; docs/designs/niveau-2-j1-commerce.md, « Interfaces
+(amendement 1) »).
 
 Chaque contrôle est essayé à sa limite, acceptée, puis juste au-delà, refusée avec son message.
 """
@@ -103,3 +104,15 @@ def test_au_moins_deux_voisins_par_systeme() -> None:
     assert reglages(max_neighbors=2).max_neighbors == 2
     with pytest.raises(ValueError, match="^max_neighbors est inférieur à 2$"):
         reglages(max_neighbors=1)
+
+
+def test_au_moins_une_duree_d_ordre() -> None:
+    assert reglages(order_durations=(1,)).order_durations == (1,)
+    with pytest.raises(ValueError, match="^order_durations est vide$"):
+        reglages(order_durations=())
+
+
+def test_pas_plus_de_transporteurs_que_le_minimum_de_pnj() -> None:
+    assert reglages(hauler_count=3).hauler_count == 3  # npc_min vaut 3
+    with pytest.raises(ValueError, match="^hauler_count dépasse npc_min$"):
+        reglages(hauler_count=4)

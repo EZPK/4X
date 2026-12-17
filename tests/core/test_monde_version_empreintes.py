@@ -212,10 +212,10 @@ def test_reglages_bornes_au_decodage() -> None:
 
 
 def test_rules_version() -> None:
-    assert version.RULES_REVISION == 2
+    assert version.RULES_REVISION == 3
     empreinte_reglages = version.tunables_fingerprint(REGLAGES)
     assert len(empreinte_reglages) == 16
-    assert version.rules_version(REGLAGES) == f"rules-2+{empreinte_reglages}"
+    assert version.rules_version(REGLAGES) == f"rules-3+{empreinte_reglages}"
     autres = msgspec.structs.replace(REGLAGES, tax_rate_bp=500)
     assert version.tunables_fingerprint(autres) != empreinte_reglages
 
@@ -236,10 +236,10 @@ def test_empreintes_par_composant() -> None:
 
 
 def test_empreinte_du_registre_change_avec_une_vente() -> None:
-    etat = monde((vaisseau(1, 1, 1, cargo=(10, 0)),))
-    from fourx.schema.orders import Sell
+    etat = monde((vaisseau(1, 1, 1, cargo=(10, 0), docked=1),))
+    from tests.aide_monde import vente
 
-    apres, _ = avancer(etat, (ordre(etat, 1, 1, Sell(ship_id=1, item_id=1, quantity=10)),))
+    apres, _ = avancer(etat, (ordre(etat, 1, 1, vente(1, 1, 10)),))
     assert fingerprints(apres).ledger != fingerprints(etat).ledger
 
 
@@ -265,6 +265,6 @@ def test_instantane_aller_retour() -> None:
     donnees = encode(instantane)
     assert isinstance(donnees, bytes)
     assert decode(donnees) == instantane
-    assert SNAPSHOT_SCHEMA_VERSION == 2
+    assert SNAPSHOT_SCHEMA_VERSION == 3
     with pytest.raises(msgspec.ValidationError):
         decode(msgspec.msgpack.encode({"snapshot_schema_version": 1}))

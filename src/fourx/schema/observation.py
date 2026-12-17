@@ -8,7 +8,8 @@ import msgspec
 
 from fourx.schema.actors import Activity, ActorKind
 from fourx.schema.events import Event
-from fourx.schema.market import Item, PriceRules
+from fourx.schema.market import Holder, Item, PriceRules
+from fourx.schema.orders import Side
 from fourx.schema.results import OrderResult
 from fourx.schema.types import Id, Int64
 
@@ -47,6 +48,7 @@ class OwnShipView(msgspec.Struct, frozen=True):
     cargo: tuple[Int64, ...]
     mining_ore_id: Id | None
     mined_since_start: Int64
+    docked_station_id: Id | None = None
 
 
 class OtherShipView(msgspec.Struct, frozen=True):
@@ -54,6 +56,49 @@ class OtherShipView(msgspec.Struct, frozen=True):
     owner_id: Id
     system_id: Id
     capacity: Int64
+    docked_station_id: Id | None = None
+
+
+class LevelView(msgspec.Struct, frozen=True):
+    """Un niveau de prix d'un carnet : prix en centièmes, quantité totale, et les détenteurs
+    présents, dans l'ordre de déclaration de `Holder`, sans doublon."""
+
+    price: Int64
+    quantity: Int64
+    holders: tuple[Holder, ...]
+
+
+class BookView(msgspec.Struct, frozen=True):
+    """Le carnet d'un objet dans une station : au plus 10 niveaux de chaque côté, du meilleur au
+    moins bon (achat : du plus cher ; vente : du moins cher), échelle de la station comprise."""
+
+    station_id: Id
+    item_id: Id
+    bids: tuple[LevelView, ...]
+    asks: tuple[LevelView, ...]
+
+
+class OwnOrderView(msgspec.Struct, frozen=True):
+    """Un ordre en file de l'acteur : les champs de `OpenOrder`."""
+
+    id: Id
+    actor_kind: ActorKind
+    station_id: Id
+    item_id: Id
+    side: Side
+    limit_price: Int64
+    remaining: Int64
+    arrival_tick: Int64
+    rank: Int64
+    actor_id: Id
+    ship_id: Id
+    expiry_tick: Int64
+    escrow: Int64
+
+
+class HangarView(msgspec.Struct, frozen=True):
+    station_id: Id
+    quantities: tuple[Int64, ...]
 
 
 class PublicTunablesView(msgspec.Struct, frozen=True):
@@ -64,6 +109,11 @@ class PublicTunablesView(msgspec.Struct, frozen=True):
     tax_rate_bp: Int64
     price_rules: PriceRules
     items: tuple[Item, ...]
+    ladder_steps: Int64
+    ladder_block: Int64
+    order_fee_bp: Int64
+    order_durations: tuple[Int64, ...]
+    max_open_orders: Int64
 
 
 class Observation(msgspec.Struct, frozen=True):
@@ -79,4 +129,7 @@ class Observation(msgspec.Struct, frozen=True):
     action_budget: Int64
     events: tuple[Event, ...]
     results: tuple[OrderResult, ...]
+    books: tuple[BookView, ...]
+    own_orders: tuple[OwnOrderView, ...]
+    hangars: tuple[HangarView, ...]
     public_tunables: PublicTunablesView  # dernier champ, pour l'ordre d'encodage (ADR 0003)

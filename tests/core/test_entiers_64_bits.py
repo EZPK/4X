@@ -11,9 +11,9 @@ from fourx.core import snapshot, version
 from fourx.core.state import State
 from fourx.core.world import generate
 from fourx.schema.actors import ActorKind
-from fourx.schema.orders import CreateCharacter, Mine, Move, OrderCategory, Sell
+from fourx.schema.orders import CreateCharacter, Dock, Mine, Move, OrderCategory
 from fourx.schema.types import MAX_INT64, MIN_INT64
-from tests.aide_monde import REGLAGES, avancer, ordre
+from tests.aide_monde import REGLAGES, avancer, ordre, vente
 
 
 def entiers(valeur: Any) -> list[int]:
@@ -59,7 +59,8 @@ def test_partie_generee() -> None:
         Move(ship_id=1, target_system_id=gisement_a),
         Mine(ship_id=1, ore_id=1),
         Move(ship_id=1, target_system_id=etat.stations[0].system_id),
-        Sell(ship_id=1, item_id=1, quantity=100),
+        Dock(ship_id=1, station_id=etat.stations[0].id),
+        vente(1, 1, 100),
     ):
         etat, _ = avancer(etat, (ordre(etat, 1, etat.tick, commande),), 1)
         verifier(etat)

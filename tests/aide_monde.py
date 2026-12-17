@@ -10,7 +10,15 @@ from fourx.schema.actors import Activity, ActorKind
 from fourx.schema.events import Event
 from fourx.schema.ledger import AccountKind
 from fourx.schema.market import Item
-from fourx.schema.orders import Command, Order, OrderCategory, SubmittedOrder
+from fourx.schema.orders import (
+    Command,
+    Order,
+    OrderCategory,
+    PlaceOrder,
+    Side,
+    Source,
+    SubmittedOrder,
+)
 from fourx.schema.results import RefusalCode
 
 GRAINE = 1
@@ -43,6 +51,13 @@ REGLAGES = Tunables(
         Item(key="ore_a", volume=1, base_prices=(10, 12, 8)),
         Item(key="ore_b", volume=1, base_prices=(15, 12, 18)),
     ),
+    ladder_steps=5,
+    ladder_block=1000,
+    order_fee_bp=0,
+    order_durations=(100, 1000),
+    max_open_orders=50,
+    hauler_count=0,
+    npc_start_money=0,
 )
 # Les prix des stations selon leur stock, et leur consommation, comme dans tunables.toml.
 PRIX_VARIABLES = {"price_high_bp": 15_000, "price_low_bp": 5_000, "consumption_bp": 273}
@@ -54,7 +69,9 @@ def vaisseau(
     system: int,
     cargo: tuple[int, ...] = (0, 0),
     capacity: int = 100,
+    docked: int | None = None,
 ) -> Ship:
+    """Un vaisseau à l'arrêt ; `docked`, la station où il est amarré."""
     return Ship(
         id=ident,
         owner_id=owner,
@@ -66,6 +83,34 @@ def vaisseau(
         cargo=cargo,
         mining_ore_id=None,
         mined_since_start=0,
+        docked_station_id=docked,
+    )
+
+
+def vente(ship_id: int, item_id: int, quantite: int, prix: int = 1, duree: int = 100) -> PlaceOrder:
+    """Un ordre de vente depuis la soute ; au prix limite par défaut (0,01), tout s'exécute contre
+    l'échelle de la station."""
+    return PlaceOrder(
+        ship_id=ship_id,
+        side=Side.SELL,
+        item_id=item_id,
+        quantity=quantite,
+        limit_price=prix,
+        duration_ticks=duree,
+        source=Source.CARGO,
+    )
+
+
+def achat(ship_id: int, item_id: int, quantite: int, prix: int, duree: int = 100) -> PlaceOrder:
+    """Un ordre d'achat, au prix limite donné en centièmes."""
+    return PlaceOrder(
+        ship_id=ship_id,
+        side=Side.BUY,
+        item_id=item_id,
+        quantity=quantite,
+        limit_price=prix,
+        duration_ticks=duree,
+        source=Source.CARGO,
     )
 
 

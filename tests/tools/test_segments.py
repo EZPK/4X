@@ -210,7 +210,7 @@ def test_read_events_refuse_une_partie_verrouillee_meme_complete(tmp_path: Path)
 
 def test_read_events_refuse_une_partie_incomplete(tmp_path: Path) -> None:
     run_dir, _ = fermee(tmp_path)
-    (run_dir / "events" / "sale.parquet").unlink()
+    (run_dir / "events" / "trade.parquet").unlink()
     assert etat_leve(run_dir).state is RunState.NO_SEGMENTS
     assert etat_leve(tmp_path / "rien").state is RunState.NO_SEGMENTS
 
@@ -253,7 +253,7 @@ def test_read_events_autre_version_des_evenements(tmp_path: Path) -> None:
     run_dir, _ = fermee(tmp_path)
     reecrire(
         run_dir / "events" / "character_created.parquet",
-        "SELECT * REPLACE (2 AS event_schema_version) FROM {}",
+        "SELECT * REPLACE (1 AS event_schema_version) FROM {}",
     )
     erreur = etat_leve(run_dir)
     assert erreur.state is RunState.UNREADABLE
@@ -263,7 +263,7 @@ def test_read_events_autre_version_des_evenements(tmp_path: Path) -> None:
 
 def test_read_events_ignore_les_fichiers_temporaires(tmp_path: Path) -> None:
     run_dir, attendus = fermee(tmp_path)
-    (run_dir / "events" / "sale.parquet.tmp").write_bytes(b"incomplet")
+    (run_dir / "events" / "trade.parquet.tmp").write_bytes(b"incomplet")
     assert read_events(run_dir) == attendus
 
 
@@ -361,7 +361,7 @@ def test_run_state_sans_segments(tmp_path: Path) -> None:
 
 def test_run_state_segments_illisibles(tmp_path: Path) -> None:
     run_dir, _ = fermee(tmp_path)
-    (run_dir / "events" / "sale.parquet").write_bytes(b"x")
+    (run_dir / "events" / "trade.parquet").write_bytes(b"x")
     assert run_state(run_dir) is RunState.UNREADABLE
 
 
@@ -379,11 +379,11 @@ def test_run_state_dossier_reduit_a_events_vides_ou_illisibles(tmp_path: Path) -
     assert run_state(vide) is RunState.COMPLETE
     illisible = tmp_path / "illisible"
     ecrire_segments(illisible / "events", ())
-    (illisible / "events" / "sale.parquet").write_bytes(b"x")
+    (illisible / "events" / "trade.parquet").write_bytes(b"x")
     assert run_state(illisible) is RunState.UNREADABLE
     incomplet = tmp_path / "incomplet"
     ecrire_segments(incomplet / "events", ())
-    (incomplet / "events" / "sale.parquet").unlink()
+    (incomplet / "events" / "trade.parquet").unlink()
     assert run_state(incomplet) is RunState.NO_SEGMENTS
 
 
@@ -553,7 +553,7 @@ def test_regeneration_d_une_partie_plantee(
 
 def test_regeneration_identique_aux_segments_d_origine(tmp_path: Path) -> None:
     run_dir, attendus = fermee(tmp_path, ticks=120)
-    (run_dir / "events" / "sale.parquet").write_bytes(b"illisible")
+    (run_dir / "events" / "trade.parquet").write_bytes(b"illisible")
     (run_dir / "events" / "departed.parquet").unlink()
     assert principal(["regenerer", str(run_dir)]) == 0
     assert read_events(run_dir) == attendus
@@ -571,15 +571,15 @@ def test_regeneration_d_une_partie_de_m1(tmp_path: Path) -> None:
 
 def test_regeneration_supprime_les_temporaires_de_ce_seul_dossier(tmp_path: Path) -> None:
     run_dir, _ = fermee(tmp_path)
-    (run_dir / "events" / "sale.parquet.tmp").write_bytes(b"x")
+    (run_dir / "events" / "trade.parquet.tmp").write_bytes(b"x")
     (run_dir / "events" / "autre.tmp").write_bytes(b"y")
     voisin = run_dir.parent / "voisin" / "events"
     voisin.mkdir(parents=True)
-    (voisin / "sale.parquet.tmp").write_bytes(b"z")
+    (voisin / "trade.parquet.tmp").write_bytes(b"z")
     assert principal(["regenerer", str(run_dir)]) == 0
-    assert not (run_dir / "events" / "sale.parquet.tmp").exists()
+    assert not (run_dir / "events" / "trade.parquet.tmp").exists()
     assert (run_dir / "events" / "autre.tmp").exists()
-    assert (voisin / "sale.parquet.tmp").exists()
+    assert (voisin / "trade.parquet.tmp").exists()
 
 
 def refus(capsys: pytest.CaptureFixture[str], arguments: list[str], message: str) -> None:

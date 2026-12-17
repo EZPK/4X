@@ -26,6 +26,15 @@ price_low_bp = 5000
 full_stock = 16000
 consumption_ticks = 200
 consumption_bp = 273
+# Le marché à files d'ordres (docs/designs/niveau-2-j1-commerce.md, « Interfaces (amendement 1) »).
+ladder_steps = 5
+ladder_block = 1000
+order_fee_bp = 100
+order_durations = [28800, 86400, 201600]
+max_open_orders = 50
+hauler_count = 1
+# Réglage de développement : la dotation de chaque PNJ (Technical Plan, point 1, amendement 1).
+npc_start_money = 60000
 
 # Un objet par entrée, les minerais d'abord ; un prix de base par station.
 [[items]]

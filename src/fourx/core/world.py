@@ -67,7 +67,8 @@ def _placer(world_seed: int, motif: str, nombre: int, systemes: list[int]) -> li
 
 
 def generate(world_seed: int, tunables: Tunables) -> State:
-    """L'état du tick 0 : la carte, les gisements pleins, les stations, aucun acteur."""
+    """L'état du tick 0 : la carte, les gisements pleins, les stations avec le stock de départ de
+    chaque objet, aucun acteur."""
     voisins = _graphe(world_seed, tunables)
     systemes = sorted(voisins)
     nombre_de_stations = _entre(
@@ -79,7 +80,7 @@ def generate(world_seed: int, tunables: Tunables) -> State:
     lieux_des_stations = _placer(world_seed, MOTIF_STATIONS, nombre_de_stations, systemes)
     lieux_des_gisements = _placer(world_seed, MOTIF_GISEMENTS, nombre_de_gisements, systemes)
     stations = tuple(
-        Station(id=i, system_id=s, stocks=(0,) * len(tunables.items))
+        Station(id=i, system_id=s, stocks=tuple(objet.start_stock for objet in tunables.items))
         for i, s in enumerate(lieux_des_stations, start=1)
     )
     gisements = tuple(

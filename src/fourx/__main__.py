@@ -17,7 +17,7 @@ from pathlib import Path
 
 from fourx.clients.npc_host import NpcHost
 from fourx.clients.textual_app import FourxApp
-from fourx.policies.scripted_miner import decide
+from fourx.policies.roles import decide_for
 from fourx.schema.actors import ActorKind
 from fourx.schema.protocol import NOMINAL_TICK_PERIOD_S, Connection
 from fourx.server.game import Game
@@ -57,8 +57,10 @@ async def jouer(
     humain = game.create_character(ActorKind.HUMAN)
     pnj = creer_pnj(game, graine, tunables)
     taches = [asyncio.create_task(game.run())]
+    politiques = decide_for(pnj, tunables.hauler_count)
     taches += [
-        asyncio.create_task(relayer(game.connect(ident), NpcHost(ident, decide))) for ident in pnj
+        asyncio.create_task(relayer(game.connect(ident), NpcHost(ident, politiques[ident])))
+        for ident in pnj
     ]
     try:
         set_speed = fonction_de_vitesse(game, periode) if dev else None

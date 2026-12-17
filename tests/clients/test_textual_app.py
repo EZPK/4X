@@ -32,6 +32,7 @@ from fourx.clients.frames import (
     texte_vaisseau,
 )
 from fourx.clients.map_view import ZOOMS, anchor, ship_position, to_cells
+from fourx.clients.market import market_order
 from fourx.clients.model import ClientModel
 from fourx.clients.palette import PALETTE
 from fourx.clients.texts import prix_affiches
@@ -49,16 +50,17 @@ from fourx.clients.textual_app import (
 )
 from fourx.clients.units import duration
 from fourx.schema.actors import Activity, ActorKind
-from fourx.schema.events import Arrived, Event, Payload, Sale
+from fourx.schema.events import Arrived, Event, OrderFilled, Payload
 from fourx.schema.ids import OrderId
+from fourx.schema.market import Holder
 from fourx.schema.observation import Observation, SystemView
-from fourx.schema.orders import Buy, Command, Mine, Move, OrderCategory, Sell
+from fourx.schema.orders import Command, Mine, Move, OrderCategory, Side
 from fourx.schema.protocol import PROTOCOL_VERSION, SubmitOrders, TickUpdate
 from fourx.schema.results import OrderResult, RefusalCode
 from fourx.schema.visibility import Visibility
 from fourx.server.game import Game
 from fourx.server.tunables_loader import load_tunables
-from tests.aide_observation import ACTEUR, avec_stations, navire, observation
+from tests.aide_observation import ACTEUR, avec_stations, carnets, navire, observation
 
 TAILLE = (120, 36)
 
@@ -373,15 +375,16 @@ def test_vendre_deux_objets_a_la_suite_et_garder_le_reste() -> None:
         assert app.brouillon.quantities == {}
         assert "Ordre envoyé : vendre 100 ore_a" in lire(app, "#en-cours")
         vendu = observation(
-            (navire(system=1, cargo=(200, 250), capacity=1000),), resultats=(resultat(1),)
+            (navire(system=1, cargo=(200, 250), capacity=1000, docked=1),),
+            resultats=(resultat(1),),
         )
         await connexion.file.put(mise_a_jour(vendu))
         await pilot.pause()
 
-    plein = observation((navire(system=1, cargo=(300, 250), capacity=1000),))
+    plein = observation((navire(system=1, cargo=(300, 250), capacity=1000, docked=1),))
     assert commandes(jouer(plein, scenario)) == [
-        [Sell(ship_id=1, item_id=1, quantity=100)],
-        [Sell(ship_id=1, item_id=2, quantity=250)],
+        [market_order(plein, 1, 1, 100, Side.SELL)],
+        [market_order(plein, 1, 2, 250, Side.SELL)],
     ]
 
 
@@ -391,11 +394,12 @@ def test_acheter() -> None:
         assert AIDE_ACHAT in lire(app, "#barre")
         await pilot.press("up", "enter")
 
-    obs = observation((navire(system=1),), solde=600)
+    obs = observation((navire(system=1, docked=1),), solde=600)
+    stations = (msgspec.structs.replace(obs.stations[0], stocks=(500, 500)),)
     obs = msgspec.structs.replace(
-        obs, stations=(msgspec.structs.replace(obs.stations[0], stocks=(500, 500)),)
+        obs, stations=stations, books=carnets(stations, obs.public_tunables)
     )
-    assert commandes(jouer(obs, scenario)) == [[Buy(ship_id=1, item_id=2, quantity=40)]]
+    assert commandes(jouer(obs, scenario)) == [[market_order(obs, 1, 2, 40, Side.BUY)]]
 
 
 def test_loin_d_une_station_rien_ne_s_echange() -> None:
@@ -698,7 +702,19 @@ def test_texte_historique_les_quatre_dernieres_et_leurs_couleurs() -> None:
     assert texte_historique(modele).plain.splitlines() == [
         f"t{tick} arrivée : system_2" for tick in range(2, 6)
     ]
-    vente = evenement(Sale(ship_id=1, station_id=1, item_id=2, quantity=10, payment=150, tax=15))
+    vente = evenement(
+        OrderFilled(
+            ship_id=1,
+            open_order_id=None,
+            station_id=1,
+            item_id=2,
+            side=Side.SELL,
+            quantity=10,
+            payment=150,
+            tax=15,
+            counterparty=Holder.STATION,
+        )
+    )
     modele.on_update(mise_a_jour(observation((navire(system=1),), tick=6, evenements=(vente,))))
     texte = texte_historique(modele, 1)
     assert texte.plain == "t6 vente : 10 ore_b, ¤  150, taxe ¤  15"

@@ -74,7 +74,8 @@ def test_jouer_ecrit_grandeurs_json_et_affiche_le_dossier(
     assert capsys.readouterr().out == f"{run_dir}\n"
     contenu = json.loads((run_dir / "grandeurs.json").read_text(encoding="utf-8"))
     assert list(contenu) == sorted(contenu)
-    assert contenu["partie/money_supply"] == 0
+    # Les dotations des PNJ : 5 PNJ de la graine 1, 60 000 chacun.
+    assert contenu["partie/money_supply"] == 300_000
     assert set(contenu) == {
         f"{p}/{g}"
         for p in ("1", "partie")

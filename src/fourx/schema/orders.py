@@ -1,6 +1,7 @@
 """Ordres et validation sans état.
 
-Document : docs/designs/niveau-2-m1-noyau.md, Technical Plan, points 2, 5 et 13.
+Document : docs/designs/niveau-2-m1-noyau.md, Technical Plan, points 2, 5 et 13 ; le marché à
+files d'ordres : docs/designs/niveau-2-j1-commerce.md, « Interfaces (amendement 1) ».
 """
 
 import enum
@@ -14,16 +15,22 @@ from fourx.schema.types import Id, Int64
 
 __all__ = [
     "ORDER_QUOTA_PER_TICK",
-    "Buy",
+    "CancelOrder",
     "Command",
     "CreateCharacter",
+    "Direction",
+    "Dock",
     "Mine",
     "Move",
     "Order",
     "OrderCategory",
     "OrderId",
-    "Sell",
+    "PlaceOrder",
+    "Side",
+    "Source",
     "SubmittedOrder",
+    "Transfer",
+    "Undock",
     "identite",
     "validate_orders",
 ]
@@ -48,23 +55,62 @@ class Mine(msgspec.Struct, frozen=True, tag="mine"):
     ore_id: Id
 
 
-class Sell(msgspec.Struct, frozen=True, tag="sell"):
+class Side(enum.Enum):
+    BUY = "buy"
+    SELL = "sell"
+
+
+class Source(enum.Enum):
+    """D'où vient la marchandise d'un ordre de vente."""
+
+    CARGO = "cargo"
+    HANGAR = "hangar"
+
+
+class Direction(enum.Enum):
+    LOAD = "load"  # du hangar vers la soute
+    UNLOAD = "unload"  # de la soute vers le hangar
+
+
+class Dock(msgspec.Struct, frozen=True, tag="dock"):
+    ship_id: Id
+    station_id: Id
+
+
+class Undock(msgspec.Struct, frozen=True, tag="undock"):
+    ship_id: Id
+
+
+class PlaceOrder(msgspec.Struct, frozen=True, tag="place_order"):
+    """Un ordre de marché ; `source` n'est lu que pour une vente. Le prix limite est en
+    centièmes par unité."""
+
+    ship_id: Id
+    side: Side
+    item_id: Id
+    quantity: Int64
+    limit_price: Int64
+    duration_ticks: Int64
+    source: Source
+
+
+class CancelOrder(msgspec.Struct, frozen=True, tag="cancel_order"):
+    ship_id: Id
+    open_order_id: Id
+
+
+class Transfer(msgspec.Struct, frozen=True, tag="transfer"):
     ship_id: Id
     item_id: Id
     quantity: Int64
-
-
-class Buy(msgspec.Struct, frozen=True, tag="buy"):
-    ship_id: Id
-    item_id: Id
-    quantity: Int64
+    direction: Direction
 
 
 class CreateCharacter(msgspec.Struct, frozen=True, tag="create_character"):
     actor_kind: ActorKind
 
 
-Command = Move | Mine | Sell | Buy | CreateCharacter
+Command = Move | Mine | Dock | Undock | PlaceOrder | CancelOrder | Transfer | CreateCharacter
 
 
 class Order(msgspec.Struct, frozen=True):

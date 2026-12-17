@@ -23,7 +23,7 @@ import msgspec.json
 
 from fourx.core import snapshot
 from fourx.core.fingerprints import fingerprints
-from fourx.core.observe import observe
+from fourx.core.observe import carnets, observe
 from fourx.core.state import State
 from fourx.core.step import step
 from fourx.core.tunables import Tunables
@@ -31,6 +31,7 @@ from fourx.core.version import rules_version
 from fourx.core.world import generate
 from fourx.schema.actors import ActorKind
 from fourx.schema.events import Event
+from fourx.schema.observation import BookView
 from fourx.schema.orders import CreateCharacter, Order, OrderCategory, SubmittedOrder
 from fourx.schema.protocol import (
     NOMINAL_TICK_PERIOD_S,
@@ -188,17 +189,19 @@ class Game:
         self.evenements.write(evenements)
         if self.on_tick is not None:
             self.on_tick(avant, self.state, evenements)
+        # Les carnets sont publics : calculés une fois pour toutes les vues du tick.
+        livres = carnets(self.state, self.tunables)
         for actor_id in sorted(self.connexions):
-            self.connexions[actor_id].mises_a_jour.put_nowait(self._mise_a_jour(actor_id))
+            self.connexions[actor_id].mises_a_jour.put_nowait(self._mise_a_jour(actor_id, livres))
         for actor_id, client in self.clients:
-            reponse = client.on_update(self._mise_a_jour(actor_id))
+            reponse = client.on_update(self._mise_a_jour(actor_id, livres))
             if reponse is not None:
                 self._renvoyes.setdefault(actor_id, []).append(reponse)
 
-    def _mise_a_jour(self, actor_id: int) -> TickUpdate:
+    def _mise_a_jour(self, actor_id: int, livres: tuple[BookView, ...]) -> TickUpdate:
         return TickUpdate(
             protocol_version=PROTOCOL_VERSION,
-            observation=observe(self.state, actor_id, self.tunables),
+            observation=observe(self.state, actor_id, self.tunables, livres),
         )
 
     def advance(self, n: int) -> None:

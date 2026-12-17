@@ -7,11 +7,12 @@ module n'affiche rien.
 from bisect import bisect_right
 from dataclasses import dataclass, field
 
+from fourx.policies.gain import book, walk
 from fourx.policies.geometry import distances
 from fourx.schema.actors import Activity
 from fourx.schema.market import posted_price, purchase_cost, room_for, sale_amount, sale_tax
 from fourx.schema.observation import Observation, StationView
-from fourx.schema.orders import Buy, Sell
+from fourx.schema.orders import PlaceOrder, Side, Source
 
 HAUT = "plus haut que d'habitude ici"
 BAS = "plus bas que d'habitude ici"
@@ -87,8 +88,11 @@ def proceeds(observation: Observation, station_id: int, item_id: int, quantity: 
 
 
 def station_here(observation: Observation) -> StationView | None:
-    """La station où se trouve le vaisseau du joueur ; None en route, ou loin de toute station."""
+    """La station où se trouve le vaisseau du joueur : celle où il est amarré, sinon celle de son
+    système ; None en route, ou loin de toute station."""
     navire = observation.own_ships[0]
+    if navire.docked_station_id is not None:
+        return next(s for s in observation.stations if s.id == navire.docked_station_id)
     if navire.activity is Activity.EN_ROUTE:
         return None
     return next((s for s in observation.stations if s.system_id == navire.system_id), None)
@@ -173,10 +177,34 @@ class Draft:
             return sum(self._cost(observation, vue, i, q) for i, q in self.quantities.items())
         return sum(proceeds(observation, vue.id, i, q) for i, q in self.quantities.items())
 
-    def orders(self, observation: Observation) -> tuple[Sell | Buy, ...]:
-        """Un ordre par objet dont la quantité n'est pas nulle."""
-        ordre = Buy if self.buying else Sell
-        navire = observation.own_ships[0]
+    def orders(self, observation: Observation) -> tuple[PlaceOrder, ...]:
+        """Un ordre de marché par objet dont la quantité n'est pas nulle, depuis la soute, de la
+        plus courte durée, au prix limite qui suffit à tout exécuter dans le carnet observé
+        (changement minimal jusqu'à l'écran du point 8 septies)."""
+        vue = station_here(observation)
+        if vue is None:
+            return ()
         return tuple(
-            ordre(ship_id=navire.id, item_id=i, quantity=q) for i, q in self.quantities.items()
+            market_order(observation, vue.id, i, q, Side.BUY if self.buying else Side.SELL)
+            for i, q in self.quantities.items()
         )
+
+
+def market_order(
+    observation: Observation, station_id: int, item_id: int, quantity: int, side: Side
+) -> PlaceOrder:
+    """Un ordre de `quantity` unités, au moins bon niveau du carnet observé qu'il faut atteindre
+    pour tout exécuter (le dernier niveau s'il n'y en a pas assez), de la plus courte durée."""
+    navire = observation.own_ships[0]
+    carnet = book(observation, station_id, item_id)
+    niveaux = () if carnet is None else carnet.asks if side is Side.BUY else carnet.bids
+    dernier = walk(niveaux, quantity)[2]
+    return PlaceOrder(
+        ship_id=navire.id,
+        side=side,
+        item_id=item_id,
+        quantity=quantity,
+        limit_price=max(1, dernier or 1),
+        duration_ticks=min(observation.public_tunables.order_durations),
+        source=Source.CARGO,
+    )

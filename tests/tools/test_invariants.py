@@ -6,10 +6,12 @@ from pathlib import Path
 import msgspec.structs
 import pytest
 
-from fourx.core.state import State
+from fourx.core.ledger import Account
+from fourx.core.state import Hangar, State
 from fourx.core.step import step
-from fourx.schema.events import Event, MiningEnded, Sale, StationConsumed
-from fourx.schema.orders import Mine, Move, Sell
+from fourx.schema.events import Event, MiningEnded, OrderFilled, StationConsumed
+from fourx.schema.ledger import AccountKind
+from fourx.schema.orders import Mine, Move, Side
 from fourx.tools.invariants import (
     COMPTEUR_D_EMISSION,
     COMPTEUR_DE_DESTRUCTION,
@@ -18,15 +20,16 @@ from fourx.tools.invariants import (
     possede,
     read_violations,
 )
-from tests.aide_monde import GRAINE, REGLAGES, monde, ordre, station, vaisseau
+from tests.aide_monde import GRAINE, REGLAGES, monde, ordre, station, vaisseau, vente
+from tests.core.aide_marche import en_file
 
 
 def partie() -> list[tuple[State, State, tuple[Event, ...]]]:
     """Le vaisseau 1 vend sa soute à la station ; le vaisseau 2 va miner ore_a. Chaque élément :
     (avant, après, événements du tick)."""
-    etat = monde((vaisseau(1, 1, system=1, cargo=(30, 0)), vaisseau(2, 2, system=1)))
+    etat = monde((vaisseau(1, 1, system=1, cargo=(30, 0), docked=1), vaisseau(2, 2, system=1)))
     ordres = {
-        0: lambda e: (ordre(e, 1, 1, Sell(ship_id=1, item_id=1, quantity=30)),),
+        0: lambda e: (ordre(e, 1, 1, vente(1, 1, 30)),),
         1: lambda e: (ordre(e, 2, 1, Move(ship_id=2, target_system_id=2)),),
         8: lambda e: (ordre(e, 2, 2, Mine(ship_id=2, ore_id=1)),),
     }
@@ -44,7 +47,7 @@ def test_aucune_violation_sur_une_partie_correcte() -> None:
     verificateur = InvariantChecker(ticks[0][0])
     for avant, apres, evenements in ticks:
         assert verificateur.check(avant, apres, evenements) == (), apres.tick
-    assert any(isinstance(e.payload, Sale) for _, _, ev in ticks for e in ev)
+    assert any(isinstance(e.payload, OrderFilled) for _, _, ev in ticks for e in ev)
     assert any(isinstance(e.payload, MiningEnded) for _, _, ev in ticks for e in ev)
     assert any(v.mined_since_start > 0 for _, apres, _ in ticks for v in apres.ships)
 
@@ -124,13 +127,13 @@ def test_soute_et_stock_negatifs() -> None:
             3,
             1,
             "biens non conservés, objet 1 : 30 au départ et extraits, "
-            "29 en soute, en station et consommés",
+            "29 en soute, en station, en hangar, en ordre de vente et consommés",
         ),
         Violation(
             3,
             1,
             "biens non conservés, objet 2 : 0 au départ et extraits, "
-            "-1 en soute, en station et consommés",
+            "-1 en soute, en station, en hangar, en ordre de vente et consommés",
         ),
     )
 
@@ -145,7 +148,7 @@ def test_biens_non_conserves() -> None:
             3,
             1,
             "biens non conservés, objet 1 : 30 au départ et extraits, "
-            "34 en soute, en station et consommés",
+            "34 en soute, en station, en hangar, en ordre de vente et consommés",
         ),
     )
 
@@ -205,3 +208,25 @@ def test_read_violations(tmp_path: Path) -> None:
         b'{"invariant": 3, "tick": 9, "detail": "y"}\n'
     )
     assert read_violations(tmp_path) == (Violation(2, 1234, "x"), Violation(3, 9, "y"))
+
+
+def test_sequestre_d_un_ordre_et_de_son_compte() -> None:
+    verificateur, avant, apres, evenements = premier_tick()
+    achat = msgspec.structs.replace(en_file(1, 1, Side.BUY, 1000, 10), escrow=50)
+    compte = Account(id=5, kind=AccountKind.ESCROW, owner_id=1, balance=0)
+    faux = avec_registre(apres, accounts=(*apres.ledger.accounts, compte))
+    faux = msgspec.structs.replace(faux, open_orders=(achat,))
+    assert verificateur.check(avant, faux, evenements) == (
+        Violation(2, 1, "séquestre 50 de l'ordre 1 au lieu de 100"),
+        Violation(2, 1, "compte de séquestre 5 à 0 au lieu de 50"),
+    )
+
+
+def test_hangar_negatif() -> None:
+    verificateur, avant, apres, evenements = premier_tick()
+    faux = msgspec.structs.replace(
+        apres, hangars=(Hangar(actor_id=1, station_id=1, quantities=(-1, 0)),)
+    )
+    assert verificateur.check(avant, faux, evenements)[0] == Violation(
+        3, 1, "hangar négatif de l'acteur 1, station 1"
+    )

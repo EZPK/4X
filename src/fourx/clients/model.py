@@ -13,16 +13,32 @@ tick suivant ; en mode avec horloge, `FourxApp` le soumet par sa connexion.
 import enum
 from dataclasses import dataclass
 
+from fourx.clients.market import market_order, station_here
 from fourx.clients.price_history import PriceHistory
-from fourx.clients.texts import minerai, objet, refusal_text, systeme, ticks_de_trajet
+from fourx.clients.texts import minerai, objet, refusal_text, station, systeme, ticks_de_trajet
 from fourx.clients.units import amount
 from fourx.policies.cargo import most_abundant
 from fourx.policies.scripted_miner import mettre_a_jour
 from fourx.schema.actors import Activity
-from fourx.schema.events import Arrived, MiningEnded, MiningStarted, Purchase, Sale
+from fourx.schema.events import Arrived, MiningEnded, MiningStarted, OrderFilled
 from fourx.schema.market import room_for, used_volume
 from fourx.schema.observation import Observation, OwnShipView
-from fourx.schema.orders import Buy, Command, Mine, Move, Order, OrderCategory, Sell
+from fourx.schema.orders import (
+    CancelOrder,
+    Command,
+    CreateCharacter,
+    Direction,
+    Dock,
+    Mine,
+    Move,
+    Order,
+    OrderCategory,
+    PlaceOrder,
+    Side,
+    Source,
+    Transfer,
+    Undock,
+)
 from fourx.schema.protocol import PROTOCOL_VERSION, SubmitOrders, TickUpdate
 
 
@@ -62,11 +78,21 @@ def decrire(command: Command, observation: Observation) -> str:
         return f"déplacer vers {systeme(command.target_system_id)}"
     if isinstance(command, Mine):
         return f"miner {minerai(command.ore_id)}"
-    if isinstance(command, Sell):
-        return f"vendre {command.quantity} {objet(observation, command.item_id)}"
-    if isinstance(command, Buy):
-        return f"acheter {command.quantity} {objet(observation, command.item_id)}"
-    return f"créer un personnage {command.actor_kind.value}"
+    if isinstance(command, PlaceOrder):
+        verbe = "vendre" if command.side is Side.SELL else "acheter"
+        return f"{verbe} {command.quantity} {objet(observation, command.item_id)}"
+    if isinstance(command, Dock):
+        return f"s'amarrer à {station(command.station_id)}"
+    if isinstance(command, Undock):
+        return "se désamarrer"
+    if isinstance(command, CancelOrder):
+        return f"annuler l'ordre {command.open_order_id}"
+    if isinstance(command, Transfer):
+        verbe = "charger" if command.direction is Direction.LOAD else "décharger"
+        return f"{verbe} {command.quantity} {objet(observation, command.item_id)}"
+    if isinstance(command, CreateCharacter):
+        return f"créer un personnage {command.actor_kind.value}"
+    raise ValueError(f"commande inconnue : {type(command).__name__}")
 
 
 def plafond(a: int, b: int) -> int:
@@ -80,7 +106,7 @@ class ClientModel:
         self.observation: Observation | None = None
         self._numero = 0
         self._envoyes: dict[int, Command] = {}
-        self._file: list[Sell | Buy] = []
+        self._file: list[Command] = []
         self._vente_en_cours: int | None = None
         self._alertes: list[Alert] = []
         self._historique: list[HistoryEntry] = []
@@ -124,35 +150,125 @@ class ClientModel:
         return SubmitOrders(protocol_version=PROTOCOL_VERSION, orders=(ordre,))
 
     def send(self, command: Command) -> SubmitOrders:
-        """Un ordre du joueur ; il vide la file de vente."""
+        """Un ordre du joueur ; il vide la file. Un déplacement ou un minage d'un vaisseau amarré
+        met d'abord `Undock` en file : le déplacement part après son résultat."""
+        navire = self.vaisseau()
+        if (
+            isinstance(command, (Move, Mine))
+            and navire is not None
+            and navire.docked_station_id is not None
+        ):
+            return self._suite((Undock(ship_id=navire.id), command))
         self._file = []
         self._vente_en_cours = None
         return self._message(command)
 
-    def sell_all(self) -> SubmitOrders | None:
-        """Une vente par objet, le plus abondant d'abord (à quantités égales, le plus petit
-        identifiant) ; la première part tout de suite, chaque suivante après le résultat de la
-        précédente. None si la cargaison est vide."""
+    def move(self, target_system_id: int) -> SubmitOrders | None:
         navire = self.vaisseau()
         if navire is None:
             return None
-        ventes = sorted(
-            (
-                Sell(ship_id=navire.id, item_id=rang + 1, quantity=q)
-                for rang, q in enumerate(navire.cargo)
-                if q > 0
-            ),
-            key=lambda v: (-v.quantity, v.item_id),
-        )
-        return self.trade(tuple(ventes))
+        return self.send(Move(ship_id=navire.id, target_system_id=target_system_id))
 
-    def trade(self, orders: tuple[Sell | Buy, ...]) -> SubmitOrders | None:
-        """Des ventes et des achats, un par tick : le premier part tout de suite, chaque suivant
-        après le résultat du précédent. None si le tuple est vide."""
-        if not orders:
+    def mine(self, ore_id: int) -> SubmitOrders | None:
+        navire = self.vaisseau()
+        if navire is None:
             return None
-        message = self.send(orders[0])
-        self._file = list(orders[1:])
+        return self.send(Mine(ship_id=navire.id, ore_id=ore_id))
+
+    def dock(self, station_id: int) -> SubmitOrders | None:
+        navire = self.vaisseau()
+        if navire is None:
+            return None
+        return self.send(Dock(ship_id=navire.id, station_id=station_id))
+
+    def undock(self) -> SubmitOrders | None:
+        navire = self.vaisseau()
+        if navire is None:
+            return None
+        return self.send(Undock(ship_id=navire.id))
+
+    def place(
+        self,
+        side: Side,
+        item_id: int,
+        quantity: int,
+        limit_price: int,
+        duration_ticks: int,
+        source: Source,
+    ) -> SubmitOrders | None:
+        navire = self.vaisseau()
+        if navire is None:
+            return None
+        return self.send(
+            PlaceOrder(
+                ship_id=navire.id,
+                side=side,
+                item_id=item_id,
+                quantity=quantity,
+                limit_price=limit_price,
+                duration_ticks=duration_ticks,
+                source=source,
+            )
+        )
+
+    def cancel(self, open_order_id: int) -> SubmitOrders | None:
+        navire = self.vaisseau()
+        if navire is None:
+            return None
+        return self.send(CancelOrder(ship_id=navire.id, open_order_id=open_order_id))
+
+    def transfer(self, item_id: int, quantity: int, direction: Direction) -> SubmitOrders | None:
+        navire = self.vaisseau()
+        if navire is None:
+            return None
+        return self.send(
+            Transfer(ship_id=navire.id, item_id=item_id, quantity=quantity, direction=direction)
+        )
+
+    def sell_all(self) -> SubmitOrders | None:
+        """Si le vaisseau n'est pas amarré, `Dock` d'abord ; puis un ordre de vente par objet, le
+        plus abondant d'abord (à quantités égales, le plus petit identifiant), un par tick, au
+        plus bas niveau d'achat du carnet observé qu'il faut atteindre pour tout vendre, de la
+        plus courte durée, depuis la soute. None si la cargaison est vide ou sans station ici."""
+        navire = self.vaisseau()
+        observation = self.observation
+        if navire is None or observation is None:
+            return None
+        ici = station_here(observation)
+        if ici is None:
+            return None
+        quantites = sorted(
+            ((q, rang + 1) for rang, q in enumerate(navire.cargo) if q > 0),
+            key=lambda e: (-e[0], e[1]),
+        )
+        if not quantites:
+            return None
+        ventes: list[Command] = [
+            market_order(observation, ici.id, item_id, q, Side.SELL) for q, item_id in quantites
+        ]
+        if navire.docked_station_id is None:
+            ventes.insert(0, Dock(ship_id=navire.id, station_id=ici.id))
+        return self._suite(tuple(ventes))
+
+    def trade(self, orders: tuple[PlaceOrder, ...]) -> SubmitOrders | None:
+        """Des ordres de marché, un par tick ; `Dock` d'abord si le vaisseau n'est pas amarré.
+        None si le tuple est vide."""
+        navire = self.vaisseau()
+        if not orders or navire is None or self.observation is None:
+            return None
+        ici = station_here(self.observation)
+        commandes: list[Command] = list(orders)
+        if navire.docked_station_id is None and ici is not None:
+            commandes.insert(0, Dock(ship_id=navire.id, station_id=ici.id))
+        return self._suite(tuple(commandes))
+
+    def _suite(self, commandes: tuple[Command, ...]) -> SubmitOrders:
+        """Le premier ordre part tout de suite, chaque suivant après le résultat accepté du
+        précédent."""
+        self._file = []
+        self._vente_en_cours = None
+        message = self._message(commandes[0])
+        self._file = list(commandes[1:])
         self._vente_en_cours = self._numero
         return message
 
@@ -240,7 +356,11 @@ class ClientModel:
         propres = {v.id: v for v in observation.own_ships}
         for e in observation.events:
             charge = e.payload
-            if isinstance(charge, Sale) and charge.ship_id in propres:
+            if (
+                isinstance(charge, OrderFilled)
+                and charge.side is Side.SELL
+                and charge.ship_id in propres
+            ):
                 self._noter(
                     tick,
                     HistoryKind.SALE,
@@ -248,7 +368,7 @@ class ClientModel:
                     f"{amount('argent', str(charge.payment))}, "
                     f"taxe {amount('argent', str(charge.tax))}",
                 )
-            elif isinstance(charge, Purchase) and charge.ship_id in propres:
+            elif isinstance(charge, OrderFilled) and charge.ship_id in propres:
                 self._noter(
                     tick,
                     HistoryKind.SALE,

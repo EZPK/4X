@@ -11,8 +11,20 @@ Notations de la croissance de la masse et de l'émission (méthode de `tests/eco
 niveau 2 de M1, plan détaillé, point 27) : W = 10 000 ; N, le nombre de PNJ ; J = `jump_ticks` ;
 M = `cargo_capacity` ÷ `mining_rate`, arrondi vers le bas ; Q = `cargo_capacity` ; p_max, le plus
 grand prix payé par une station (stock nul) ; d_min, la plus petite distance en sauts entre une
-station et un gisement ; C_min = 2 × d_min × J + M ; b' = ⌈W ÷ C_min⌉ + 1 ; `emission_max` =
-N × b' × Q × p_max.
+station et un gisement ; C_min = 2 × d_min × J + M ; b' = ⌈W ÷ C_min⌉ + 1. Le transporteur
+(docs/designs/niveau-2-j1-commerce.md, plan détaillé, point 8 quinquies) : H = `hauler_count` ;
+s_min, la plus petite distance en sauts entre deux stations ; C_h = s_min × J (un voyage peut tenir
+en un seul trajet) ;
+b'_h = ⌈W ÷ C_h⌉ + 1 (0 s'il y a moins de deux stations). `emission_max` =
+(N − H) × b' × Q × p_max + H × max(b', b'_h) × Q × p_max.
+
+Plafond de la vitesse (même document, Technical Plan, point 8, amendement 1) : V = `emission_max` ;
+B = H × b'_h × Q × p_max, les achats des transporteurs d'une fenêtre, aux stations ou aux autres
+acteurs ; t = `tax_rate_bp` ; f = `order_fee_bp` ; G = `npc_start_money`. Sorties des portefeuilles
+d'une fenêtre au plus O = B + ⌈(t + f) × (V + B) ÷ 10 000⌉ ; masse de fin de fenêtre au moins
+(N − H) × G. Plafond : le plus grand de la borne de M2 (taxes seules) et de ⌈1000 × O ÷ ((N − H) ×
+G)⌉. Hypothèses : un transporteur achète au plus Q unités par voyage, à au plus p_max ; une unité
+entre en file au plus une fois par cycle ; un mineur ne descend pas sous sa dotation.
 """
 
 from collections import deque
@@ -29,6 +41,10 @@ FENETRE = 10_000
 POUR_MILLE = 1000
 DIX_MILLE = 10_000
 FRAICHEUR_MAX_S = 172_800  # 48 h
+# Deux rôles de PNJ et un marché qui sert le premier arrivé : le Gini des portefeuilles n'est plus
+# proche de 0 (mesuré jusqu'à 330 ‰ sur 10 graines ; docs/designs/niveau-2-j1-commerce.md,
+# Technical Plan, point 8, amendement 1).
+INEGALITE_MAX = 350
 
 
 class Ranges(msgspec.Struct, frozen=True):
@@ -67,13 +83,18 @@ def prix_de_base(initial: State, tunables: Tunables) -> list[list[int]]:
     ]
 
 
-def emission_max(initial: State, npc_count: int, tunables: Tunables) -> int:
-    """La borne haute de l'émission d'une fenêtre (notations en tête du module)."""
-    p_max = mul_div_ceil(
+def prix_max(initial: State, tunables: Tunables) -> int:
+    """p_max : le plus haut prix de base, au stock nul, arrondi au-dessus."""
+    return mul_div_ceil(
         max(p for ligne in prix_de_base(initial, tunables) for p in ligne),
         tunables.price_high_bp,
         DIX_MILLE,
     )
+
+
+def emission_max(initial: State, npc_count: int, tunables: Tunables) -> int:
+    """La borne haute de l'émission d'une fenêtre (notations en tête du module)."""
+    p_max = prix_max(initial, tunables)
     gisements = {g.system_id for g in initial.deposits}
     d_min = min(
         d
@@ -86,7 +107,22 @@ def emission_max(initial: State, npc_count: int, tunables: Tunables) -> int:
     if c_min <= 0:
         raise ValueError("un cycle dure au moins un tick")
     cycles = mul_div_ceil(FENETRE, 1, c_min) + 1
-    return npc_count * cycles * tunables.cargo_capacity * p_max
+    transporteurs = tunables.hauler_count
+    cycles_h = max(cycles, cycles_d_un_transporteur(initial, tunables.jump_ticks))
+    par_cycle = tunables.cargo_capacity * p_max
+    return (npc_count - transporteurs) * cycles * par_cycle + transporteurs * cycles_h * par_cycle
+
+
+def cycles_d_un_transporteur(initial: State, jump_ticks: int) -> int:
+    """b'_h = ⌈W ÷ C_h⌉ + 1, avec C_h = s_min × J ; 0 s'il y a moins de deux stations."""
+    systemes = [s.system_id for s in initial.stations]
+    paires = [distances(initial, a)[b] for a in systemes for b in systemes if a != b]
+    if not paires:
+        return 0
+    c_h = min(paires) * jump_ticks
+    if c_h <= 0:
+        raise ValueError("un voyage du transporteur dure au moins un tick")
+    return mul_div_ceil(FENETRE, 1, c_h) + 1
 
 
 def bornes_de_l_indice(initial: State, tunables: Tunables) -> tuple[int, int]:
@@ -102,10 +138,10 @@ def bornes_de_l_indice(initial: State, tunables: Tunables) -> tuple[int, int]:
     )
 
 
-def vitesse_max(initial: State, tunables: Tunables) -> int:
-    """Le plus grand rapport 1000 × t ÷ (q × p − t), sur les prix p des stations de l'état
-    initial et les quantités q de 1 à la capacité de la soute, avec t = ⌈q × p × taxe ÷ 10 000⌉
-    (Technical Plan, point 6)."""
+def vitesse_des_seules_taxes(initial: State, tunables: Tunables) -> int:
+    """La borne de M2, quand la taxe est la seule sortie des portefeuilles : le plus grand
+    rapport 1000 × t ÷ (q × p − t), sur les prix p des stations de l'état initial et les quantités
+    q de 1 à la capacité de la soute, avec t = ⌈q × p × taxe ÷ 10 000⌉ (Technical Plan, point 6)."""
     meilleure = 0
     regles = tunables.price_rules
     for prix in sorted({p for ligne in prix_de_base(initial, tunables) for p in ligne}):
@@ -118,6 +154,29 @@ def vitesse_max(initial: State, tunables: Tunables) -> int:
     return meilleure
 
 
+def vitesse_max(initial: State, npc_count: int, tunables: Tunables) -> int:
+    """Le plafond de la vitesse d'une fenêtre (notations et hypothèses en tête du module). Sans
+    transporteur ni frais, la taxe reste la seule sortie : la borne de M2."""
+    taxes_seules = vitesse_des_seules_taxes(initial, tunables)
+    transporteurs = tunables.hauler_count
+    if transporteurs == 0 and tunables.order_fee_bp == 0:
+        return taxes_seules
+    masse_min = (npc_count - transporteurs) * tunables.npc_start_money
+    if masse_min <= 0:
+        raise ValueError("plafond de la vitesse non calculable : aucune dotation de mineur")
+    achats = (
+        transporteurs
+        * cycles_d_un_transporteur(initial, tunables.jump_ticks)
+        * tunables.cargo_capacity
+        * prix_max(initial, tunables)
+    )
+    ventes = emission_max(initial, npc_count, tunables)
+    sorties = achats + mul_div_ceil(
+        tunables.tax_rate_bp + tunables.order_fee_bp, ventes + achats, DIX_MILLE
+    )
+    return max(taxes_seules, mul_div_ceil(POUR_MILLE, sorties, masse_min))
+
+
 def metric_ranges(initial: State, npc_count: int, tunables: Tunables) -> Ranges:
     """Les fourchettes du Technical Plan, points 6 et 8, extrémités incluses."""
     plafond = emission_max(initial, npc_count, tunables)
@@ -126,8 +185,8 @@ def metric_ranges(initial: State, npc_count: int, tunables: Tunables) -> Ranges:
         issued_by_reason=(1, plafond),
         destruction_tax_gap=(0, 0),
         price_index=bornes_de_l_indice(initial, tunables),
-        velocity=(0, vitesse_max(initial, tunables)),
+        velocity=(0, vitesse_max(initial, npc_count, tunables)),
         idle_share=(0, 100),
-        inequality=(0, 100),
+        inequality=(0, INEGALITE_MAX),
         freshness=(0, FRAICHEUR_MAX_S),
     )

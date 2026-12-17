@@ -1,5 +1,5 @@
 """Propriétés du marché des stations (docs/designs/niveau-2-j1-commerce.md, objectifs 1, 3 et 8 ;
-plan détaillé, point 5)."""
+plan détaillé, point 5 ; amendement 1, marché à files)."""
 
 import msgspec
 import pytest
@@ -7,12 +7,11 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from fourx.core.state import State
-from fourx.schema.events import Purchase
+from fourx.schema.events import OrderFilled
 from fourx.schema.market import posted_price, purchase_cost, sale_amount, sale_tax
-from fourx.schema.orders import Buy
 from fourx.schema.results import RefusalCode
 from fourx.server.tunables_loader import load_tunables
-from tests.aide_monde import avancer, avec_argent, monde, ordre, station, vaisseau
+from tests.aide_monde import achat, avancer, avec_argent, monde, ordre, station, vaisseau
 
 pytestmark = pytest.mark.proprietes
 
@@ -57,11 +56,22 @@ def test_acheter_puis_revendre_sur_place_ne_rapporte_jamais(
     assert montant - sale_tax(montant, REELS.tax_rate_bp) <= cout
 
 
+# Au-dessus du prix le plus haut de l'échelle (150 % de 10, soit 1500 centièmes) : chaque
+# achat prend tout ce que la station offre, et le reste attend en file.
+LIMITE = 2000
+
+
 def deux_acheteurs(stock: int, budgets: dict[int, int] | None = None) -> State:
-    """Deux vaisseaux dans la station 1, qui a `stock` ore_a ; chaque portefeuille a 10 000."""
-    etat = monde((vaisseau(1, 1, 1), vaisseau(2, 2, 1)), budgets=budgets)
+    """Deux vaisseaux amarrés à la station 1, qui a `stock` ore_a ; chaque portefeuille a
+    10 000."""
+    etat = monde((vaisseau(1, 1, 1, docked=1), vaisseau(2, 2, 1, docked=1)), budgets=budgets)
     etat = avec_argent(etat, {1: 10_000, 2: 10_000})
     return msgspec.structs.replace(etat, stations=(station(1, 1, (stock, 0)),))
+
+
+def au_hangar(etat: State) -> dict[int, int]:
+    """Les ore_a au hangar de chaque acteur."""
+    return {h.actor_id: h.quantities[0] for h in etat.hangars}
 
 
 @given(
@@ -71,38 +81,36 @@ def deux_acheteurs(stock: int, budgets: dict[int, int] | None = None) -> State:
     graine=st.integers(0, 50),
 )
 def test_deux_achats_du_meme_stock_au_meme_tick(stock: int, a: int, b: int, graine: int) -> None:
-    """Ce qui est acheté ne dépasse jamais le stock ; un achat refusé a un seul résultat."""
+    """Ce qui est acheté ne dépasse jamais le stock ; ce qui n'est pas exécuté attend en file."""
     etat = deux_acheteurs(stock)
     soumis = (
-        ordre(etat, 1, 1, Buy(ship_id=1, item_id=1, quantity=a)),
-        ordre(etat, 2, 1, Buy(ship_id=2, item_id=1, quantity=b)),
+        ordre(etat, 1, 1, achat(1, 1, a, LIMITE)),
+        ordre(etat, 2, 1, achat(2, 1, b, LIMITE)),
     )
     apres, evenements = avancer(etat, soumis, graine=graine)
-    achats = [e.payload.quantity for e in evenements if isinstance(e.payload, Purchase)]
-    assert apres.stations[0].stocks[0] == stock - sum(achats) >= 0
-    assert sum(v.cargo[0] for v in apres.ships) == sum(achats)
+    achats = sum(e.payload.quantity for e in evenements if isinstance(e.payload, OrderFilled))
+    assert apres.stations[0].stocks[0] == stock - achats >= 0
+    assert sum(au_hangar(apres).values()) == achats == min(stock, a + b)
+    assert sum(o.remaining for o in apres.open_orders) == a + b - achats
     resultats = apres.last_tick.results
-    assert len(resultats) == 2
-    assert sum(r.accepted for r in resultats) == len(achats)
-    assert all(r.accepted or r.refusal is RefusalCode.STOCK_TOO_LOW for r in resultats)
-    assert len(achats) == 2 or a + b > stock
+    assert len(resultats) == 2 and all(r.accepted for r in resultats)
 
 
 def test_l_ordre_des_achats_ne_depend_pas_du_numero_du_vaisseau() -> None:
     """Objectif 8 : sur vingt graines, chacun des deux vaisseaux est parfois servi le premier."""
     etat = deux_acheteurs(100)
-    soumis = tuple(ordre(etat, n, 1, Buy(ship_id=n, item_id=1, quantity=100)) for n in (1, 2))
+    soumis = tuple(ordre(etat, n, 1, achat(n, 1, 100, LIMITE)) for n in (1, 2))
     servis = set()
     for graine in range(20):
         apres, _ = avancer(etat, soumis, graine=graine)
-        servis.add(tuple(v.cargo[0] for v in apres.ships))
-    assert servis == {(100, 0), (0, 100)}
+        servis.add(tuple(sorted(au_hangar(apres).items())))
+    assert servis == {((1, 100),), ((2, 100),)}
 
 
 def test_un_achat_avec_la_derniere_action() -> None:
     etat = deux_acheteurs(100, budgets={1: 1, 2: 0})
-    soumis = tuple(ordre(etat, n, 1, Buy(ship_id=n, item_id=1, quantity=10)) for n in (1, 2))
+    soumis = tuple(ordre(etat, n, 1, achat(n, 1, 10, LIMITE)) for n in (1, 2))
     apres, _ = avancer(etat, soumis)
     refus = {r.order_id.actor_id: r.refusal for r in apres.last_tick.results}
     assert refus == {1: None, 2: RefusalCode.NO_ACTION_LEFT}
-    assert [v.cargo[0] for v in apres.ships] == [10, 0]
+    assert au_hangar(apres) == {1: 10}

@@ -7,9 +7,15 @@ Les trois invariants du niveau 1, §4 :
    destruction du tick ; au titre de cet invariant, les compteurs cumulés du registre
    (`issued_by_reason`, `destroyed_by_reason`) augmentent du montant des écritures d'émission et
    de destruction du tick ;
-3. les biens se conservent (ADR 0011) : aucune quantité négative, et, pour chaque objet, le stock
-   de départ (soutes et stations), plus l'extrait (minages finis et en cours), est égal à ce qui
-   est en soute et dans les stations, plus le consommé (totaux depuis le début de la partie).
+3. les biens se conservent (ADR 0011, modifiée par l'ADR 0015) : aucune quantité négative, et,
+   pour chaque objet, le stock de départ (soutes, stations, hangars et ordres de vente), plus
+   l'extrait (minages finis et en cours), est égal à ce qui est en soute, dans les stations, dans
+   les hangars et bloqué dans les ordres de vente, plus le consommé (totaux depuis le début de la
+   partie).
+
+Le séquestre est vérifié ordre par ordre (ADR 0015) : celui d'un ordre d'achat égale ce que
+demande sa quantité restante, celui d'un ordre de vente est nul, et le compte de séquestre de
+chaque acteur porte la somme des séquestres de ses ordres ; une violation de l'invariant 2.
 
 `InvariantChecker` est créé sur l'état initial ; `check(before, after, events)` reçoit l'état
 avant et après un tick et les événements du tick, et rend les violations trouvées.
@@ -25,6 +31,8 @@ from fourx.core.ledger import money_supply
 from fourx.core.state import State
 from fourx.schema.events import Event, MiningEnded, MiningStarted, StationConsumed
 from fourx.schema.ledger import AccountKind
+from fourx.schema.market import escrow_amount
+from fourx.schema.orders import Side
 
 FICHIER = "invariants.jsonl"
 COMPTEUR_D_EMISSION = "compteur d'émission et écritures du tick différents"
@@ -40,9 +48,37 @@ class Violation(msgspec.Struct, frozen=True):
 
 
 def possede(state: State) -> list[int]:
-    """Par objet, la quantité en soute et dans les stations."""
-    tables = [v.cargo for v in state.ships] + [s.stocks for s in state.stations]
-    return [sum(quantites) for quantites in zip(*tables, strict=True)]
+    """Par objet, la quantité en soute, dans les stations, dans les hangars et bloquée dans les
+    ordres de vente."""
+    tables = (
+        [v.cargo for v in state.ships]
+        + [s.stocks for s in state.stations]
+        + [h.quantities for h in state.hangars]
+    )
+    resultat = [sum(quantites) for quantites in zip(*tables, strict=True)]
+    for ordre in state.open_orders:
+        if ordre.side is Side.SELL:
+            resultat[ordre.item_id - 1] += ordre.remaining
+    return resultat
+
+
+def ecarts_de_sequestre(state: State) -> list[str]:
+    """Les écarts du séquestre, ordre par ordre puis compte par compte."""
+    ecarts: list[str] = []
+    par_acteur: dict[int, int] = {}
+    for ordre in state.open_orders:
+        attendu = escrow_amount(ordre.remaining, ordre.limit_price) if ordre.side is Side.BUY else 0
+        if ordre.escrow != attendu:
+            ecarts.append(f"séquestre {ordre.escrow} de l'ordre {ordre.id} au lieu de {attendu}")
+        par_acteur[ordre.actor_id] = par_acteur.get(ordre.actor_id, 0) + ordre.escrow
+    for compte in state.ledger.accounts:
+        if compte.kind is AccountKind.ESCROW and compte.owner_id is not None:
+            attendu = par_acteur.get(compte.owner_id, 0)
+            if compte.balance != attendu:
+                ecarts.append(
+                    f"compte de séquestre {compte.id} à {compte.balance} au lieu de {attendu}"
+                )
+    return ecarts
 
 
 class InvariantChecker:
@@ -75,6 +111,17 @@ class InvariantChecker:
         attendue = money_supply(before.ledger) + emis - detruit
         if masse != attendue:
             violations.append(Violation(2, tick, f"masse monétaire {masse} au lieu de {attendue}"))
+        violations.extend(Violation(2, tick, e) for e in ecarts_de_sequestre(after))
+        for hangar in after.hangars:
+            if any(q < 0 for q in hangar.quantities):
+                violations.append(
+                    Violation(
+                        3,
+                        tick,
+                        f"hangar négatif de l'acteur {hangar.actor_id}, "
+                        f"station {hangar.station_id}",
+                    )
+                )
         for vaisseau in after.ships:
             if any(q < 0 for q in vaisseau.cargo):
                 violations.append(Violation(3, tick, f"soute négative du vaisseau {vaisseau.id}"))
@@ -108,7 +155,7 @@ class InvariantChecker:
                         3,
                         tick,
                         f"biens non conservés, objet {rang + 1} : {entre} au départ et extraits, "
-                        f"{garde} en soute, en station et consommés",
+                        f"{garde} en soute, en station, en hangar, en ordre de vente et consommés",
                     )
                 )
         return tuple(violations)

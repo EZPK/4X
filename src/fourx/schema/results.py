@@ -24,7 +24,6 @@ class RefusalCode(enum.Enum):
     QUANTITY_NOT_POSITIVE = "quantity_not_positive"
     QUANTITY_EXCEEDS_CARGO = "quantity_exceeds_cargo"
     UNKNOWN_ITEM = "unknown_item"
-    STOCK_TOO_LOW = "stock_too_low"
     INSUFFICIENT_FUNDS = "insufficient_funds"
     NO_ACTION_LEFT = "no_action_left"
     SUPERSEDED = "superseded"
@@ -33,6 +32,14 @@ class RefusalCode(enum.Enum):
     QUOTA_EXCEEDED = "quota_exceeded"
     ACTOR_MISMATCH = "actor_mismatch"
     FORBIDDEN_CATEGORY = "forbidden_category"
+    SHIP_DOCKED = "ship_docked"
+    UNKNOWN_STATION = "unknown_station"
+    UNKNOWN_ORDER = "unknown_order"
+    NOT_ORDER_OWNER = "not_order_owner"
+    TOO_MANY_ORDERS = "too_many_orders"
+    UNKNOWN_DURATION = "unknown_duration"
+    PRICE_NOT_POSITIVE = "price_not_positive"
+    QUANTITY_EXCEEDS_HANGAR = "quantity_exceeds_hangar"
 
 
 class OrderResult(msgspec.Struct, frozen=True):

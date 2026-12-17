@@ -4,10 +4,10 @@ de 100 se remplit en 10 ticks, la taxe est de 10 %."""
 
 import msgspec
 
-from fourx.policies.gain import Destination, best_deposit, best_station, net_amount
-from fourx.schema.market import PriceRules
-from fourx.schema.observation import Observation, SystemView
-from tests.aide_observation import avec_stations, navire, observation
+from fourx.policies.gain import Destination, best_deposit, best_station, net_amount, walk
+from fourx.schema.market import Holder, PriceRules
+from fourx.schema.observation import LevelView, Observation, SystemView
+from tests.aide_observation import avec_stations, carnets, navire, observation
 
 ISOLE = (
     SystemView(id=1, neighbors=(2,)),
@@ -32,8 +32,11 @@ def test_montant_net_selon_le_stock_de_l_objet() -> None:
     publics = msgspec.structs.replace(
         obs.public_tunables, price_rules=PriceRules(high_bp=15_000, low_bp=5_000, full_stock=100)
     )
-    obs = msgspec.structs.replace(obs, public_tunables=publics)
     station = msgspec.structs.replace(obs.stations[0], stocks=(100, 0))
+    # Le montant se lit dans le carnet observé, construit sur le stock de la station.
+    obs = msgspec.structs.replace(
+        obs, public_tunables=publics, stations=(station,), books=carnets((station,), publics)
+    )
     # Stock plein : 50 % de 10, soit 500 pour 100 unités, moins une taxe de 50.
     assert net_amount(obs, station, 1, 100) == 450
 
@@ -93,3 +96,21 @@ def test_le_stock_d_un_gisement_non_vide_ne_change_pas_le_choix() -> None:
     arrivant et tournerait en rond sans miner."""
     for stock in (1, 120, 20000, None):
         assert gisement(observation((navire(system=3),), stocks=(None, stock))) == 2
+
+
+def niveau(prix: int, quantite: int) -> LevelView:
+    return LevelView(price=prix, quantity=quantite, holders=(Holder.STATION,))
+
+
+def test_le_parcours_des_niveaux_du_meilleur_au_moins_bon() -> None:
+    niveaux = (niveau(1000, 50), niveau(900, 50), niveau(800, 50))
+    # 50 à 1000, puis 30 à 900 : le troisième niveau n'est pas atteint.
+    assert walk(niveaux, 80) == (80, 77_000, 900)
+    assert walk(niveaux, 130) == (130, 119_000, 800)
+    assert walk(niveaux, 500) == (150, 135_000, 800)
+    assert walk((), 10) == (0, 0, None)
+
+
+def test_montant_net_nul_sans_carnet_de_l_objet() -> None:
+    obs = msgspec.structs.replace(observation(), books=())
+    assert net_amount(obs, obs.stations[0], 1, 100) == 0
