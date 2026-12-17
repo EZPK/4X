@@ -5,7 +5,7 @@ Chemin protégé, bibliothèque standard seulement. Lancé depuis la copie de `m
 
     panneau.py <partie main> <partie branche> <code main> <code branche>
 
-1. lit les quatre versions dans les deux versions du code (`versions.py`) ;
+1. lit les cinq versions dans les deux versions du code (`versions.py`) ;
 2. lit les deux `grandeurs.json` et le `invariants.jsonl` de la branche ;
 3. écrit le panneau en Markdown sur sa sortie : les versions changées, la partie entière, les
    seules fenêtres en écart, les violations d'invariants de la branche.

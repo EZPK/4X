@@ -1,11 +1,11 @@
-"""Lecteur des quatre versions du panneau de métriques (docs/designs/niveau-2-m2-observabilite.md,
+"""Lecteur des cinq versions du panneau de métriques (docs/designs/niveau-2-m2-observabilite.md,
 Technical Plan, points 7 et 13 ; plan détaillé, point 12).
 
 Chemin protégé, bibliothèque standard seulement. Les constantes sont lues dans le texte du code,
 sans l'exécuter. Seul lecteur : il sert au script de comparaison du panneau et au contrôle de
 garde.
 
-    versions.py --chemins    affiche les quatre chemins, un par ligne
+    versions.py --chemins    affiche les cinq chemins, un par ligne
 
 Une constante s'écrit `NOM = <entier>` ou `NOM: int = <entier>`, seule sur sa ligne, l'entier en
 chiffres ASCII (18 au plus : il tient dans un entier signé de 64 bits). `lire_version` rend `None`
@@ -24,6 +24,7 @@ VERSIONS = (
     ("src/fourx/policies/scripted_miner.py", "POLICY_VERSION"),
     ("src/fourx/schema/events.py", "EVENT_SCHEMA_VERSION"),
     ("src/fourx/tools/generated_game.py", "PANEL_REVISION"),
+    ("src/fourx/policies/hauler.py", "HAULER_POLICY_VERSION"),
 )
 
 
@@ -37,7 +38,7 @@ def lire_version(texte: str, nom: str) -> int | None:
 
 
 def lire_textes(racine: Path) -> dict[str, str]:
-    """Le texte des quatre fichiers sous `racine`, par chemin ; vide si un fichier manque."""
+    """Le texte des cinq fichiers sous `racine`, par chemin ; vide si un fichier manque."""
     return {
         chemin: (racine / chemin).read_bytes().decode("utf-8", errors="replace")
         if (racine / chemin).is_file()
@@ -47,7 +48,7 @@ def lire_textes(racine: Path) -> dict[str, str]:
 
 
 def lire_versions(textes: dict[str, str]) -> dict[str, int | None]:
-    """Les quatre versions, par nom de constante, lues dans les textes par chemin."""
+    """Les cinq versions, par nom de constante, lues dans les textes par chemin."""
     return {nom: lire_version(textes.get(chemin, ""), nom) for chemin, nom in VERSIONS}
 
 

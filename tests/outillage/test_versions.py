@@ -64,12 +64,13 @@ def test_le_nom_n_est_pas_une_expression(versions: ModuleType) -> None:
     assert versions.lire_version("AXB = 1\n", "A.B") is None
 
 
-def test_les_quatre_versions(versions: ModuleType) -> None:
+def test_les_cinq_versions(versions: ModuleType) -> None:
     assert versions.VERSIONS == (
         ("src/fourx/core/version.py", "RULES_REVISION"),
         ("src/fourx/policies/scripted_miner.py", "POLICY_VERSION"),
         ("src/fourx/schema/events.py", "EVENT_SCHEMA_VERSION"),
         ("src/fourx/tools/generated_game.py", "PANEL_REVISION"),
+        ("src/fourx/policies/hauler.py", "HAULER_POLICY_VERSION"),
     )
 
 
