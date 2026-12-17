@@ -135,12 +135,16 @@ def _solde(ledger: Ledger, actor_id: int) -> int:
     return 0
 
 
+_DU_PLUS_CHER = {Side.BUY: True, Side.SELL: False}
+"""Le sens de tri des niveaux de chaque côté : les achats du plus cher, les ventes du moins cher."""
+
+
 def _niveaux(offres: list[tuple[int, int, Holder]], cote: Side) -> tuple[LevelView, ...]:
     """Les offres regroupées par prix, du meilleur au moins bon, au plus `NIVEAUX`."""
     par_prix: dict[int, list[tuple[int, Holder]]] = {}
     for prix, quantite, holder in offres:
         par_prix.setdefault(prix, []).append((quantite, holder))
-    prix_tries = sorted(par_prix, reverse=cote is Side.BUY)[:NIVEAUX]
+    prix_tries = sorted(par_prix, reverse=_DU_PLUS_CHER[cote])[:NIVEAUX]
     ordre = list(Holder)
     return tuple(
         LevelView(

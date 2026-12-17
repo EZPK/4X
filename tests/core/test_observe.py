@@ -226,7 +226,8 @@ def test_reglages_publics_et_aucun_autre() -> None:
     }
     assert noms - {"price_rules"} <= set(REGLAGES.__struct_fields__)
     assert obs.public_tunables.price_rules == REGLAGES.price_rules
-    assert obs.public_tunables.items == REGLAGES.items
+    for nom in sorted(noms - {"price_rules"}):
+        assert getattr(obs.public_tunables, nom) == getattr(REGLAGES, nom), nom
 
 
 def test_tout_type_de_proximite_a_un_systeme_de_reference() -> None:
