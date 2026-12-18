@@ -246,5 +246,8 @@ __marimo__/
 /runs/
 /mutants/
 
+# J1 : parties lancées par make essai (docs/adr/0017-essai-de-chaque-fonctionnalite.md)
+/runs-essais/
+
 # M2 : dossier de la construction quotidienne (docs/designs/niveau-2-m2-observabilite.md, Technical Plan, point 9)
 /observabilite/

@@ -1298,51 +1298,69 @@ Ouverte dès la fusion du point 8 sexies, quand `hauler.py` existe sur `main` : 
 
 #### 9 bis (ADR 0017). Action : l'outil d'essai
 
-Pull request de fonctionnalité, sans scénario : elle n'ajoute aucune règle du jeu. Elle s'ouvre après la fusion de la pull request protégée qui accepte l'[ADR 0017](../adr/0017-essai-de-chaque-fonctionnalite.md).
+Pull request de fonctionnalité, sans scénario : elle n'ajoute aucune règle du jeu. Elle s'ouvre après la fusion de la pull request protégée qui accepte l'[ADR 0017](../adr/0017-essai-de-chaque-fonctionnalite.md). Le lanceur `fourx.__main__` reste le seul module qui relie le serveur en mémoire et le client : l'essai est une option du lanceur, et les situations vivent dans `tools`.
 
-- `src/fourx/tools/essai.py` (Create) : l'outil d'essai, qui lance le vrai jeu dans une situation préparée.
+- `src/fourx/tools/essai.py` (Create) : les situations d'essai.
+  - `Pilot` (protocole, qui étend `SyncClient`) : `on_update(update) -> SubmitOrders | None`, et la propriété `reached: bool`, vraie quand la situation est atteinte.
+    - Un pilote garde un `ClientModel` (`model`) et lui passe chaque mise à jour. Il produit ses ordres par les méthodes du modèle qui produisent ceux du joueur (`move`, `mine`, `dock`, `undock`, `place`, `sell_all`, `transfer`) : il joue comme le joueur, et la numérotation de ses ordres est celle du modèle.
+    - Dès que `reached` est vrai, `on_update` rend `None`.
   - `Situation` (dataclass figée) :
-    - `name` : nom court, en français, sans espace, par exemple `soute-pleine` ;
+    - `name` : nom court, en minuscules, avec des tirets ;
     - `seed` : graine du monde ;
-    - `pilot` : fabrique d'un client synchrone (`SyncClient`) qui joue le personnage humain pendant la préparation. Il reçoit chaque mise à jour, rend ses ordres, et dit quand la situation est atteinte ;
-    - `max_ticks` : plafond de la préparation ;
+    - `pilot` : `Callable[[int], Pilot]`, qui reçoit l'identifiant du personnage humain ;
+    - `max_ticks` : plafond de la préparation, premier tick compris ;
     - `try_text` : ce qu'il faut essayer, une ou deux phrases.
   - `SITUATIONS` : le registre des situations, par nom. Chaque pull request de fonctionnalité qui change ce que voit ou fait le joueur y ajoute la sienne (ADR 0017).
-  - Préparation :
-    - le serveur en mémoire (`Game`) crée le personnage humain et les PNJ comme `fourx.__main__` ;
-    - les PNJ sont attachés en clients synchrones, par `NpcHost`, pour toute la partie ;
-    - le pilote est attaché au personnage humain, et `advance(1)` joue un tick à la fois, sans horloge, jusqu'à ce que le pilote dise que la situation est atteinte.
-    - Si le plafond est atteint avant, l'outil s'arrête avec un message qui nomme la situation : la situation ne vaut plus pour les règles actuelles.
-  - Jeu : le pilote est détaché ; le client Textual se connecte au personnage humain et la partie continue avec l'horloge, en mode développement.
-    - Le client reçoit les observations de la préparation, pour que l'historique des prix couvre la préparation.
-    - Le bandeau d'essai affiche le nom de la situation et `try_text`.
-  - `main()` :
-    - `python -m fourx.tools.essai <nom> [--symboles-simples]` ;
-    - sans nom, ou avec un nom inconnu, la commande liste les situations et leur `try_text`, puis s'arrête ;
-    - les parties d'essai sont écrites dans `runs/essais/`.
-- `src/fourx/server/game.py` (Modify) : `detach(actor_id)` retire le client synchrone de l'acteur.
+  - `prepare(game, human_id, situation) -> ClientModel` :
+    - attache le pilote au personnage humain ;
+    - joue `game.advance(1)` au plus `max_ticks` fois, et s'arrête dès que `reached` est vrai ;
+    - détache le pilote et rend son modèle.
+    - Si le plafond est atteint avant, `prepare` lève `SituationNotReached`, avec un message qui nomme la situation : elle ne vaut plus pour les règles actuelles.
+  - `listing() -> str` : les noms des situations, chacun avec son `try_text`.
+- `src/fourx/__main__.py` (Modify) : l'option `--essai NOM`.
+  - Avec `--essai`, `--graine` est refusée (erreur d'`argparse`). La graine est celle de la situation, le mode développement est imposé, et les parties sont écrites dans `runs-essais/`.
+  - Les PNJ sont attachés en clients synchrones (`attach` et `NpcHost`), pour la préparation puis pour la partie. Le lanceur ordinaire garde son transport : le relais par connexion.
+  - Le personnage humain est créé comme dans `jouer`. Puis `prepare` joue la préparation, `game.connect(humain)` ouvre la connexion du client, et `run()` reprend avec l'horloge, à `NOMINAL_TICK_PERIOD_S`, avec `fonction_de_vitesse`.
+  - `annoncer` donne la graine et le dossier, au début et à la fin. `game.close()` vient dans un `finally` qui couvre aussi l'échec de la préparation.
+  - En cas d'échec, le message de `SituationNotReached` est écrit sur la sortie d'erreur, avec le code de sortie 1.
+  - Un nom inconnu, ou `--essai` sans nom, écrit `listing()` sur la sortie d'erreur, avec le code de sortie 2.
+  - La docstring cite l'option.
+- `src/fourx/server/game.py` (Modify) : `detach(actor_id)` retire de `self.clients` chaque client synchrone de l'acteur. Il jette aussi sa réponse en attente dans `self._renvoyes` : un ordre rendu par le pilote n'entre pas dans la partie du joueur.
 - `src/fourx/clients/textual_app.py`, `model.py` (Modify) :
-  - `FourxApp` accepte des observations de départ, que le modèle enregistre dans l'ordre, et un texte d'essai, affiché dans un bandeau d'une ligne au-dessus de la barre du bas ;
-  - sans ces arguments, rien ne change.
-- `Makefile` (Modify) : `make essai NOM=<situation>` lance `uv run --locked python -m fourx.tools.essai $(NOM) $(OPTIONS)` dans le dossier courant. `make aide` cite la commande.
+  - `FourxApp` accepte deux arguments facultatifs :
+    - `model: ClientModel | None` : le modèle de la préparation, gardé tel quel. Son historique des prix et des ordres couvre la préparation, et sa numérotation continue. Avant l'ouverture de l'écran, ses alertes sont vidées, par une nouvelle méthode `ClientModel.clear_alerts()`.
+    - `try_text: str | None` : un bandeau d'une ligne, `Static(id="essai")`, entre le corps et la barre du bas, avec le nom de la situation et `try_text`. Avec le bandeau, `corps()` retire une ligne de plus. `TAILLE_MINIMALE` ne change pas.
+  - Sans ces arguments, rien ne change.
+- `Makefile` (Modify) : `make essai NOM=<situation>` lance `uv run --locked python -m fourx --essai $(NOM)`, avec `--symboles-simples` si `SIMPLES=1`, dans le dossier courant. `make essai` sans `NOM` liste les situations. `essai` entre dans `.PHONY` et dans `make aide`.
 - `README.md` (Modify) : la commande `make essai` et le rôle des situations.
-- Situations de la session de test du point 9, une par essai de la liste courte :
-  - `depart` : rien n'est préparé ;
-  - `minage` : le vaisseau mine dans un système à gisement ;
-  - `soute-pleine` : la soute est pleine, le vaisseau est désamarré, loin des stations ;
-  - `vente` : soute pleine, à quai dans la station qui paie le mieux ;
-  - `ordre-en-file` : à quai, avec une cargaison et de l'argent pour les frais ;
-  - `achat-revente` : à quai, avec de l'argent, sans cargaison ;
-  - `prix` : à quai, après plus d'un jour d'historique des prix.
-- `tests/tools/test_essai.py` (Create) :
-  - chaque situation est atteinte avant son plafond, et son état vérifie ce qu'elle annonce (à quai, soute pleine, argent) ;
-  - la liste sans nom ;
-  - le refus d'un nom inconnu ;
-  - le bandeau ;
-  - le détachement du pilote ;
-  - les observations de départ.
-  Les situations longues (`prix`) sont marquées `lent`.
-- `tests/server/test_partie.py`, `tests/clients/test_textual_app.py` (Modify) : `detach`, les observations de départ, le bandeau d'essai.
+- Situations de la session de test du point 9, toutes sur la graine 1. Chaque plafond vaut deux fois la durée de préparation mesurée à l'implémentation, écrite dans la situation et dans la description de la pull request.
+
+  | Nom | Ce que fait le pilote | Situation atteinte (`reached`) |
+  | :-- | :-- | :-- |
+  | `depart` | rien | le personnage a un vaisseau (`own_ships` non vide) |
+  | `minage` | va au gisement le plus proche et le mine | `activity` vaut `Activity.MINING` |
+  | `soute-pleine` | mine jusqu'à la soute pleine, puis va dans le système sans station le plus proche | la soute ne peut plus prendre une unité du minerai miné ; vaisseau arrêté dans un système sans station |
+  | `vente` | comme `soute-pleine`, puis va à la station dont la meilleure offre d'achat du minerai miné est la plus haute (`books_for`), et s'y amarre | soute pleine ; `docked_station_id` vaut cette station |
+  | `ordre-en-file` | comme `vente`, puis vend tout de suite le dixième de la cargaison | à quai ; `wallet_balance` positif ; cargaison non vide |
+  | `achat-revente` | comme `vente`, puis vend toute la cargaison | à quai ; `wallet_balance` positif ; cargaison vide |
+  | `prix` | comme `achat-revente`, puis attend à quai | à quai ; tick supérieur à 28 900, soit plus d'un jour d'historique |
+
+- `.gitignore` (Modify, dans la pull request protégée qui accepte l'ADR 0017) : `/runs-essais/`. Les parties d'essai restent hors de `runs/`, que la page d'accueil lit comme la racine des parties jouées.
+- `tests/tools/test_essai.py` (Create), lancé avec `PYTHONHASHSEED=0` comme `generated_game` :
+  - chaque situation est atteinte avant son plafond, et son prédicat est vrai sur la dernière observation ;
+  - `SituationNotReached` est levée quand le plafond est trop bas ;
+  - le pilote rend `None` dès que la situation est atteinte ;
+  - `listing()`.
+  - La situation `prix` est marquée `lent`.
+- `tests/server/test_partie.py` (Modify) : après `detach`, un ordre renvoyé par le client détaché n'entre pas, et le client ne reçoit plus de mise à jour.
+- `tests/clients/test_textual_app.py` (Modify) :
+  - le modèle transmis garde son historique des prix et perd ses alertes ;
+  - le bandeau et la taille du corps avec le bandeau ;
+  - sans arguments, l'écran ne change pas.
+- `tests/test_point_d_entree.py` (Modify) :
+  - `--essai` refuse `--graine` ;
+  - un nom inconnu donne le code 2 ;
+  - un plafond atteint donne le code 1, et le dossier de la partie est libéré.
 
 #### 9. Action : partie d'essai et livraison
 
@@ -1355,7 +1373,7 @@ Pull request de fonctionnalité, sans scénario : elle n'ajoute aucune règle du
 **(amendement 1, précisé)**
 
 - Le propriétaire joue au moins 20 000 ticks. Il dit savoir où vendre et pourquoi, savoir passer un ordre de marché, le suivre et l'annuler (objectif 10).
-- (ADR 0017) Une session de test précède la partie : une liste courte d'essais, chacun lancé par `make essai` dans sa situation (point 9 bis), avec une ou deux questions de ressenti. Les réponses sont notées pendant la session, puis un bilan propose la suite.
+- (ADR 0017) Une session de test précède la partie. Elle comprend sept essais, un par situation du point 9 bis, chacun lancé par `make essai`. L'agent de code écrit pour chaque essai une ou deux questions de ressenti (facile, clair, intéressant), et note les réponses du propriétaire pendant la session. Les réponses et le bilan vont dans le compte rendu de ce point. La session ne décide pas de la livraison : elle propose les corrections à faire avant la partie.
 - Remplace la phrase précédente : `compat_j1.py` est retiré par les premières pull requests de tests du prochain amendement de J1, ou de J2 s'il vient avant : la protégée d'abord, puis celle de scénarios.
 
 --------------------------------------------------------------------------------
