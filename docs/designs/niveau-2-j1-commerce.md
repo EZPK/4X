@@ -1296,6 +1296,83 @@ Ouverte dès la fusion du point 8 sexies, quand `hauler.py` existe sur `main` : 
 
 ### Palier 4 : fin du jalon
 
+#### 9 bis (ADR 0017). Action : l'outil d'essai
+
+Pull request de fonctionnalité, sans scénario : elle n'ajoute aucune règle du jeu. Elle s'ouvre après la fusion de la pull request protégée qui accepte l'[ADR 0017](../adr/0017-essai-de-chaque-fonctionnalite.md). Le lanceur `fourx.__main__` reste le seul module qui relie le serveur en mémoire et le client : l'essai est une option du lanceur, et les situations vivent dans `tools`.
+
+- `src/fourx/tools/essai.py` (Create) : les situations d'essai.
+  - `Pilot` (protocole, qui étend `SyncClient`) : `on_update(update) -> SubmitOrders | None`, et la propriété `reached: bool`, vraie quand la situation est atteinte.
+    - Un pilote garde un `ClientModel` (`model`) et lui passe chaque mise à jour. Il produit ses ordres par les méthodes du modèle qui produisent ceux du joueur (`move`, `mine`, `dock`, `undock`, `place`, `sell_all`, `transfer`) : il joue comme le joueur, et la numérotation de ses ordres est celle du modèle.
+    - Échange avec le modèle : le pilote rend d'abord la réponse de `model.on_update` quand elle existe (la suite d'un ordre en plusieurs temps, comme un désamarrage suivi d'un déplacement). Il ne décide un nouvel ordre que si cette réponse est `None` et que `model.pending` est vide.
+    - `reached` n'est vrai que si `model.pending` est vide et que le prédicat de la situation est vrai sur la dernière observation. Dès que `reached` est vrai, `on_update` rend `None`. Le modèle transmis au client n'a donc aucun ordre du pilote en attente.
+  - `Situation` (dataclass figée) :
+    - `name` : nom court, en minuscules, avec des tirets ;
+    - `seed` : graine du monde ;
+    - `pilot` : `Callable[[int], Pilot]`, qui reçoit l'identifiant du personnage humain ;
+    - `max_ticks` : plafond de la préparation, premier tick compris ;
+    - `try_text` : ce qu'il faut essayer, une ou deux phrases.
+  - `SITUATIONS` : le registre des situations, par nom. Chaque pull request de fonctionnalité qui change ce que voit ou fait le joueur y ajoute la sienne (ADR 0017).
+  - `prepare(game, human_id, situation) -> ClientModel` :
+    - attache le pilote au personnage humain ;
+    - joue `game.advance(1)` au plus `max_ticks` fois, et s'arrête dès que `reached` est vrai ;
+    - détache le pilote et rend son modèle.
+    - Si le plafond est atteint avant, `prepare` lève `SituationNotReached`, avec un message qui nomme la situation : elle ne vaut plus pour les règles actuelles.
+  - `listing() -> str` : les noms des situations, chacun avec son `try_text`.
+- `src/fourx/__main__.py` (Modify) : l'option `--essai NOM`.
+  - Avec `--essai`, `--graine` est refusée (erreur d'`argparse`). La graine est celle de la situation, le mode développement est imposé, et les parties sont écrites dans `runs-essais/`.
+  - Les PNJ sont attachés en clients synchrones (`attach` et `NpcHost`), pour la préparation puis pour la partie. Le lanceur ordinaire garde son transport : le relais par connexion.
+  - Le personnage humain est créé comme dans `jouer`. Puis `prepare` joue la préparation, `game.connect(humain)` ouvre la connexion du client, et `run()` reprend avec l'horloge, à `NOMINAL_TICK_PERIOD_S`, avec `fonction_de_vitesse`.
+  - `annoncer` donne la graine et le dossier, au début et à la fin. `game.close()` vient dans un `finally` qui couvre aussi l'échec de la préparation.
+  - `--runs` est refusé comme `--graine`. `--periode` et `--dev` sont sans effet : la période est `NOMINAL_TICK_PERIOD_S` et le mode développement est imposé.
+  - En cas d'échec, le message de `SituationNotReached` est écrit sur la sortie d'erreur, avec le code de sortie 1.
+  - `--essai` sans nom écrit `listing()` sur la sortie standard, avec le code de sortie 0. Un nom inconnu écrit `listing()` sur la sortie d'erreur, avec le code de sortie 2.
+  - Le lanceur passe à `FourxApp` le texte du bandeau déjà mis en forme : « essai `<nom>` : `<try_text>` ».
+  - La docstring cite l'option.
+- `src/fourx/server/game.py` (Modify) : `detach(actor_id)` retire de `self.clients` chaque client synchrone de l'acteur. Il jette aussi sa réponse en attente dans `self._renvoyes` : un ordre rendu par le pilote n'entre pas dans la partie du joueur.
+- `src/fourx/clients/textual_app.py`, `model.py` (Modify) :
+  - `FourxApp` accepte deux arguments facultatifs :
+    - `model: ClientModel | None` : le modèle de la préparation, gardé tel quel. Son historique des prix et des ordres couvre la préparation, et sa numérotation continue. Avant l'ouverture de l'écran, ses alertes sont vidées, par une nouvelle méthode `ClientModel.clear_alerts()`.
+    - `try_text: str | None` : un bandeau d'une ligne, `Static(id="essai")`, entre le corps et la barre du bas, qui affiche ce texte. Avec le bandeau, `corps()` retire une ligne de plus. `TAILLE_MINIMALE` ne change pas.
+  - Sans ces arguments, rien ne change.
+- `Makefile` (Modify) : `make essai NOM=<situation>` lance `uv run --locked python -m fourx --essai $(NOM)`, avec `--symboles-simples` si `SIMPLES=1`, dans le dossier courant. `make essai` sans `NOM` liste les situations, avec le code 0. `essai` entre dans `.PHONY` et dans `make aide`.
+- `README.md` (Modify) : la commande `make essai` et le rôle des situations.
+- Situations de la session de test du point 9, toutes sur la graine 1. Chaque plafond vaut deux fois la durée de préparation mesurée à l'implémentation, écrite dans la situation et dans la description de la pull request.
+  - Règles communes des pilotes :
+    - « le plus proche » se compte en sauts (`policies.geometry.distances`), puis par identifiant ;
+    - le gisement visé est celui du système le plus proche, et son minerai le premier par identifiant ;
+    - si le gisement s'épuise avant que la soute soit pleine, le pilote passe au suivant, hors de `model.seen_empty` ;
+    - une vente passe par `sell_all` ou, pour une part, par `place` avec le prix et la durée que donne `market_order` ;
+    - le dixième est arrondi vers le bas, avec au moins une unité.
+  - La soute est pleine quand elle ne peut plus prendre une unité du minerai miné.
+
+  | Nom | Ce que fait le pilote | Situation atteinte (`reached`) | Ce qu'il faut essayer (`try_text`) |
+  | :-- | :-- | :-- | :-- |
+  | `depart` | rien | le personnage a un vaisseau (`own_ships` non vide) | Trouve une station sur la carte et entre à quai. |
+  | `minage` | va au gisement le plus proche et le mine | `activity` vaut `Activity.MINING` | Mine jusqu'à ce que la soute soit pleine. |
+  | `soute-pleine` | mine jusqu'à la soute pleine, puis va dans le système sans station le plus proche | soute pleine ; vaisseau arrêté (`Activity.IDLE`) dans un système sans station | Ta soute est pleine : trouve, sans bouger, la station qui paie le mieux. |
+  | `vente` | comme `soute-pleine`, puis va à la station dont la meilleure offre d'achat (`best_bid` de `books_for`) du minerai miné est la plus haute, et s'y amarre | soute pleine ; `docked_station_id` vaut cette station | Vends toute ta cargaison ici. |
+  | `ordre-en-file` | comme `vente`, puis vend tout de suite le dixième de la cargaison, pour avoir de quoi payer des frais | à quai ; `wallet_balance` positif ; cargaison non vide | Place une vente plus chère que le meilleur acheteur, retrouve-la dans le carnet, puis annule-la. |
+  | `achat-revente` | comme `vente`, puis vend toute la cargaison | à quai ; `wallet_balance` positif ; cargaison vide | Achète un objet bon marché ici, charge-le dans la soute et revends-le plus cher ailleurs. |
+  | `prix` | comme `achat-revente`, puis attend à quai | à quai ; tick supérieur à 28 900, soit plus d'un jour d'historique | Ouvre l'évolution des prix (`g`) et dis si c'est le bon moment pour vendre. |
+
+- `.gitignore` (Modify, dans la pull request protégée qui accepte l'ADR 0017) : `/runs-essais/`. Les parties d'essai restent hors de `runs/`, que la page d'accueil lit comme la racine des parties jouées.
+- `tests/tools/test_essai.py` (Create) :
+  - chaque situation est atteinte avant son plafond, et son prédicat est vrai sur la dernière observation ;
+  - `SituationNotReached` est levée quand le plafond est trop bas ;
+  - le pilote rend d'abord la réponse du modèle, et `None` dès que la situation est atteinte ; le modèle rendu n'a aucun ordre en attente ;
+  - `listing()`.
+  - La situation `prix` est marquée `lent`.
+- `tests/server/test_partie.py` (Modify) : après `detach`, un ordre renvoyé par le client détaché n'entre pas, et le client ne reçoit plus de mise à jour.
+- `tests/clients/test_textual_app.py` (Modify) :
+  - le modèle transmis garde son historique des prix et perd ses alertes ;
+  - le bandeau et la taille du corps avec le bandeau ;
+  - sans arguments, l'écran ne change pas.
+- `tests/test_point_d_entree.py` (Modify) :
+  - `--essai` refuse `--graine` ;
+  - `--essai` refuse `--runs` ; sans nom, il liste avec le code 0 ;
+  - un nom inconnu donne le code 2 ;
+  - un plafond atteint donne le code 1, et le dossier de la partie est libéré.
+
 #### 9. Action : partie d'essai et livraison
 
 - Le propriétaire joue au moins 20 000 ticks et dit s'il sait où vendre, et pourquoi (objectif 10).
@@ -1307,6 +1384,7 @@ Ouverte dès la fusion du point 8 sexies, quand `hauler.py` existe sur `main` : 
 **(amendement 1, précisé)**
 
 - Le propriétaire joue au moins 20 000 ticks. Il dit savoir où vendre et pourquoi, savoir passer un ordre de marché, le suivre et l'annuler (objectif 10).
+- (ADR 0017) Une session de test précède la partie. Elle comprend sept essais, un par situation du point 9 bis, chacun lancé par `make essai`. L'agent de code écrit pour chaque essai une ou deux questions de ressenti (facile, clair, intéressant), et note les réponses du propriétaire pendant la session. Les réponses et le bilan vont dans le compte rendu de ce point. La session ne décide pas de la livraison : elle propose les corrections à faire avant la partie.
 - Remplace la phrase précédente : `compat_j1.py` est retiré par les premières pull requests de tests du prochain amendement de J1, ou de J2 s'il vient avant : la protégée d'abord, puis celle de scénarios.
 
 --------------------------------------------------------------------------------

@@ -1,0 +1,53 @@
+# ADR 0017 — Chaque fonctionnalité s'essaie dans le vrai jeu, préparé, avant sa conception et avant sa fusion
+
+- **Numéro :** 0017
+- **Titre :** Chaque fonctionnalité s'essaie dans le vrai jeu, préparé, avant sa conception et avant sa fusion
+- **Statut :** acceptée
+- **Date :** 2026-12-18 ; acceptée le même jour par le propriétaire
+- **Décideur :** le propriétaire
+- **Contexte :**
+  - Le circuit de [§10](../designs/architecture-niveau-1.md#10-les-garde-fous-sur-le-code-écrit-par-lia) ne fait jouer le propriétaire qu'à la fin des jalons dont le critère de sortie de [§11](../designs/architecture-niveau-1.md#11-le-découpage-en-documents-de-niveau-2) demande une partie (M1, J1, J2, J3) : c'est la partie d'essai.
+  - La partie d'essai de J1, le 2026-12-09, n'a pas atteint le critère de sortie. Le marché, l'écran et la mise en avant des actions ne convenaient pas. Tout le jalon a été repris par l'amendement 1 de J1, qui a demandé neuf pull requests.
+  - Pour atteindre la situation à essayer (soute pleine, ordre en file, plusieurs stations visitées), il faut aujourd'hui jouer plusieurs minutes. Le propriétaire ne peut donc pas essayer vite une fonctionnalité isolée.
+  - Le 2026-12-18, le propriétaire a demandé un espace d'essai pour chaque nouvelle fonctionnalité, hors de la partie normale. Il essaie, il signale les problèmes, on les corrige, puis le circuit EGM continue comme avant.
+- **Options :**
+  - **Moment de l'essai :**
+    - **(a) Avant la conception :** un prototype jetable, avant le document de niveau 2. Un défaut de conception se voit tôt, mais le prototype est du travail jeté.
+    - **(b) Avant la fusion :** un essai de la vraie fonctionnalité, dans sa pull request de fonctionnalité. Il n'y a rien à jeter, mais un mauvais choix de conception se voit tard.
+    - **(c) Les deux.** C'est le plus sûr, et le plus long.
+  - **Forme de l'essai :**
+    - **(d) Le vrai jeu, préparé :** une commande lance le jeu, avec ses vraies règles, dans une situation préparée. Pour la préparer, le serveur joue d'abord, sans horloge, les ordres d'un pilote, qui joue le personnage du joueur, puis le joueur reprend la main. Seul `step` produit l'état : l'invariant de [§2](../designs/architecture-niveau-1.md#2-le-noyau-de-simulation) tient.
+    - **(e) Une maquette jouable :** un écran à part, avec des données inventées, sans les vraies règles. Elle est plus rapide à faire, mais ne montre pas le comportement réel.
+    - **(f) Un état fabriqué à la main,** chargé comme un instantané. Il ne demande aucun pilote. Mais un état que `step` n'a pas produit peut violer un invariant, et l'outil devrait suivre chaque version de l'instantané.
+- **Décision :** les options (c) et (d), choisies par le propriétaire le 2026-12-18.
+  - **Prototype, avant la conception.** À la demande du propriétaire, pour un jalon ou un amendement qui change ce que voit ou fait le joueur, l'agent de code fait d'abord un prototype.
+    - Le prototype vit sur une branche locale `essai-<sujet>`, qui n'est jamais poussée ni fusionnée. Il ajoute sa situation d'essai.
+    - Il respecte la liste « Ne jamais » et les règles « Code » de `CLAUDE.md`, dont « seul `step` produit un nouvel état » et les contrats d'imports : sinon ses retours ne vaudraient pas pour la vraie conception. Il est dispensé seulement des scénarios, de la mutation et de la revue EGM.
+    - Le propriétaire l'essaie avec `make essai`. Tant que l'outil n'existe pas, il l'essaie par `make jouer-ici DEV=1`. L'agent note ses retours, et ils cherchent ensemble des solutions.
+    - Les retours et les décisions entrent dans le document de niveau 2 : ils forment une sous-section « Retours de l'essai » de The Problem (pour un amendement, dans sa partie). Le circuit des documents de niveau 2 reprend ensuite à l'étape 1. Pour un amendement, le statut du jalon ne change pas pendant l'étape 0.
+  - **Essai, avant la fusion.** Chaque pull request de fonctionnalité qui change ce que voit ou fait le joueur ajoute sa situation d'essai. Sa description donne la commande `make essai` à lancer.
+    - Avant de demander la fusion, l'agent de code demande au propriétaire d'essayer.
+    - Un retour qui ne touche que le code se corrige dans la même pull request.
+    - Un retour qui demande de changer un chemin protégé (un scénario, le document de niveau 2) ne peut pas s'y corriger, puisque la pull request de fonctionnalité ne touche aucun chemin protégé. L'agent de code le signale. Le propriétaire le renvoie à une pull request protégée ou de scénarios, suivie d'une nouvelle pull request de fonctionnalité, ou à une suite.
+  - **L'outil.**
+    - `make essai NOM=<situation>` lance le vrai jeu dans la version du dossier courant.
+    - Sans `NOM`, la commande liste les situations disponibles.
+    - Une situation donne une graine, un pilote, un plafond de ticks et un texte court : ce qu'il faut essayer, affiché dans un bandeau du jeu. Le pilote est un client synchrone qui joue le personnage du joueur par les mêmes ordres que lui, et dit quand la situation est atteinte.
+    - Le serveur en mémoire joue la préparation sans horloge, puis la partie continue avec l'horloge, en mode développement. Une situation que le pilote n'atteint pas avant le plafond est signalée : elle ne vaut plus pour les règles actuelles.
+    - Les situations vivent dans le paquet `tools`, qui peut importer `server` et `clients` ([ADR 0008](0008-tools-importe-clients-et-policies.md)). L'essai est une option du lanceur `fourx.__main__`, qui reste le seul module qui relie le serveur et le client.
+    - Les parties d'essai sont écrites dans `runs-essais/`, hors de `runs/`, que la page d'accueil lit comme la racine des parties jouées.
+- **Conséquences :**
+  - §10 gagne l'essai, à deux places :
+    - une étape 0, « Prototype et essai », avant la rédaction, dans le circuit des documents de niveau 2 ;
+    - un essai par le propriétaire avant de demander la fusion, dans la description de la pull request de fonctionnalité.
+  - `CLAUDE.md` gagne les mêmes règles.
+  - Le glossaire gagne « prototype », « situation d'essai », « pilote d'essai », « amendement » et « partie d'essai ».
+  - `.gitignore` gagne `/runs-essais/`.
+  - L'outil `make essai` est livré par une pull request de fonctionnalité de J1 (plan détaillé, point 9 bis, ajouté par la pull request qui accepte cette ADR). La session de test du point 9 l'utilise, avec une situation par essai. Les règles de l'étape 0 s'appliquent dès l'acceptation de cette ADR. Avant la fusion du point 9 bis, l'essai passe par `make jouer-ici DEV=1`.
+  - Les essais ne remplacent pas le critère de sortie de §11, ni la partie de fin de jalon quand §11 en prévoit une.
+  - Coût :
+    - un prototype par fonctionnalité nouvelle, jeté ensuite ;
+    - une situation d'essai à écrire et à garder à jour dans chaque pull request de fonctionnalité ;
+    - un aller-retour avec le propriétaire avant chaque fusion.
+- **Condition de révision :** les essais ne trouvent plus rien que la partie de fin de jalon aurait trouvé, ou les situations d'essai coûtent plus à entretenir qu'elles ne font gagner.
+- **Section du niveau 1 modifiée :** §10, « Trois types de pull request » (pull request de fonctionnalité) et « Circuit des documents de niveau 2 » (étape 0, et la règle du prototype) ; dans le plan de M0, le texte de `CLAUDE.md` (« Ordre de lecture », pull request de fonctionnalité, étape 0), que `CLAUDE.md` reprend. Modifiées dans la pull request qui accepte cette ADR.
