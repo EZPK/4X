@@ -120,6 +120,8 @@ UNITES = {
     "destruction_tax_gap": MONNAIE,
     "issued_ore_sale": MONNAIE,
     "destroyed_sale_tax": MONNAIE,
+    "issued_starting_grant": MONNAIE,
+    "destroyed_order_fee": MONNAIE,
     "price_index": PAR_MILLE,
     "velocity": PAR_MILLE,
     "idle_share": PAR_MILLE,

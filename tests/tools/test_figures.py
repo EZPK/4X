@@ -42,8 +42,8 @@ def fenetre(first_tick: int, **champs: object) -> WindowMetrics:
         first_tick=first_tick,
         money_supply=500 + first_tick,
         money_supply_growth=500,
-        issued_by_reason=(550, 0, 3),
-        destroyed_by_reason=(0, 50, 4),
+        issued_by_reason=(550, 0, 3, 0, 0, 0, 0, 60),
+        destroyed_by_reason=(0, 50, 4, 0, 0, 0, 7, 0),
         destruction_tax_gap=0,
         price_index=None,
         velocity=100,
@@ -73,6 +73,8 @@ def test_une_figure_par_carte_sauf_l_ecart_et_les_cartes_non_mesurables() -> Non
         "money_supply",
         "money_supply_growth",
         "issued_destroyed",
+        "order_fee",
+        "starting_grant",
         "velocity",
         "inequality",
         "idle_share",
@@ -85,6 +87,8 @@ def test_une_figure_par_carte_sauf_l_ecart_et_les_cartes_non_mesurables() -> Non
         "money_supply",
         "money_supply_growth",
         "issued_destroyed",
+        "order_fee",
+        "starting_grant",
     }
 
 
@@ -183,6 +187,24 @@ def test_couleurs_des_series_et_bulles() -> None:
         "vitesse : %{y:,d}\N{NARROW NO-BREAK SPACE}‰<br>fourchette admise"
     )
     assert vitesse["vitesse"]["mode"] == "lines+markers"
+
+
+def test_les_frais_d_ordre_et_la_dotation_ont_chacun_leur_carte() -> None:
+    """Les motifs ORDER_FEE et STARTING_GRANT : une carte chacun, sans fourchette, en barres de
+    la première couleur des séries."""
+    figures_ = economy_figures(TROIS, FOURCHETTES)
+    frais = traces(figures_["order_fee"])
+    dotation = traces(figures_["starting_grant"])
+    assert list(frais) == ["destruction (frais d'ordre)"]
+    assert list(dotation) == ["émission (dotation des PNJ)"]
+    assert list(frais["destruction (frais d'ordre)"]["y"]) == [7, 7, 7]
+    assert list(dotation["émission (dotation des PNJ)"]["y"]) == [60, 60, 60]
+    for trace in (frais["destruction (frais d'ordre)"], dotation["émission (dotation des PNJ)"]):
+        assert trace["type"] == "bar" and trace["marker"]["color"] == "#2f84e4"
+        assert trace["showlegend"] is False
+    assert frais["destruction (frais d'ordre)"]["hovertemplate"] == (
+        "destruction (frais d'ordre) : %{y:,d} unités de monnaie<extra></extra>"
+    )
 
 
 def test_libelles_de_fenetre_et_dates() -> None:
