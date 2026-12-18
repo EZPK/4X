@@ -4,18 +4,19 @@ Document : docs/designs/niveau-2-m1-noyau.md, Technical Plan, point 7 ter (vue d
 point 13 (interface). Fonctions pures, testées sans Textual ; `MapCanvas` (frames.py) ne fait que
 peindre la grille que rend `render`.
 
-Le rendu suit la maquette validée : chaque système est un petit cadre (┌──┐ │12│ └──┘), plein à
-portée, en tirets hors de portée ; l'étiquette de sa station (S1) en violet à droite du cadre ; son
-gisement et son stock dessous (◆20000, ou ◆? hors de portée). Les liens sont tracés point par
-point en caractères Braille (2 × 4 points par case), ce qui permet un trait fin à n'importe quel
-angle : plein à portée, pointillé et atténué hors de portée ; la route du vaisseau est en jaune.
-Au zoom 1, le carré [0, 1] × [0, 1] couvre toute la carte ; la position d'un système est le coin
-en haut à gauche de son cadre. Ordre de dessin : liens, route, systèmes, étiquettes, vaisseau en
-route.
+Le rendu suit la maquette validée de l'amendement 1 de J1 (carte-j1a1.png) : chaque système est
+un losange d'une case, sans nom ni numéro, violet (`station`) s'il a une station, blanc (`texte`)
+à portée, gris pâle (`texte_attenue`) au loin, sur fond `accent` s'il est survolé. Le vaisseau du
+joueur est une fusée jaune, dans les deux cases à gauche du losange de son système (la fusée,
+puis une espace : son glyphe peut déborder sur la case suivante) ; en route, sur son lien. Les
+liens sont tracés point par point en caractères Braille (2 × 4 points par case), ce qui permet
+un trait fin à n'importe quel angle : plein à portée, pointillé et atténué hors de portée ; la
+route du vaisseau est en jaune. Au zoom 1, le carré [0, 1] × [0, 1] couvre toute la carte ; la
+position d'un système est le coin en haut à gauche de sa boîte : la place de la fusée, puis le
+losange. Ordre de dessin : liens, route, systèmes, vaisseau.
 """
 
 import math
-from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from fourx.clients.braille import (
@@ -29,18 +30,15 @@ from fourx.clients.braille import (
     poser,
 )
 from fourx.clients.model import ClientModel
-from fourx.clients.texts import minerai, prix_affiches, systeme
-from fourx.clients.units import amount
+from fourx.clients.units import thing
 from fourx.policies.geometry import distances
 from fourx.schema.actors import Activity
-from fourx.schema.market import NOMBRE_DE_MINERAIS
 from fourx.schema.observation import Observation, OwnShipView
 
 ZOOMS = (1.0, 1.5, 2.0, 3.0, 4.0)
-ZOOM_DES_ETIQUETTES = 2.0
-POINTS_DE_SUSPENSION = "…"
-LARGEUR_CADRE = 4
-HAUTEUR_CADRE = 3
+PLACE_DE_LA_FUSEE = 2
+LARGEUR_CADRE = PLACE_DE_LA_FUSEE + 1
+HAUTEUR_CADRE = 1
 
 Positions = dict[int, Position]
 
@@ -123,10 +121,12 @@ def center_on(view: View, position: Position) -> View:
 
 
 def system_at(view: View, positions: Positions, x: int, y: int) -> int | None:
-    """Le système dont le cadre couvre la case."""
+    """Le système dont le losange est sur la case, ou sur une case voisine de la même ligne :
+    une cible de trois cases, plus facile à survoler qu'une seule."""
     for ident in sorted(positions):
         colonne, ligne = anchor(view, positions[ident])
-        if colonne <= x < colonne + LARGEUR_CADRE and ligne <= y < ligne + HAUTEUR_CADRE:
+        losange = colonne + PLACE_DE_LA_FUSEE
+        if losange - 1 <= x <= losange + 1 and y == ligne:
             return ident
     return None
 
@@ -164,11 +164,11 @@ POINTILLE = 3  # hors de portée, un point sur trois
 
 
 def _centre_du_cadre(view: View, position: Position) -> Position:
-    """Le centre du cadre d'un système, en points Braille."""
+    """Le centre du losange d'un système, en points Braille."""
     colonne, ligne = anchor(view, position)
     return (
-        (colonne + LARGEUR_CADRE / 2) * POINTS_PAR_CASE[0],
-        (ligne + HAUTEUR_CADRE / 2) * POINTS_PAR_CASE[1],
+        (colonne + PLACE_DE_LA_FUSEE + 0.5) * POINTS_PAR_CASE[0],
+        (ligne + 0.5) * POINTS_PAR_CASE[1],
     )
 
 
@@ -233,49 +233,12 @@ class _Grille:
         )
 
 
-def _etiquette(
-    grille: _Grille, colonne: int, ligne: int, mots: Sequence[tuple[tuple[str, str], ...]]
-) -> None:
-    """Une ligne d'étiquette : des mots entiers, faits de morceaux (texte, couleur) et séparés d'une
-    espace qui doit elle aussi tomber sur une case libre ; un mot qui ne tient pas avant la première
-    case occupée est remplacé par « … » (s'il reste une case libre), et les suivants ne sont pas
-    écrits."""
-    curseur = colonne
-    for morceaux in mots:
-        longueur = sum(len(texte) for texte, _ in morceaux)
-        debut = curseur - 1 if curseur > colonne else curseur  # l'espace qui le sépare compris
-        # La première case occupée ; hors de la carte, toute case l'est.
-        cases = range(debut, grille.view.width + 1)
-        limite = next((c for c in cases if grille.occupee(c, ligne)), debut)
-        if curseur + longueur <= limite:
-            if debut < curseur:
-                grille.ecrire(debut, ligne, " ", "texte")
-            for texte, fg in morceaux:
-                grille.mot(curseur, ligne, texte, fg)
-                curseur += len(texte)
-            curseur += 1
-            continue
-        place = curseur if curseur < limite else debut
-        if place < limite:
-            grille.ecrire(place, ligne, POINTS_DE_SUSPENSION, "texte_attenue")
-        return
-
-
-def _cadre(grille: _Grille, colonne: int, ligne: int, ident: int, style: str) -> None:
-    """Le cadre d'un système : plein (« portee »), en tirets (« loin ») ou survolé."""
-    loin = style == "loin"
-    bord = {"survol": "accent", "portee": "texte", "loin": "texte_attenue"}[style]
-    horizontal, vertical = ("┄", "┆") if loin else ("─", "│")
-    grille.mot(colonne, ligne, "┌" + horizontal * 2 + "┐", bord)
-    grille.ecrire(colonne, ligne + 1, vertical, bord)
-    grille.ecrire(colonne + 3, ligne + 1, vertical, bord)
-    grille.mot(colonne, ligne + 2, "└" + horizontal * 2 + "┘", bord)
-    fg, bg = {
-        "survol": ("fond", "accent"),
-        "portee": ("texte", "cadre_clair"),
-        "loin": ("texte_attenue", "fond"),
-    }[style]
-    grille.mot(colonne + 1, ligne + 1, f"{ident:>2}"[-2:], fg, bg)
+def role_du_systeme(observation: Observation, ident: int, portee: frozenset[int]) -> str:
+    """La couleur du losange d'un système : `station` s'il a une station, `texte` à portée,
+    `texte_attenue` au loin."""
+    if any(st.system_id == ident for st in observation.stations):
+        return "station"
+    return "texte" if ident in portee else "texte_attenue"
 
 
 def render(
@@ -308,53 +271,17 @@ def render(
             if a in centres and b in centres:
                 depuis = fait if rang == 0 else 0.0
                 grille.tracer(centres[a], centres[b], True, "vaisseau", depuis)
-    # Systèmes : cadre, station, gisement et stock, vaisseaux.
-    proches: dict[int, int] = {}
-    for autre in obs.other_ships:
-        proches[autre.system_id] = proches.get(autre.system_id, 0) + 1
+    # Systèmes : un losange chacun ; le vaisseau arrêté, à gauche du sien.
     en_route = navire is not None and navire.activity is Activity.EN_ROUTE and bool(navire.route)
-    zoome = ZOOMS[view.zoom_index] >= ZOOM_DES_ETIQUETTES
     for ident in sorted(places):
         colonne, ligne = anchor(view, places[ident])
-        style = "survol" if ident == hovered else ("portee" if ident in portee else "loin")
-        _cadre(grille, colonne, ligne, ident, style)
-        for st in sorted(obs.stations, key=lambda st: st.id):
-            if st.system_id == ident:
-                grille.mot(colonne + LARGEUR_CADRE, ligne, f"S{st.id}", "fond", "station")
+        role = role_du_systeme(obs, ident, portee)
+        if ident == hovered:
+            grille.ecrire(colonne + PLACE_DE_LA_FUSEE, ligne, thing("système"), "fond", "accent")
+        else:
+            grille.ecrire(colonne + PLACE_DE_LA_FUSEE, ligne, thing("système"), role)
         if navire is not None and not en_route and navire.system_id == ident:
-            grille.ecrire(colonne + 1, ligne, "▲", "vaisseau")
-        if proches.get(ident):
-            nombre = proches[ident]
-            autres = "▲" + (str(nombre) if nombre > 1 else "")
-            grille.mot(colonne + 1, ligne + 2, autres, "texte_attenue")
-        gisements = sorted((d for d in obs.deposits if d.system_id == ident), key=lambda d: d.id)
-        for d in gisements:
-            lettre = chr(ord("a") + d.ore_id - 1)
-            grille.ecrire(colonne, ligne + HAUTEUR_CADRE, "◆", f"ore_{lettre}")
-            debut = colonne + 1
-            if zoome:
-                nom = minerai(d.ore_id) + " "
-                grille.mot(debut, ligne + HAUTEUR_CADRE, nom, f"ore_{lettre}")
-                debut += len(nom)
-            role = "texte_attenue" if d.stock is None else "texte"
-            stock = "?" if d.stock is None else str(d.stock)
-            grille.mot(debut, ligne + HAUTEUR_CADRE, stock, role)
-    # Étiquettes, à partir du zoom 2 : le libellé, et les prix de la station.
-    if zoome:
-        for ident in sorted(places):
-            colonne, ligne = anchor(view, places[ident])
-            _etiquette(
-                grille, colonne + LARGEUR_CADRE + 1, ligne + 1, [((systeme(ident), "texte"),)]
-            )
-            for st in sorted(obs.stations, key=lambda st: st.id):
-                if st.system_id == ident:
-                    prix = prix_affiches(obs, st)[:NOMBRE_DE_MINERAIS]
-                    mots = []
-                    for rang, p in enumerate(prix):
-                        lettre = chr(ord("a") + rang)
-                        valeur = amount("argent", p).plain
-                        mots.append(((f"{lettre} ", f"ore_{lettre}"), (valeur, "vaisseau")))
-                    _etiquette(grille, colonne + LARGEUR_CADRE + 3, ligne, mots)
+            grille.mot(colonne, ligne, thing("vaisseau") + " ", "vaisseau")
     # Le vaisseau en route, sur son lien : à la case de sa fraction, ou à la première case libre
     # qui la suit sur le trait (il ne cache ni un cadre ni une étiquette).
     position = ship_position(model, places)
@@ -370,5 +297,5 @@ def render(
             )
             cases = trace[rang:] + trace[:rang][::-1]
         libre = next((c for c in cases if not grille.occupee(*c)), ici)
-        grille.ecrire(libre[0], libre[1], "▲", "vaisseau")
+        grille.ecrire(libre[0], libre[1], thing("vaisseau"), "vaisseau")
     return grille.rendre()

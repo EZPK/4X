@@ -1,3 +1,2 @@
 # Une entrée par ligne : <fichier>.feature::<titre du scénario>. Voir docs/designs/niveau-2-m0-garde-fous.md, Technical Plan, point 10.
-marche.feature::Consulté de loin, le marché d'un objet montre les stations de la plus proche à la plus lointaine
 marche.feature::L'historique d'un objet dans une station se construit à partir des exécutions

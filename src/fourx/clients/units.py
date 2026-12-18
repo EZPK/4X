@@ -26,12 +26,30 @@ SYMBOLES_SIMPLES = {
     "poids": "▼",
 }
 
+THINGS = {
+    "système": ("\u25c6", "\u25c6"),
+    "vaisseau": ("\U000f0463", "▲"),
+    "station": ("\U000f0471", "⌂"),
+    "gisement": ("\U000f0629", "∴"),
+}
+"""Les types d'éléments de la carte (niveau 2 de J1, plan détaillé, point 8 septies) : le glyphe
+Nerd Font et le symbole simple de chacun. Un glyphe peut déborder sur la case suivante : il est
+suivi d'une espace là où il précède du texte."""
+
 _symboles = dict(ICONES)
+_choses = {nom: glyphe for nom, (glyphe, _) in THINGS.items()}
 
 
 def choisir_symboles(simples: bool) -> None:
     """Les icônes Nerd Font, ou les symboles simples, pour tout le client."""
     _symboles.update(SYMBOLES_SIMPLES if simples else ICONES)
+    _choses.update({nom: paire[1 if simples else 0] for nom, paire in THINGS.items()})
+
+
+def thing(kind: str) -> str:
+    """L'icône d'un type d'élément de la carte (une clé de `THINGS`), selon le choix des
+    symboles."""
+    return _choses[kind]
 
 
 def amount(kind: str, text: str) -> Text:

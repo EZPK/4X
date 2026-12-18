@@ -1,23 +1,34 @@
 """Le client Textual : l'écran rétro.
 
-Document : docs/designs/niveau-2-m1-noyau.md, Technical Plan, point 7 bis (touches, ordres,
-alertes) et point 7 ter (disposition 120 × 36, palette, carte, aide), point 6
-(fonction de rappel de vitesse) ; plan détaillé, points 23 nonies et 23 decies. `FourxApp` ne
-garde que l'affichage, la saisie en cours et les touches ; l'état du client est dans
-`ClientModel`, et chaque cadre de `frames.py` le lit. Le client ne connaît que `schema` et
-`policies` (niveau 1, §1) : en mode développement, il reçoit une simple fonction `set_speed`.
+Documents : docs/designs/niveau-2-m1-noyau.md, Technical Plan, point 7 bis (touches, ordres,
+alertes) et point 7 ter (palette, carte, aide), point 6 (fonction de rappel de vitesse) ;
+docs/designs/niveau-2-j1-commerce.md, Technical Plan, point 7 (amendement 1) et plan détaillé,
+point 8 septies (onglets, écran de station, marché unique, touches). `FourxApp` ne garde que
+l'affichage, la saisie en cours et les touches ; l'état du client est dans `ClientModel`, ce que
+le joueur regarde ou prépare dans `Etat`, et chaque cadre les lit. Chaque écran est la liste de
+ses cadres dans `layout.SCREENS` : `FourxApp` place les cadres de l'écran courant et cache les
+autres. Le client ne connaît que `schema` et `policies` (niveau 1, §1) : en mode développement, il
+reçoit une simple fonction `set_speed`.
 
-Onglets (niveau 2 de J1, plan détaillé, point 7) : 1 la carte, 2 le marché. Sur un clavier AZERTY,
-les mêmes touches sans Majuscule marchent aussi (& é, et : pour la recherche).
+Onglets : 1 la carte, 2 le marché consulté de loin, 3 la station où le vaisseau est à quai (à quai
+seulement ; s'amarrer l'ouvre). Sur un clavier AZERTY, les mêmes touches sans Majuscule marchent
+aussi (& é ", et : pour la recherche).
 
-Touches (AZERTY, sans Majuscule) : d déplacer, m miner, v marché, h aide, q quitter ; z / x zoom
-avant et arrière, c recentrer sur le vaisseau, flèches déplacer la carte (hors saisie) ; Entrée
-acquitte l'alerte affichée, sinon confirme la saisie ; Échap annule. À la souris : molette, glisser,
-survol (bulle) et clic sur un système (liste des destinations ouverte sur sa ligne). En mode
-développement : p pause ou reprise, a / r accélérer / ralentir (×1, ×10, ×100), Espace avancer
-jusqu'à la prochaine alerte. L'aide s'ouvre au lancement : c'est une saisie, un widget
-superposé, et non un écran modal, pour que `FourxApp` reçoive toujours les touches. En dessous de
-120 × 36, seul un message s'affiche, et seule la touche q agit.
+Touches, hors quai : h aide, q quitter (avec confirmation). À quai, sur tous les onglets : ? aide,
+q se désamarrer et revenir à la carte. Carte : Entrée s'amarrer à la station du système, Tab
+station suivante, d aller à…, m miner, z / x zoom, c recentrer, flèches déplacer la vue. Marché de
+loin : ↑ ↓ station, / chercher un objet, d aller à la station choisie, g analyse. Station : m et
+h, services Marché et Hangar et soute. Service Marché : ↑ ↓ objet (ou ordre, quand « Tes ordres
+ici » a le focus), Tab acheter, vendre, puis « Tes ordres ici », ← → quantité (1 ; 100 avec
+Majuscule), Page préc. et Page suiv. prix limite, o durée, Entrée placer l'ordre, Échap effacer,
+x annuler l'ordre choisi, c charger ce qu'un achat vient de livrer, g analyse. Service Hangar et
+soute : ↑ ↓ objet, ← → quantité (1 ; 100 avec Majuscule), Fin tout, Tab charger ou décharger,
+Entrée transférer. À la souris : molette, glisser, survol (bulle) et clic sur un système (liste
+des destinations ouverte sur sa ligne). En mode développement : p pause ou reprise, a / r
+accélérer / ralentir (×1, ×10, ×100), Espace avancer jusqu'à la prochaine alerte. L'aide s'ouvre
+au lancement : c'est un widget superposé, et non un écran modal, pour que `FourxApp` reçoive
+toujours les touches. En dessous de 120 × 36, seul un message s'affiche, et seule la touche q
+agit.
 """
 
 from collections.abc import Callable
@@ -25,9 +36,11 @@ from collections.abc import Callable
 from rich.text import Text
 from textual import events
 from textual.app import App, ComposeResult
-from textual.containers import Horizontal, Vertical
+from textual.containers import Container, Vertical
+from textual.widget import Widget
 from textual.widgets import Static
 
+from fourx.clients import layout
 from fourx.clients.analysis import TAILLE_ANALYSE, Analysis, CadreAnalyse
 from fourx.clients.frames import (
     BarreEtat,
@@ -35,45 +48,90 @@ from fourx.clients.frames import (
     Bulle,
     CadreAide,
     CadreCarte,
-    CadreDestinations,
     CadreEnCours,
     CadreHistorique,
     CadreStations,
     CadreVaisseau,
+    Etat,
     MapCanvas,
+    a_quai,
     destinations,
+    stations_proches,
     texte_bulle,
     texte_objet,
 )
+from fourx.clients.hangar_view import CadreHangar, CadreSoute, CadreTransferer
 from fourx.clients.map_view import center_on, pan, ship_position, zoom
-from fourx.clients.market import Draft, offers, station_here
-from fourx.clients.market_view import CadreEchange, CadreMarche, CadreObjets, CadreSoute
-from fourx.clients.model import ClientModel
+from fourx.clients.market import books_for, funds_short, station_here
+from fourx.clients.market_view import (
+    CadreCarnet,
+    CadreNouvelOrdre,
+    CadreObjets,
+    CadreOrdresIci,
+    CadreSiTuVas,
+    CadreStationsObjet,
+    CadreTitre,
+    ordres_ici,
+)
+from fourx.clients.model import ClientModel, HistoryKind
 from fourx.clients.palette import PALETTE
-from fourx.clients.texts import minerai, systeme
+from fourx.clients.station_view import CadreStation
+from fourx.clients.system_view import CadreSysteme
+from fourx.clients.texts import minerai, nom_de_station, objet, systeme
 from fourx.clients.units import choisir_symboles
-from fourx.schema.orders import Command, Mine, Move
+from fourx.schema.actors import Activity
+from fourx.schema.orders import Command, Direction, Mine, Move, Side
 from fourx.schema.protocol import Connection, TickUpdate
 
 PALIERS = (1, 10, 100)
 TAILLE_MINIMALE = (120, 36)
 TAILLE_AIDE = (90, 28)
+HAUT_ET_BAS = 4  # la barre d'état (2 lignes) et la barre des actions (2 lignes)
 QUITTER = "Quitter termine la partie (pas de reprise avant M5). Entrée pour confirmer."
-AIDE = "sans effet ici · 2 marché · d déplacer · m miner · h aide · q quitter"
-AIDE_DEV = AIDE + " · dev : p a r ␣"
-AIDE_MARCHE = "sans effet au marché : les touches utiles sont en bas de l'écran"
-AIDE_LISTE = "destination : ↑ ↓ choisir · Entrée confirmer · Échap annuler"
 AIDE_OUVERTE = "aide ouverte : Entrée, Échap ou h pour la fermer · ↑ ↓ pour la faire défiler"
-AIDE_VENTE = "tu n'en as pas plus en soute"
-AIDE_ACHAT = "pas plus possible : le stock, ta soute ou ton argent ne le permet pas"
+AIDE_LISTE = "destination : ↑ ↓ choisir · Entrée confirmer · Échap annuler"
+AIDE_SANS_EFFET = "sans effet ici : les touches utiles sont en bas de l'écran"
+AIDE_PAS_A_QUAI = "l'onglet 3 s'ouvre à quai : Entrée sur la carte, dans le système d'une station"
 TOUCHES_DEV = ("p", "a", "r", "space")
 TOUCHES_CARTE = ("z", "x", "c", "left", "right", "up", "down")
-TOUCHES_ONGLETS = {"1": "carte", "ampersand": "carte", "2": "marche", "é": "marche"}
+TOUCHES_ONGLETS = {
+    "1": "carte",
+    "ampersand": "carte",
+    "2": "marche",
+    "é": "marche",
+    "3": "station",
+    "quotation_mark": "station",
+}
 TOUCHES_RECHERCHE = ("slash", "colon")
-TOUCHES_QUANTITE = ("left", "right", "home", "end")
-TOUCHES_MARCHE = (*TOUCHES_RECHERCHE, *TOUCHES_QUANTITE, "up", "down", "tab", "enter", "g")
-PAS_DE_QUANTITE = 100
+TOUCHES_AIDE_A_QUAI = ("question_mark", "comma")
+PAS = {"left": -1, "right": 1, "shift+left": -100, "shift+right": 100}
 TAILLE_BULLE = (40, 7)
+
+CADRES: dict[str, type[Widget]] = {
+    cadre.NOM: cadre
+    for cadre in (
+        CadreCarte,
+        CadreSysteme,
+        CadreStations,
+        CadreTitre,
+        CadreObjets,
+        CadreStationsObjet,
+        CadreCarnet,
+        CadreSiTuVas,
+        CadreStation,
+        CadreOrdresIci,
+        CadreNouvelOrdre,
+        CadreHangar,
+        CadreTransferer,
+        CadreSoute,
+        CadreEnCours,
+        CadreVaisseau,
+        CadreHistorique,
+    )
+}
+"""Chaque cadre que `layout.SCREENS` peut placer, par nom. Un cadre absent de tous les écrans
+(« Vaisseau », « Historique », « En cours ») reste disponible : l'ajouter à un écran ne demande
+de changer que `SCREENS`."""
 
 
 def message_petite_fenetre(largeur: int, hauteur: int) -> str:
@@ -91,35 +149,36 @@ def feuille_de_style() -> str:
     #petite {{ display: none; padding: 1 2; color: {p["texte"]}; }}
     #barre {{ height: 2; background: {p["fond"]}; }}
     #corps {{ height: 1fr; }}
+    #corps > * {{ position: absolute; }}
     #carte {{
-        width: 1fr;
         background: {p["fond"]};
         color: {p["texte"]};
         border: round {p["trait"]};
-        border-title-color: {p["texte_attenue"]};
+        border-title-color: {p["accent"]};
     }}
     #carte-entete, #carte-legende {{ height: 1; background: {p["fond"]}; }}
     #carte-canevas {{ height: 1fr; }}
-    #droite {{ width: 47; margin-left: 1; }}
     .cadre {{
         background: {p["cadre"]};
         border: round {p["trait"]};
-        border-title-color: {p["texte_attenue"]};
+        border-title-color: {p["texte"]};
         padding: 0 1;
+        overflow: hidden hidden;
     }}
-    #en-cours {{ height: 5; }}
-    #vaisseau, #soute {{ height: 8; }}
-    #marche {{ width: 1fr; height: 100%; }}
-    #stations, #destinations, #echange {{ height: 1fr; }}
-    #destinations {{ display: none; text-wrap: nowrap; text-overflow: ellipsis; }}
-    #historique {{ height: 6; }}
-    #touches {{ height: 1; background: {p["cadre_clair"]}; color: {p["texte"]}; }}
+    #titre {{ background: {p["fond"]}; border: none; padding: 0 1; }}
+    #station {{ border: round {p["station"]}; border-title-color: {p["station"]}; }}
+    #carnet, #systeme {{ border: round {p["accent"]}; border-title-color: {p["accent"]}; }}
+    #nouvel-ordre, #transferer {{
+        border: round {p["vaisseau"]};
+        border-title-color: {p["vaisseau"]};
+    }}
+    #touches {{ height: 2; background: {p["fond"]}; color: {p["texte"]}; }}
     #aide, #ombre {{
         position: absolute;
         width: {TAILLE_AIDE[0]};
         height: {TAILLE_AIDE[1]};
     }}
-    #aide {{ layer: aide; border: round {p["accent"]}; }}
+    #aide {{ layer: aide; border: round {p["accent"]}; overflow-y: auto; }}
     #bulle {{
         position: absolute;
         layer: ombre;
@@ -147,7 +206,7 @@ def feuille_de_style() -> str:
 
 
 class FourxApp(App[None]):
-    TITLE = "4X — tranche 0"
+    TITLE = "4X"
     ENABLE_COMMAND_PALETTE = False
     CSS = feuille_de_style()
 
@@ -162,36 +221,48 @@ class FourxApp(App[None]):
         choisir_symboles(symboles_simples)
         self.connection = connection
         self.model = ClientModel(actor_id)
+        self.etat = Etat(model=self.model)
         self.set_speed = set_speed
-        self.onglet = "carte"
-        self.brouillon = Draft()
         self.analyse = Analysis(station_id=1)
-        self.saisie: str | None = None
         self.aide_ouverte = True
         self.petite_fenetre = False
         self.taille = (0, 0)
-        self.choix = 0
         self.minerai_a_miner: int | None = None
-        self.aide = ""
         self.palier = 1
         self.en_pause = False
         self.en_avance = False
+        self.possibles_avant: frozenset[str] = frozenset()
+        self.etait_a_quai = False
+
+    # Raccourcis vers l'état de l'interface, lus par les tests et par les cadres.
+
+    @property
+    def onglet(self) -> str:
+        return self.etat.onglet
+
+    @property
+    def saisie(self) -> str | None:
+        return self.etat.saisie
+
+    @saisie.setter
+    def saisie(self, valeur: str | None) -> None:
+        self.etat.saisie = valeur
+
+    @property
+    def aide(self) -> str:
+        return self.etat.aide
+
+    @aide.setter
+    def aide(self, valeur: str) -> None:
+        self.etat.aide = valeur
 
     def compose(self) -> ComposeResult:
         yield Static("", markup=False, id="petite")
         with Vertical(id="ecran"):
             yield BarreEtat()
-            with Horizontal(id="corps"):
-                yield CadreCarte()
-                yield CadreMarche()
-                with Vertical(id="droite"):
-                    yield CadreEnCours()
-                    yield CadreVaisseau()
-                    yield CadreStations()
-                    yield CadreDestinations()
-                    yield CadreSoute()
-                    yield CadreEchange()
-            yield CadreHistorique()
+            with Container(id="corps"):
+                for fabrique in CADRES.values():
+                    yield fabrique()
             yield BarreTouches()
         yield Static("", id="ombre")
         yield CadreAnalyse()
@@ -199,18 +270,10 @@ class FourxApp(App[None]):
         yield Bulle()
 
     def on_mount(self) -> None:
-        for ident in (
-            "#en-cours",
-            "#vaisseau",
-            "#stations",
-            "#destinations",
-            "#historique",
-            "#aide",
-            "#marche",
-            "#soute",
-            "#echange",
-            "#analyse",
-        ):
+        for nom in CADRES:
+            if nom != "carte":
+                self.query_one(f"#{nom}").add_class("cadre")
+        for ident in ("#aide", "#analyse"):
             self.query_one(ident).add_class("cadre")
         self.placer(self.size.width, self.size.height)
         self.rafraichir()
@@ -221,7 +284,8 @@ class FourxApp(App[None]):
         self.rafraichir()
 
     def placer(self, largeur: int, hauteur: int) -> None:
-        """Centre l'aide et son ombre ; en dessous de 120 × 36, n'affiche que le message."""
+        """Centre l'aide, son ombre et l'analyse ; en dessous de 120 × 36, n'affiche que le
+        message."""
         self.taille = (largeur, hauteur)
         self.petite_fenetre = largeur < TAILLE_MINIMALE[0] or hauteur < TAILLE_MINIMALE[1]
         x = max((largeur - TAILLE_AIDE[0]) // 2, 0)
@@ -238,18 +302,58 @@ class FourxApp(App[None]):
 
     def recevoir_mise_a_jour(self, update: TickUpdate) -> None:
         """Passe la mise à jour au modèle, soumet sa réponse ; pendant l'avance jusqu'à la
-        prochaine alerte, une nouvelle alerte remet la vitesse à ×1."""
+        prochaine alerte, une nouvelle alerte remet la vitesse à ×1. S'amarrer ouvre l'onglet 3 ;
+        se désamarrer le ferme. Une action qui vient de devenir possible est marquée
+        « NOUVEAU »."""
         avant = len(self.model.alerts)
+        historique = len(self.model.history)
         reponse = self.model.on_update(update)
+        refus = [e.text for e in self.model.history[historique:] if e.kind is HistoryKind.REFUSAL]
+        if refus:
+            self.aide = refus[-1]  # un refus se lit dans la barre d'état jusqu'à la touche suivante
         if reponse is not None:
             self.connection.submit(reponse)
-        if update.observation.own_ships:
-            self.brouillon.adjust(update.observation)
         if self.en_avance and len(self.model.alerts) > avant:
             self.en_avance = False
             self.palier = 1
             self.vitesse(1)
+        quai = a_quai(self.model) is not None
+        if quai and not self.etait_a_quai:
+            self.ouvrir_l_onglet("station")  # s'amarrer ouvre l'onglet 3
+        elif self.etat.onglet == "station" and not quai:
+            self.ouvrir_l_onglet("carte")
+        self.etait_a_quai = quai
+        possibles = self.nouveautes_possibles()
+        self.etat.nouveau = (self.etat.nouveau | (possibles - self.possibles_avant)) & possibles
+        self.possibles_avant = possibles
         self.rafraichir()
+
+    # --- Écrans et cadres
+
+    def ecran(self) -> str:
+        """Le nom de l'écran courant dans `layout.SCREENS`."""
+        if self.etat.onglet == "station":
+            return f"station-{self.etat.service}"
+        return self.etat.onglet
+
+    def corps(self) -> tuple[int, int]:
+        """La taille du corps de l'écran, entre la barre d'état et la barre des actions."""
+        largeur, hauteur = self.taille
+        return largeur, max(hauteur - HAUT_ET_BAS, 0)
+
+    def disposer(self) -> None:
+        """Montre les cadres de l'écran courant, à leur place, et cache les autres."""
+        cadres = {cadre.name: cadre for cadre in layout.SCREENS[self.ecran()]}
+        largeur, hauteur = self.corps()
+        for nom in CADRES:
+            widget = self.query_one(f"#{nom}")
+            cadre = cadres.get(nom)
+            widget.display = cadre is not None
+            if cadre is not None:
+                x, y, w, h = layout.place(cadre, largeur, hauteur)
+                widget.styles.offset = (x, y)
+                widget.styles.width = w
+                widget.styles.height = h
 
     # --- Affichage
 
@@ -275,37 +379,114 @@ class FourxApp(App[None]):
             message = message_petite_fenetre(*self.taille)
             petite.update(message + ("\n\n" + QUITTER if self.saisie == "quitter" else ""))
             return
-        self.query_one(CadreEnCours).montrer(self.model)
-        au_marche = self.onglet == "marche"
-        en_liste = self.saisie == "destination"
-        for ident in ("#marche", "#soute", "#echange"):
-            self.query_one(ident).display = au_marche
-        for ident in ("#carte", "#vaisseau", "#historique"):
-            self.query_one(ident).display = not au_marche
-        self.query_one(CadreDestinations).display = en_liste
-        self.query_one(CadreStations).display = not au_marche and not en_liste
-        if au_marche:
-            self.query_one(CadreMarche).montrer(
-                self.model, self.brouillon, self.saisie == "recherche"
-            )
-            self.query_one(CadreSoute).montrer(self.model)
-            if self.saisie == "analyse":
-                fenetre.montrer(self.model, self.analyse, self.brouillon.item_id)
-            self.query_one(CadreEchange).montrer(self.model, self.brouillon)
-        else:
-            self.query_one(CadreCarte).montrer(self.model)
-            self.query_one(CadreVaisseau).montrer(self.model)
-            self.query_one(CadreHistorique).montrer(self.model)
-            if en_liste:
-                self.query_one(CadreDestinations).montrer(self.model, self.choix)
-            else:
-                self.query_one(CadreStations).montrer(self.model)
+        self.etat.vitesse = self.libelle_vitesse()
+        self.disposer()
+        for cadre in layout.SCREENS[self.ecran()]:
+            self.query_one(f"#{cadre.name}").montrer(self.etat)  # type: ignore[attr-defined]
+        if self.saisie == "analyse":
+            fenetre.montrer(self.model, self.analyse, self.etat.ordre.item_id)
         if aide_visible:
             self.query_one(CadreAide).montrer(self.model, self.set_speed is not None)
-        self.query_one(BarreEtat).montrer(
-            self.model, self.libelle_vitesse(), self.aide, self.onglet
-        )
-        self.query_one(BarreTouches).montrer(self.saisie, self.aide_ouverte, self.onglet)
+        self.query_one(BarreEtat).montrer(self.etat)
+        self.query_one(BarreTouches).montrer(self.actions(), self.etat.nouveau)
+
+    # --- Ce qui est possible
+
+    def station_du_systeme(self) -> int | None:
+        """La station où s'amarrer : celle du système du vaisseau, s'il y est arrêté et pas déjà
+        amarré."""
+        navire = self.model.vaisseau()
+        obs = self.model.observation
+        if navire is None or obs is None or navire.docked_station_id is not None:
+            return None
+        if navire.activity is Activity.EN_ROUTE:
+            return None
+        ici = station_here(obs)
+        return None if ici is None else ici.id
+
+    def nouveautes_possibles(self) -> frozenset[str]:
+        """Les touches des actions qui peuvent porter la puce « NOUVEAU » et sont possibles :
+        s'amarrer (Entrée, sur la carte) et charger ce qu'un achat vient de livrer (c)."""
+        possibles = set()
+        if self.station_du_systeme() is not None:
+            possibles.add("Entrée")
+        if self.model.delivered is not None and a_quai(self.model) is not None:
+            possibles.add("c")
+        return frozenset(possibles)
+
+    def actions(self) -> tuple[tuple[str, str], ...]:
+        """La barre des actions : les touches possibles maintenant, et ce qu'elles font."""
+        quai = a_quai(self.model) is not None
+        aide = ("?", "aide") if quai else ("h", "aide")
+        quitter = ("q", "quitter le quai") if quai else ("q", "quitter")
+        if self.aide_ouverte:
+            return (("↑↓", "défiler"), ("Entrée Échap h", "fermer l'aide"))
+        saisies = {
+            "destination": (("↑↓", "choisir"), ("Entrée", "y aller"), ("Échap", "annuler")),
+            "miner": (("Entrée", "confirmer"), ("Échap", "annuler")),
+            "quitter": (("Entrée", "confirmer"), ("Échap", "annuler")),
+            "minerai": (("a b", "minerai"), ("Échap", "annuler")),
+            "analyse": (("↑↓", "station"), ("←→", "période"), ("o", "outils"), ("Échap", "fermer")),
+            "recherche": (("lettres", "chercher"), ("↑↓", "objet"), ("Entrée Échap", "fermer")),
+        }
+        if self.saisie in saisies:
+            return saisies[self.saisie]
+        if self.etat.onglet == "carte":
+            liste: list[tuple[str, str]] = []
+            ici = self.station_du_systeme()
+            if ici is not None:
+                liste.append(("Entrée", f"entrer à quai à {nom_de_station(ici)}"))
+            liste += [("d", "aller à…"), ("m", "miner"), ("Tab", "station suivante")]
+            liste += [("z x", "zoom"), ("c", "recentrer"), ("←↑↓→", "déplacer la vue")]
+            liste += [("2", "marché"), aide, quitter]
+            return tuple(liste)
+        if self.etat.onglet == "marche":
+            choisie = self.station_de_loin()
+            aller = "" if choisie is None else nom_de_station(choisie)
+            return (
+                ("↑↓", "station"),
+                ("/", "chercher un objet"),
+                ("d", f"aller à {aller}"),
+                ("g", "analyse"),
+                ("1", "carte"),
+                aide,
+                quitter,
+            )
+        if self.etat.service == "hangar":
+            return (
+                ("Entrée", "transférer"),
+                ("Tab", "charger / décharger"),
+                ("↑↓", "objet"),
+                ("←→", "quantité"),
+                ("Fin", "tout"),
+                ("m", "marché"),
+                aide,
+                quitter,
+            )
+        liste = []
+        livre = self.model.delivered
+        obs = self.model.observation
+        if livre is not None and obs is not None:
+            quoi = f"{livre[1]} {objet(obs, livre[0])}"
+            liste.append(("c", f"charger {quoi} dans la soute"))
+        if self.etat.focus_ordres:
+            liste += [("↑↓", "ordre"), ("x", "annuler l'ordre choisi"), ("Tab", "nouvel ordre")]
+        else:
+            liste += [("Entrée", "placer l'ordre"), ("Échap", "effacer")]
+            liste += [("Tab", "acheter / vendre"), ("←→", "quantité")]
+            liste += [("PgUp PgDn", "prix"), ("o", "durée"), ("↑↓", "objet")]
+        liste += [("g", "analyse"), ("h", "hangar et soute"), aide, quitter]
+        return tuple(liste)
+
+    def station_de_loin(self) -> int | None:
+        """La station choisie au marché de loin."""
+        obs = self.model.observation
+        if obs is None or not obs.own_ships:
+            return None
+        lignes = books_for(obs, self.etat.ordre.item_id)
+        if not lignes:
+            return None
+        return lignes[self.etat.station_choisie % len(lignes)].station_id
 
     # --- Ordres
 
@@ -321,6 +502,7 @@ class FourxApp(App[None]):
     def on_key(self, event: events.Key) -> None:
         event.stop()
         self.aide = ""
+        self.etat.nouveau = frozenset()
         if self.petite_fenetre:
             self.dans_la_petite_fenetre(event.key)
         elif self.aide_ouverte:
@@ -342,7 +524,7 @@ class FourxApp(App[None]):
             self.saisie = "quitter"
 
     def dans_l_aide(self, touche: str) -> None:
-        if touche in ("enter", "escape", "h"):
+        if touche in ("enter", "escape", "h", *TOUCHES_AIDE_A_QUAI):
             self.aide_ouverte = False
         elif touche in ("up", "down"):
             cadre = self.query_one(CadreAide)
@@ -359,121 +541,115 @@ class FourxApp(App[None]):
         else:
             self.aide = AIDE_OUVERTE
 
+    def ouvrir_l_aide(self) -> None:
+        self.saisie = None
+        self.aide_ouverte = True
+        self.query_one(CadreAide).scroll_home(animate=False)
+
     def touche(self, touche: str) -> None:
-        if touche == "h":
-            self.saisie = None
-            self.aide_ouverte = True
-            self.query_one(CadreAide).scroll_home(animate=False)
-            return
-        if touche == "enter" and self.model.alerts:
-            self.model.acknowledge()
-            return
-        if self.saisie is not None:
+        quai = a_quai(self.model) is not None
+        if (touche == "h" and not quai) or (quai and touche in TOUCHES_AIDE_A_QUAI):
+            self.ouvrir_l_aide()  # même pendant une saisie, qu'il annule
+        elif self.saisie is not None:
             self.dans_la_saisie(touche)
         elif touche in TOUCHES_ONGLETS:
             self.ouvrir_l_onglet(TOUCHES_ONGLETS[touche])
-        elif self.onglet == "marche" and touche in TOUCHES_MARCHE:
-            self.marche(touche)
-        elif self.onglet == "carte" and touche in TOUCHES_CARTE:
-            self.carte(touche)
-        elif touche == "q" or (self.onglet == "carte" and touche in ("d", "m", "v")):
-            self.commande(touche)
+        elif touche == "q":
+            self.quitter()
+        elif self.etat.onglet == "carte" and self.carte(touche):
+            pass
+        elif self.etat.onglet == "marche" and self.marche_de_loin(touche):
+            pass
+        elif self.etat.onglet == "station" and self.station(touche):
+            pass
         elif self.set_speed is not None and touche in TOUCHES_DEV:
             self.developpement(touche)
-        elif self.onglet == "marche":
-            self.aide = AIDE_MARCHE
+        elif touche == "enter" and self.model.alerts:
+            self.model.acknowledge()
         else:
-            self.aide = AIDE_DEV if self.set_speed is not None else AIDE
+            self.aide = AIDE_SANS_EFFET
 
-    def commande(self, touche: str) -> None:
-        if touche == "q":
-            self.saisie = "quitter"
-            self.aide = QUITTER
+    def quitter(self) -> None:
+        """À quai, q désamarre et revient à la carte ; sinon, q quitte le jeu, après
+        confirmation."""
+        if a_quai(self.model) is not None:
+            message = self.model.undock()
+            if message is not None:
+                self.connection.submit(message)
+            self.ouvrir_l_onglet("carte")
             return
-        if touche == "v":
-            self.ouvrir_l_onglet("marche")
-            return
-        navire = self.model.vaisseau()
-        obs = self.model.observation
-        if navire is None or obs is None:
-            self.aide = "en attente du premier tick"
-            return
-        if touche == "d":
-            self.ouvrir_la_liste(navire.system_id)
-        else:
-            ici = [d for d in obs.deposits if d.system_id == navire.system_id]
-            if ici:
-                self.saisie = "miner"
-                self.minerai_a_miner = ici[0].ore_id
-                self.aide = (
-                    f"miner {minerai(ici[0].ore_id)} dans {systeme(navire.system_id)} ? "
-                    "Entrée confirmer · Échap annuler"
-                )
-            else:
-                self.saisie = "minerai"
-                self.aide = "pas de gisement ici : quel minerai ? a ou b (Échap annule)"
+        self.saisie = "quitter"
+        self.aide = QUITTER
 
     def ouvrir_l_onglet(self, onglet: str) -> None:
-        self.onglet = onglet
+        if onglet == "station" and a_quai(self.model) is None:
+            self.aide = AIDE_PAS_A_QUAI
+            return
+        self.etat.onglet = onglet
+        self.etat.focus_ordres = False
+        self.etat.station_choisie = 0
         self.query_one(Bulle).display = False
 
-    def marche(self, touche: str) -> None:
-        """Les touches de l'onglet Marché (niveau 2 de J1, plan détaillé, point 7)."""
-        obs = self.model.observation
-        if obs is None or not obs.own_ships:
+    def ouvrir_l_analyse(self, station_id: int | None) -> None:
+        if station_id is None:
             self.aide = "en attente du premier tick"
-        elif touche in TOUCHES_RECHERCHE:
-            self.saisie = "recherche"
-        elif touche in ("up", "down"):
-            self.brouillon.select(obs, 1 if touche == "down" else -1)
-        elif touche == "g":
-            self.saisie = "analyse"
-            self.query_one(Bulle).display = False
-            self.analyse.station_id = offers(obs, self.brouillon.item_id)[0].station_id
-        elif station_here(obs) is None:
-            self.aide = "va dans une station pour vendre ou acheter"
-        elif touche == "tab":
-            self.brouillon.switch()
-        elif touche in TOUCHES_QUANTITE:
-            ident = self.brouillon.item_id
-            actuelle = self.brouillon.quantities.get(ident, 0)
-            voulues = {
-                "left": actuelle - PAS_DE_QUANTITE,
-                "right": actuelle + PAS_DE_QUANTITE,
-                "home": 0,
-                "end": self.brouillon.limit(obs, ident),
-            }
-            self.brouillon.change(obs, voulues[touche])
-            if touche in ("right", "end") and self.brouillon.quantities.get(ident, 0) == actuelle:
-                self.aide = AIDE_ACHAT if self.brouillon.buying else AIDE_VENTE
-        else:
-            message = self.model.trade(self.brouillon.orders(obs))
-            if message is None:
-                self.aide = "choisis d'abord une quantité : ← →, ou Fin pour le plus possible"
-            else:
-                self.brouillon.quantities = {}
-                self.connection.submit(message)
-
-    def dans_la_recherche(self, event: events.Key) -> None:
-        """Les caractères vont à la recherche ; Entrée ou Échap la ferme."""
-        obs = self.model.observation
-        if event.key in ("enter", "escape") or obs is None:
-            self.saisie = None
-        elif event.key == "backspace":
-            self.brouillon.search(obs, self.brouillon.text[:-1])
-        elif event.is_printable and event.character is not None:
-            self.brouillon.search(obs, self.brouillon.text + event.character)
-
-    def ouvrir_la_liste(self, cible: int) -> None:
-        """Ouvre la liste des destinations sur la ligne du système `cible`."""
-        obs = self.model.observation
-        if obs is None:
             return
-        self.saisie = "destination"
-        self.aide = AIDE_LISTE
-        self.choix = next((i for i, s in enumerate(obs.systems) if s.id == cible), 0)
+        self.saisie = "analyse"
+        self.query_one(Bulle).display = False
+        self.analyse.station_id = station_id
 
-    def carte(self, touche: str) -> None:
+    # --- La carte
+
+    def carte(self, touche: str) -> bool:
+        """Les touches de la carte ; False si la touche n'y fait rien."""
+        navire = self.model.vaisseau()
+        obs = self.model.observation
+        if touche in TOUCHES_CARTE:
+            self.vue_de_la_carte(touche)
+            return True
+        if touche not in ("enter", "tab", "d", "m"):
+            return False
+        if navire is None or obs is None:
+            self.aide = "en attente du premier tick"
+            return True
+        if touche == "enter":
+            ici = self.station_du_systeme()
+            if ici is None:
+                return False
+            message = self.model.dock(ici)
+            if message is not None:
+                self.connection.submit(message)
+            if self.model.alerts:  # Entrée acquitte aussi l'alerte la plus ancienne
+                self.model.acknowledge()
+        elif touche == "tab":
+            self.etat.station_choisie = (self.etat.station_choisie + 1) % max(len(obs.stations), 1)
+        elif touche == "d":
+            lignes = stations_proches(obs, navire)
+            cible = navire.system_id
+            if self.etat.station_choisie and lignes:
+                ident = lignes[self.etat.station_choisie % len(lignes)][0]
+                cible = next(s.system_id for s in obs.stations if s.id == ident)
+            self.ouvrir_la_liste(cible)
+        else:
+            self.miner(navire.system_id)
+        return True
+
+    def miner(self, system_id: int) -> None:
+        obs = self.model.observation
+        assert obs is not None
+        ici = [d for d in obs.deposits if d.system_id == system_id]
+        if ici:
+            self.saisie = "miner"
+            self.minerai_a_miner = ici[0].ore_id
+            self.aide = (
+                f"miner {minerai(ici[0].ore_id)} dans {systeme(system_id)} ? "
+                "Entrée confirmer · Échap annuler"
+            )
+        else:
+            self.saisie = "minerai"
+            self.aide = "pas de gisement ici : quel minerai ? a ou b (Échap annule)"
+
+    def vue_de_la_carte(self, touche: str) -> None:
         """z / x : zoom avant et arrière autour du centre ; c : recentrer sur le vaisseau ;
         flèches : déplacer la vue d'un dixième de la zone visible."""
         canevas = self.query_one(MapCanvas)
@@ -492,9 +668,182 @@ class FourxApp(App[None]):
             decalages = {"left": (-dx, 0), "right": (dx, 0), "up": (0, -dy), "down": (0, dy)}
             nouvelle = pan(vue, *decalages[touche])
         if nouvelle == vue:
-            self.aide = AIDE_DEV if self.set_speed is not None else AIDE
+            self.aide = AIDE_SANS_EFFET
             return
         canevas.changer_vue(nouvelle)
+
+    def ouvrir_la_liste(self, cible: int) -> None:
+        """Ouvre la liste des destinations sur la ligne du système `cible`."""
+        obs = self.model.observation
+        if obs is None:
+            return
+        self.saisie = "destination"
+        self.aide = AIDE_LISTE
+        self.etat.choix = next((i for i, s in enumerate(obs.systems) if s.id == cible), 0)
+
+    # --- Le marché de loin
+
+    def marche_de_loin(self, touche: str) -> bool:
+        obs = self.model.observation
+        if touche not in ("up", "down", "d", "g", *TOUCHES_RECHERCHE):
+            return False
+        if obs is None or not obs.own_ships:
+            self.aide = "en attente du premier tick"
+        elif touche in TOUCHES_RECHERCHE:
+            self.saisie = "recherche"
+        elif touche in ("up", "down"):
+            self.etat.station_choisie += 1 if touche == "down" else -1
+            self.etat.station_choisie %= max(len(obs.stations), 1)
+        elif touche == "g":
+            self.ouvrir_l_analyse(self.station_de_loin())
+        else:
+            choisie = self.station_de_loin()
+            vue = next((s for s in obs.stations if s.id == choisie), None)
+            if vue is not None and vue.system_id != obs.own_ships[0].system_id:
+                self.envoyer(Move(ship_id=obs.own_ships[0].id, target_system_id=vue.system_id))
+            else:
+                self.aide = "tu y es déjà : Entrée sur la carte pour entrer à quai"
+        return True
+
+    def dans_la_recherche(self, event: events.Key) -> None:
+        """Les caractères vont à la recherche ; ↑ ↓ choisissent l'objet ; Entrée ou Échap la
+        ferme."""
+        obs = self.model.observation
+        ordre = self.etat.ordre
+        if event.key in ("enter", "escape") or obs is None:
+            self.saisie = None
+        elif event.key in ("up", "down"):
+            ordre.select(obs, 1 if event.key == "down" else -1)
+        elif event.key == "backspace":
+            ordre.search(obs, ordre.text[:-1])
+        elif event.is_printable and event.character is not None:
+            ordre.search(obs, ordre.text + event.character)
+
+    # --- La station
+
+    def station(self, touche: str) -> bool:
+        obs = self.model.observation
+        if obs is None or a_quai(self.model) is None:
+            return False
+        if touche in ("m", "h") and not (touche == "m" and self.etat.service == "marche"):
+            self.etat.service = "marche" if touche == "m" else "hangar"
+            self.etat.focus_ordres = False
+            return True
+        if self.etat.service == "hangar":
+            return self.hangar(touche)
+        return self.service_marche(touche)
+
+    def service_marche(self, touche: str) -> bool:
+        obs = self.model.observation
+        assert obs is not None
+        ordre = self.etat.ordre
+        mes_ordres = ordres_ici(self.etat)
+        if touche == "tab":
+            if self.etat.focus_ordres:
+                self.etat.focus_ordres = False
+                ordre.side = Side.BUY
+                ordre.clear()
+            elif ordre.side is Side.BUY:
+                ordre.switch()
+            elif mes_ordres:
+                self.etat.focus_ordres = True
+                self.etat.ordre_choisi = 0
+            else:
+                ordre.switch()
+        elif touche in ("up", "down"):
+            pas = 1 if touche == "down" else -1
+            if self.etat.focus_ordres and mes_ordres:
+                self.etat.ordre_choisi = (self.etat.ordre_choisi + pas) % len(mes_ordres)
+            else:
+                ordre.select(obs, pas)
+        elif touche in TOUCHES_RECHERCHE:
+            self.saisie = "recherche"
+        elif touche == "x":
+            if not self.etat.focus_ordres or not mes_ordres:
+                self.aide = "Tab jusqu'à « Tes ordres ici », puis ↑ ↓ pour choisir l'ordre"
+                return True
+            choisi = mes_ordres[self.etat.ordre_choisi % len(mes_ordres)]
+            message = self.model.cancel(choisi.id)
+            if message is not None:
+                self.connection.submit(message)
+        elif touche == "c":
+            message = self.model.load_delivered()
+            if message is None:
+                self.aide = "rien de nouveau à charger"
+            else:
+                self.connection.submit(message)
+        elif touche == "g":
+            ici = a_quai(self.model)
+            self.ouvrir_l_analyse(None if ici is None else ici.id)
+        elif touche in PAS:
+            ordre.change_quantity(obs, PAS[touche])
+            if PAS[touche] > 0 and ordre.available(obs) == ordre.quantity:
+                self.aide = "tu n'en as pas plus"
+        elif touche in ("pageup", "pagedown"):
+            ordre.change_price(obs, 1 if touche == "pageup" else -1)
+        elif touche == "o":
+            ordre.next_duration(obs)
+        elif touche == "escape":
+            ordre.clear()
+        elif touche == "enter":
+            self.placer_l_ordre()
+        else:
+            return False
+        return True
+
+    def placer_l_ordre(self) -> None:
+        obs = self.model.observation
+        assert obs is not None
+        ordre = self.etat.ordre
+        projet = ordre.draft(obs)
+        if projet is None or ordre.quantity == 0:
+            self.aide = "choisis d'abord une quantité : ← → (100 avec Majuscule)"
+            return
+        if funds_short(obs, ordre.side, projet):
+            quoi = "cet ordre" if ordre.side is Side.BUY else "les frais de ce qui entre en file"
+            self.aide = f"pas assez d'argent pour {quoi}"
+            return
+        message = self.model.place(
+            ordre.side,
+            ordre.item_id,
+            ordre.quantity,
+            ordre.price(obs),
+            ordre.duration(obs),
+            ordre.source(obs),
+        )
+        if message is not None:
+            self.connection.submit(message)
+            ordre.clear()
+
+    def hangar(self, touche: str) -> bool:
+        obs = self.model.observation
+        assert obs is not None
+        transfert = self.etat.transfert
+        if touche in ("up", "down"):
+            transfert.select(obs, 1 if touche == "down" else -1)
+        elif touche == "tab":
+            transfert.switch()
+        elif touche in PAS:
+            transfert.change(obs, PAS[touche])
+        elif touche == "end":
+            transfert.everything(obs)
+        elif touche == "enter":
+            if transfert.quantity == 0:
+                self.aide = "choisis d'abord une quantité : ← →, ou Fin pour tout"
+                return True
+            sens = "charger" if transfert.direction is Direction.LOAD else "décharger"
+            message = self.model.transfer(
+                transfert.item_id, transfert.quantity, transfert.direction
+            )
+            if message is not None:
+                self.connection.submit(message)
+                self.aide = f"{sens} {transfert.quantity} {objet(obs, transfert.item_id)} : envoyé"
+                transfert.quantity = 0
+        else:
+            return False
+        return True
+
+    # --- Souris
 
     def on_map_canvas_clic(self, message: MapCanvas.Clic) -> None:
         """Un clic sur un système : la liste des destinations s'ouvre sur sa ligne ; ignoré
@@ -537,6 +886,8 @@ class FourxApp(App[None]):
         bulle.update(texte)
         bulle.display = True
 
+    # --- Saisies
+
     def dans_la_saisie(self, touche: str) -> None:
         if touche == "escape":
             self.saisie = None
@@ -551,18 +902,19 @@ class FourxApp(App[None]):
         elif navire is None or obs is None:
             self.saisie = None
         elif self.saisie == "analyse":
-            self.analyse.key(self.model, self.brouillon.item_id, touche)
+            self.analyse.key(self.model, self.etat.ordre.item_id, touche)
         elif self.saisie == "destination":
             lignes = destinations(obs, navire.system_id)
             self.aide = AIDE_LISTE
             if touche == "up":
-                self.choix = max(self.choix - 1, 0)
+                self.etat.choix = max(self.etat.choix - 1, 0)
             elif touche == "down":
-                self.choix = min(self.choix + 1, len(lignes) - 1)
+                self.etat.choix = min(self.etat.choix + 1, len(lignes) - 1)
             elif touche == "enter":
                 self.saisie = None
                 self.aide = ""
-                self.envoyer(Move(ship_id=navire.id, target_system_id=lignes[self.choix][0]))
+                cible = lignes[self.etat.choix][0]
+                self.envoyer(Move(ship_id=navire.id, target_system_id=cible))
         elif self.saisie == "miner":
             if touche == "enter" and self.minerai_a_miner is not None:
                 self.saisie = None

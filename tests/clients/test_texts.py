@@ -9,6 +9,7 @@ import msgspec
 import pytest
 
 from fourx.clients.texts import (
+    fourchette,
     help_pages,
     objet,
     prix_affiches,
@@ -294,6 +295,30 @@ def test_prix_affiches_avec_ou_sans_centimes() -> None:
         prix_affiches(obs, msgspec.structs.replace(vue, stocks=(50,)))
 
 
+def test_les_prix_affiches_sont_ceux_de_la_station() -> None:
+    # station_2 a ses propres prix de base, 20 et 30 : à mi-stock (50), 100 % du prix de base.
+    obs = avec_stations(observation(), (1, (10, 15)), (3, (20, 30)))
+    publics = msgspec.structs.replace(
+        obs.public_tunables,
+        price_rules=PriceRules(high_bp=15_000, low_bp=5_000, full_stock=100),
+    )
+    obs = msgspec.structs.replace(obs, public_tunables=publics)
+    vue = msgspec.structs.replace(obs.stations[1], stocks=(50, 50))
+    assert prix_affiches(obs, vue) == ("20", "30")
+
+
+def test_la_fourchette_d_un_objet() -> None:
+    obs = avec_stations(observation(), (1, (10, 15)), (3, (20, 15)))
+    publics = msgspec.structs.replace(
+        obs.public_tunables,
+        price_rules=PriceRules(high_bp=15_000, low_bp=5_000, full_stock=100),
+    )
+    stations = tuple(msgspec.structs.replace(s, stocks=(50, 50)) for s in obs.stations)
+    obs = msgspec.structs.replace(obs, public_tunables=publics, stations=stations)
+    assert fourchette(obs, 1) == "10 à 20"
+    assert fourchette(obs, 2) == "15"
+
+
 def test_refus_d_un_achat() -> None:
     obs = observation((navire(system=1, cargo=(0, 100)),))
     achat = ordre_de_marche(Side.BUY, 1, 10)
@@ -349,31 +374,34 @@ AIDE_ATTENDUE = (
     "1. Miner (m) : remplir une soute vide prend {minage}, dans un système qui a un gisement.",
     "2. Transporter (d, ou un clic sur la carte) : un saut entre deux systèmes voisins dure "
     "{saut}.",
-    "3. Vendre (v), dans le système d'une station : au prix de cette station, qui "
-    "baisse à mesure que tu vends, moins une taxe. "
-    "La vente est immédiate.",
-    "Ce que tu vois : toute la carte, les gisements et les prix des stations. Les autres "
-    "vaisseaux et le stock d'un gisement, seulement dans ton système et les systèmes voisins ; "
-    "ailleurs, « ? ».",
+    "3. Vendre : dans le système d'une station, Entrée te met à quai ; l'onglet 3, la station, "
+    "ouvre son marché. Un ordre au prix du carnet s'exécute tout de suite, moins une taxe ; à un "
+    "autre prix, il attend en file, et paie des frais.",
+    "Ce que tu achètes arrive dans ton hangar de la station ; le service Hangar et soute le "
+    "charge dans ta soute.",
+    "Ce que tu vois : toute la carte et le marché de chaque station. Les autres vaisseaux et le "
+    "stock d'un gisement, seulement dans ton système et les systèmes voisins ; ailleurs, « ? ».",
     "Le temps : un tick dure environ 3 secondes à la vitesse normale, et le monde avance même si "
     "tu ne fais rien. Une alerte te prévient à l'arrivée et à la fin du minage.",
-    "Premier objectif : vendre une première cargaison. Le cadre « En cours » dit où tu en es.",
+    "Premier objectif : vendre une première cargaison. La barre du haut dit où tu en es ; la barre "
+    "du bas, ce que tu peux faire.",
     "Les icônes : ¤  argent · ↦  distance · ◔  durée · ◫  volume · ▼  poids",
     "Les touches :",
-    "d : déplacer (liste des destinations ; Entrée envoie, Échap annule)",
-    "m : miner le gisement du système",
-    "v, ou 2 : ouvrir le marché, pour comparer les stations, vendre et acheter",
-    "1 : revenir à la carte",
-    "Au marché : / chercher un objet · ↑ ↓ choisir l'objet · ← → changer la quantité · "
-    "Début, Fin : rien, ou le plus possible · Tab : vendre ou acheter · Entrée : envoyer",
-    "g, au marché : voir l'évolution des prix (↑ ↓ station · ← → période · o outils)",
-    "h : ouvrir ou fermer cette aide",
-    "z / x : zoomer, dézoomer la carte",
-    "c : recentrer la carte sur ton vaisseau",
-    "flèches : déplacer la carte",
-    "Entrée : confirmer, ou acquitter une alerte",
-    "Échap : annuler",
-    "q : quitter",
+    "1, 2, 3 : la carte, le marché vu de loin, la station où tu es à quai",
+    "Sur la carte : d déplacer (Entrée envoie, Échap annule) · m miner · Entrée entrer à quai · "
+    "Tab station suivante · z / x zoom · c recentrer · flèches déplacer la vue",
+    "Au marché de loin : ↑ ↓ station · / chercher un objet · d aller à la station choisie · "
+    "g évolution des prix",
+    "À la station : m le marché · h le hangar et la soute",
+    "Au marché de la station : ↑ ↓ objet · Tab acheter, vendre, tes ordres · ← → quantité (100 "
+    "avec Majuscule) · Page préc., Page suiv. prix · o durée · Entrée placer l'ordre · Échap "
+    "effacer · x annuler l'ordre choisi · c charger ce qu'un achat vient de livrer",
+    "Au hangar : ↑ ↓ objet · Tab charger ou décharger · ← → quantité · Fin tout · Entrée "
+    "transférer",
+    "g, au marché : l'évolution des prix (↑ ↓ station · ← → période · o outils)",
+    "h, ou ? à quai : ouvrir cette aide",
+    "Entrée : confirmer, ou acquitter une alerte · Échap : annuler",
+    "q : quitter le jeu ; à quai, quitter le quai",
 )
 LIGNE_DEV = (
     "Mode développement : p pause, a / r accélérer / ralentir, Espace avancer jusqu'à la "

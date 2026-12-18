@@ -7,6 +7,7 @@ Document : docs/designs/niveau-2-j1-commerce.md, Technical Plan, point 7, et pla
 from dataclasses import dataclass
 
 from rich.text import Text
+from textual.widgets import Static
 
 from fourx.clients.chart import (
     Grille,
@@ -18,8 +19,8 @@ from fourx.clients.chart import (
     moving_average,
     scale,
 )
-from fourx.clients.frames import ATTENTE, Cadre, couleur
-from fourx.clients.market import offers
+from fourx.clients.frames import ATTENTE, couleur
+from fourx.clients.market import books_for
 from fourx.clients.model import ClientModel
 from fourx.clients.palette import role_objet
 from fourx.clients.price_history import Period, Slice
@@ -52,7 +53,7 @@ class Analysis:
         """↑ ↓ changent de station, ← → de période, o d'outil."""
         assert model.observation is not None
         if touche in ("up", "down"):
-            stations = [o.station_id for o in offers(model.observation, item_id)]
+            stations = [b.station_id for b in books_for(model.observation, item_id)]
             rang = stations.index(self.station_id) + (1 if touche == "down" else -1)
             self.station_id = stations[rang % len(stations)]
         elif touche == "left":
@@ -146,7 +147,7 @@ def texte_analyse(model: ClientModel, analyse: Analysis, item_id: int) -> Text:
     attenue = couleur("texte_attenue")
     prix_par_station = {
         o.station_id: model.prices.slices(o.station_id, item_id, analyse.period)
-        for o in offers(obs, item_id)
+        for o in books_for(obs, item_id)
     }
     texte = Text()
     _entete(texte, model, analyse, prix_par_station)
@@ -174,9 +175,14 @@ def texte_analyse(model: ClientModel, analyse: Analysis, item_id: int) -> Text:
     return texte
 
 
-class CadreAnalyse(Cadre):
+class CadreAnalyse(Static):
+    """La fenêtre d'analyse, superposée à l'écran du marché (touche g)."""
+
+    can_focus = False
+
     def __init__(self) -> None:
-        super().__init__("Analyse", "analyse")
+        super().__init__(ATTENTE, markup=False, id="analyse")
+        self.border_title = "Analyse"
         self.border_subtitle = "↑↓ station · ←→ période · o outils · Échap fermer"
 
     def montrer(self, model: ClientModel, analyse: Analysis, item_id: int) -> None:

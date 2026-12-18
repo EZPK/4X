@@ -1,14 +1,18 @@
-"""Les cadres de l'écran rétro : un widget Textual par cadre.
+"""Les cadres de l'écran rétro : un widget Textual par cadre, et l'état de l'interface.
 
-Document : docs/designs/niveau-2-m1-noyau.md, Technical Plan, points 7 bis et 7 ter (cadres,
-palette, aide). Chaque cadre lit `ClientModel` et ne connaît pas les autres : on peut en ajouter,
-en retirer ou les réarranger sans toucher au reste. Le texte de chaque cadre vient d'une fonction
-de ce module, en couleurs de `PALETTE` ; le widget ne fait que l'afficher. Aucun cadre ne prend le
-focus : toutes les touches vont à `FourxApp`. La carte (`MapCanvas`) peint la grille de
-`map_view.render`, et prévient `FourxApp` d'un clic ou d'un survol par un message.
+Documents : docs/designs/niveau-2-m1-noyau.md, Technical Plan, points 7 bis et 7 ter (cadres,
+palette, aide) ; docs/designs/niveau-2-j1-commerce.md, Technical Plan, point 7 (amendement 1 :
+onglets, carte, bulle, barre des actions) et plan détaillé, point 8 septies. Chaque cadre lit
+l'état de l'interface (`Etat` : le modèle du client et ce que le joueur prépare) par sa méthode
+`montrer`, et ne connaît pas les autres : `layout.SCREENS` dit où il se place, sur quel écran.
+Le texte de chaque cadre vient d'une fonction, en couleurs de `PALETTE` ; le widget ne fait que
+l'afficher. Aucun cadre ne prend le focus : toutes les touches vont à `FourxApp`. La carte
+(`MapCanvas`) peint la grille de `map_view.render`, et prévient `FourxApp` d'un clic ou d'un
+survol par un message.
 """
 
 import time
+from dataclasses import dataclass, field
 
 from rich.segment import Segment
 from rich.style import Style
@@ -34,27 +38,26 @@ from fourx.clients.map_view import (
     system_at,
     zoom,
 )
+from fourx.clients.market import NouvelOrdre, Transfert, station_here
 from fourx.clients.model import ClientModel, HistoryKind, decrire
 from fourx.clients.palette import PALETTE, role_objet
 from fourx.clients.texts import (
     fourchette,
     help_pages,
     minerai,
+    nom_de_station,
     nombre,
-    prix_affiches,
     sauts,
-    station,
     systeme,
 )
-from fourx.clients.units import amount, duration
+from fourx.clients.units import amount, duration, duration_text, thing
 from fourx.policies.geometry import distances
 from fourx.schema.actors import Activity
-from fourx.schema.market import NOMBRE_DE_MINERAIS, room_for, used_volume
+from fourx.schema.market import room_for, used_volume
 from fourx.schema.observation import Observation, OwnShipView, StationView
 
 ATTENTE = "En attente du premier tick…"
 LARGEUR_BARRE = 20
-ONGLETS = {"carte": "Carte", "marche": "Marché"}
 COULEURS_DE_L_HISTORIQUE = {
     HistoryKind.ORDER: "accent",
     HistoryKind.SALE: "succes",
@@ -65,6 +68,48 @@ COULEURS_DE_L_HISTORIQUE = {
 
 def couleur(role: str) -> str:
     return PALETTE[role]
+
+
+@dataclass
+class Etat:
+    """Ce que lisent les cadres : le modèle du client, et ce que le joueur regarde ou prépare.
+    `onglet` : « carte », « marche » ou « station » ; `service` : « marche » ou « hangar » ;
+    `saisie` : la saisie en cours, ou None ; `choix` : la ligne de la liste des destinations ;
+    `station_choisie` : le rang de la station choisie, dans la liste des stations de la carte ou
+    dans celle du marché de loin ; `focus_ordres` : au service Marché, ↑ ↓ choisissent un ordre de
+    « Tes ordres ici » ; `ordre_choisi` : son rang ; `nouveau` : les touches des actions qui
+    viennent de devenir possibles."""
+
+    model: ClientModel
+    onglet: str = "carte"
+    service: str = "marche"
+    ordre: NouvelOrdre = field(default_factory=NouvelOrdre)
+    transfert: Transfert = field(default_factory=Transfert)
+    saisie: str | None = None
+    choix: int = 0
+    station_choisie: int = 0
+    focus_ordres: bool = False
+    ordre_choisi: int = 0
+    nouveau: frozenset[str] = frozenset()
+    aide: str = ""
+    vitesse: str | None = None
+
+
+def a_quai(model: ClientModel) -> StationView | None:
+    """La station où le vaisseau du joueur est amarré, ou None."""
+    navire = model.vaisseau()
+    obs = model.observation
+    if navire is None or obs is None or navire.docked_station_id is None:
+        return None
+    return station_here(obs)
+
+
+def stations_proches(observation: Observation, navire: OwnShipView) -> list[tuple[int, int | None]]:
+    """Chaque station et son nombre de sauts depuis le vaisseau (None si inaccessible), de la plus
+    proche à la plus lointaine, puis par identifiant."""
+    dist = distances(observation.systems, navire.system_id)
+    lignes = [(s.id, dist.get(s.system_id)) for s in observation.stations]
+    return sorted(lignes, key=lambda e: (e[1] is None, e[1] or 0, e[0]))
 
 
 def texte_entete_carte(model: ClientModel, vue: View) -> Text:
@@ -86,25 +131,15 @@ def texte_legende_carte() -> Text:
     """La légende des symboles de la carte."""
     texte = Text(" ")
     morceaux = [
-        ("S1", f"{couleur('fond')} on {couleur('station')}", " station  "),
-        ("◆", couleur("ore_a"), " ore_a  "),
-        ("◆", couleur("ore_b"), " ore_b  "),
-        ("▲", couleur("vaisseau"), " toi  "),
-        ("⠒⠒⠒", couleur("trait_fort"), " à portée  "),
-        ("⠂⠐⠂", couleur("trait_faible"), " loin, stock ?"),
+        (thing("système"), "station", " avec station  "),
+        (thing("système"), "texte", " à portée  "),
+        (thing("système"), "texte_attenue", " lointain  "),
+        (thing("vaisseau") + " ", "vaisseau", "ton vaisseau"),
     ]
-    for symbole, style, libelle in morceaux:
-        texte.append(symbole, style=style)
+    for symbole, role, libelle in morceaux:
+        texte.append(symbole, style=couleur(role))
         texte.append(libelle, style=couleur("texte_attenue"))
     return texte
-
-
-def _ajouter_prix(texte: Text, obs: Observation, vue: StationView) -> None:
-    """Les prix des minerais dans une station : « a », l'icône de l'argent, le prix."""
-    for rang, prix in enumerate(prix_affiches(obs, vue)[:NOMBRE_DE_MINERAIS]):
-        lettre = chr(ord("a") + rang)
-        texte.append(f"  {lettre} ", style=couleur(f"ore_{lettre}"))
-        texte.append_text(amount("argent", prix))
 
 
 def trajet(n: int, ticks: int) -> Text:
@@ -113,36 +148,43 @@ def trajet(n: int, ticks: int) -> Text:
 
 
 def texte_bulle(model: ClientModel, ident: int) -> Text:
-    """La bulle d'un système survolé : son libellé, ses sites, le stock (ou « ? »), puis la distance
-    et la durée du trajet depuis le vaisseau (pendant un saut, depuis `route[0]`, plus
-    `ticks_to_next_jump`) ; « déjà ici » sur le système du vaisseau."""
+    """La bulle d'un système survolé (niveau 2 de J1, Technical Plan, point 7) : le système, une
+    ligne et une icône par chose qu'il contient (sa station, et si l'on y est amarré ; son
+    gisement, avec son minerai et son stock, ou « ? » hors de portée), puis le trajet depuis le
+    vaisseau (pendant un saut, depuis `route[0]`, plus `ticks_to_next_jump`), ou « déjà ici ».
+    Les prix n'y sont plus : ils sont au marché."""
     obs = model.observation
     if obs is None:
         return Text(ATTENTE)
-    texte = Text(systeme(ident))
+    texte = Text(systeme(ident), style=f"bold {couleur('texte')}")
+    navire = model.vaisseau()
     ici = [st for st in obs.stations if st.system_id == ident]
     gisements = [d for d in obs.deposits if d.system_id == ident]
     for st in ici:
-        texte.append("\n" + station(st.id))
-        _ajouter_prix(texte, obs, st)
+        texte.append("\n" + thing("station") + " ", style=couleur("station"))
+        texte.append(nom_de_station(st.id), style=couleur("station"))
+        if navire is not None and navire.docked_station_id == st.id:
+            texte.append("  à quai", style=couleur("vaisseau"))
     for d in gisements:
-        stock = "?" if d.stock is None else d.stock
-        texte.append(f"\ngisement de {minerai(d.ore_id)}, stock {stock}")
+        role = role_objet(minerai(d.ore_id))
+        texte.append("\n" + thing("gisement") + " ", style=couleur(role))
+        texte.append(minerai(d.ore_id), style=couleur(role))
+        stock = "?" if d.stock is None else nombre(d.stock)
+        texte.append(f"  {stock}", style=couleur("texte"))
     if not ici and not gisements:
-        texte.append("\naucun site")
-    navire = model.vaisseau()
+        texte.append("\naucun site", style=couleur("texte_attenue"))
     if navire is None:
         return texte
     texte.append("\n")
     if navire.activity is Activity.EN_ROUTE and navire.route:
         depart, deja = navire.route[0], navire.ticks_to_next_jump
     elif ident == navire.system_id:
-        return texte.append("déjà ici")
+        return texte.append("déjà ici", style=couleur("texte_attenue"))
     else:
         depart, deja = navire.system_id, 0
     n = distances(obs.systems, depart).get(ident)
     if n is None:
-        return texte.append("inaccessible")
+        return texte.append("inaccessible", style=couleur("texte_attenue"))
     return texte.append_text(trajet(n, deja + n * obs.public_tunables.jump_ticks))
 
 
@@ -245,42 +287,29 @@ def ajouter_barre(texte: Text, fait: int, total: int) -> None:
     texte.append(trace[pleines:], style=couleur("trait_faible"))
 
 
-def texte_stations(model: ClientModel) -> Text:
-    """Une ligne par station et ses prix ; puis, par minerai, les systèmes de ses gisements et leur
-    stock, « ? » hors de portée. Rien ne désigne la meilleure station (J1, objectif 10)."""
-    obs = model.observation
-    if obs is None:
+def texte_stations(etat: Etat) -> Text:
+    """Les stations, de la plus proche à la plus lointaine : « ici », ou le nombre de sauts et la
+    durée du trajet ; la station choisie (Tab) est marquée. Rien ne désigne la meilleure station
+    (J1, objectif 10)."""
+    obs = etat.model.observation
+    navire = etat.model.vaisseau()
+    if obs is None or navire is None:
         return Text(ATTENTE)
     texte = Text()
-    for s in obs.stations:
-        texte.append(f"{station(s.id)} ", style=f"bold {couleur('station')}")
-        texte.append(systeme(s.system_id), style=couleur("texte"))
-        _ajouter_prix(texte, obs, s)
-        texte.append("\n")
-    for rang in range(2):
-        lieux = [
-            f"{systeme(d.system_id)} ({'?' if d.stock is None else d.stock})"
-            for d in obs.deposits
-            if d.ore_id == rang + 1
-        ]
-        texte.append(f"{minerai(rang + 1)} : ", style=couleur(f"ore_{chr(ord('a') + rang)}"))
-        texte.append(", ".join(lieux) or "aucun gisement", style=couleur("texte"))
-        if rang == 0:
-            texte.append("\n")
-    return texte
-
-
-def texte_historique(model: ClientModel, nombre: int = 4) -> Text:
-    """Les dernières entrées de l'historique, la plus récente en bas, chacune « t[tick] [texte] »,
-    l'étiquette colorée selon son type."""
-    texte = Text()
-    for rang, entree in enumerate(model.history[-nombre:]):
+    lignes = stations_proches(obs, navire)
+    for rang, (ident, n) in enumerate(lignes):
         if rang:
             texte.append("\n")
-        texte.append(
-            f"t{entree.tick}", style=f"bold {couleur(COULEURS_DE_L_HISTORIQUE[entree.kind])}"
-        )
-        texte.append(f" {entree.text}", style=couleur("texte"))
+        choisie = rang == etat.station_choisie % len(lignes)
+        texte.append("▸ " if choisie else "  ", style=couleur("accent"))
+        texte.append(f"{nom_de_station(ident):<11}", style=couleur("station"))
+        if n == 0:
+            texte.append("ici", style=couleur("texte"))
+        elif n is None:
+            texte.append("inaccessible", style=couleur("texte_attenue"))
+        else:
+            texte.append(f"{sauts(n)} · ", style=couleur("texte"))
+            texte.append(duration_text(n * obs.public_tunables.jump_ticks), style=couleur("texte"))
     return texte
 
 
@@ -290,14 +319,14 @@ def destinations(observation: Observation, depart: int) -> list[tuple[int, Text]
     lignes = []
     dist = distances(observation.systems, depart)
     for s in observation.systems:
-        sites = [station(st.id) for st in observation.stations if st.system_id == s.id]
+        sites = [nom_de_station(st.id) for st in observation.stations if st.system_id == s.id]
         sites += [
             f"{minerai(d.ore_id)} ({'?' if d.stock is None else d.stock})"
             for d in observation.deposits
             if d.system_id == s.id
         ]
         n = dist.get(s.id)
-        ligne = Text.assemble(f"[{s.id}] {systeme(s.id)}  ", amount("distance", _loin(n)))
+        ligne = Text.assemble(f"{systeme(s.id)}  ", amount("distance", _loin(n)))
         lignes.append((s.id, ligne.append("".join(f"  {site}" for site in sites))))
     return lignes
 
@@ -330,51 +359,93 @@ def texte_destinations(model: ClientModel, choix: int, hauteur: int) -> Text:
     return texte
 
 
-def texte_barre(model: ClientModel, vitesse: str | None, aide: str, onglet: str) -> Text:
-    """Ligne 1 : les onglets, le tick, la durée de jeu estimée, le solde ; en mode développement,
-    la vitesse demandée. Ligne 2 : la ligne d'aide d'une touche sans effet, ou l'invite de la saisie
-    en cours."""
-    obs = model.observation
+def texte_historique(model: ClientModel, nombre: int = 4) -> Text:
+    """Les dernières entrées de l'historique, la plus récente en bas, chacune « t[tick] [texte] »,
+    l'étiquette colorée selon son type."""
     texte = Text()
-    for rang, (ident, nom) in enumerate(ONGLETS.items(), start=1):
-        ouvert = f"{couleur('fond')} on {couleur('accent')}"
-        texte.append(f" {rang} {nom} ", ouvert if ident == onglet else couleur("texte_attenue"))
-    texte.append("  ")
-    if obs is None:
-        texte.append("Tick —", style=f"bold {couleur('texte')}")
-        texte.append(" │ Solde —", style=couleur("texte"))
-    else:
-        texte.append(f"Tick {obs.tick}", style=f"bold {couleur('texte')}")
-        texte.append("  ").append_text(duration(obs.tick))
-        texte.append(" │ ", style=couleur("texte_attenue"))
-        texte.append_text(amount("argent", nombre(obs.wallet_balance)))
-    if vitesse is not None:
-        texte.append(" │ ", style=couleur("texte_attenue"))
-        texte.append(f"dev {vitesse}", style=couleur("vaisseau"))
-    texte.append("\n " + aide, style=couleur("accent"))
+    for rang, entree in enumerate(model.history[-nombre:]):
+        if rang:
+            texte.append("\n")
+        texte.append(
+            f"t{entree.tick}", style=f"bold {couleur(COULEURS_DE_L_HISTORIQUE[entree.kind])}"
+        )
+        texte.append(f" {entree.text}", style=couleur("texte"))
     return texte
 
 
-def texte_touches(saisie: str | None, aide_ouverte: bool, onglet: str) -> str:
-    """Les touches utiles dans la saisie en cours."""
-    if aide_ouverte:
-        return " ↑↓ défiler · Entrée, Échap ou h fermer"
-    if saisie == "destination":
-        return " ↑↓ choisir · Entrée confirmer · Échap annuler"
-    if saisie in ("miner", "quitter"):
-        return " Entrée confirmer · Échap annuler"
-    if saisie == "minerai":
-        return " a ou b : minerai · Échap annuler"
-    if saisie == "analyse":
-        return " ↑↓ station · ←→ période · o outils · Échap fermer"
-    if saisie == "recherche":
-        return " écris le nom d'un objet · Entrée ou Échap fermer la recherche"
-    if onglet == "marche":
-        return (
-            " 1 carte · / chercher · ↑↓ objet · ←→ Début Fin quantité · Tab acheter · "
-            "Entrée envoyer · g analyse · h aide · q quitter"
-        )
-    return " 2 marché · d déplacer · m miner · h aide · q quitter"
+def onglets(model: ClientModel) -> tuple[tuple[str, str, str], ...]:
+    """Les onglets ouverts : (identifiant, touche, nom). L'onglet 3, la station, n'existe qu'à
+    quai."""
+    liste = [("carte", "1", "Carte"), ("marche", "2", "Marché")]
+    ici = a_quai(model)
+    if ici is not None:
+        liste.append(("station", "3", f"{thing('station')} {nom_de_station(ici.id)}"))
+    return tuple(liste)
+
+
+def texte_barre(etat: Etat, largeur: int) -> Text:
+    """Ligne 1 : les onglets ; à droite, le solde, et en mode développement la vitesse demandée.
+    Ligne 2 : l'aide d'une touche sans effet ; sinon l'alerte la plus ancienne et son âge ; sinon
+    où en est le joueur (« En cours »)."""
+    model = etat.model
+    obs = model.observation
+    texte = Text()
+    for ident, touche, nom in onglets(model):
+        ouvert = f"{couleur('fond')} on {couleur('accent')}"
+        style = ouvert if ident == etat.onglet else couleur("texte_attenue")
+        texte.append(f" {touche} {nom} ", style)
+        texte.append(" ")
+    droite = Text()
+    if etat.vitesse is not None:
+        droite.append(f"dev {etat.vitesse}  ", style=couleur("vaisseau"))
+    solde = "—" if obs is None else nombre(obs.wallet_balance)
+    droite.append_text(amount("argent", solde))
+    texte.append(" " * max(largeur - len(texte) - len(droite) - 1, 1))
+    texte.append_text(droite)
+    texte.append("\n")
+    if etat.aide:
+        return texte.append(" " + etat.aide, style=couleur("accent"))
+    if model.alerts and obs is not None:
+        alerte = model.alerts[0]
+        texte.append(" ✓ ", style=f"{couleur('fond')} on {couleur('succes')}")
+        texte.append(f" {alerte.text}", style=couleur("succes"))
+        age = f"il y a {duration_text(obs.tick - alerte.tick)}"
+        texte.append(" " * max(largeur - len(texte.plain.split(chr(10))[-1]) - len(age) - 1, 1))
+        return texte.append(age, style=couleur("texte_attenue"))
+    en_cours = current(model)
+    texte.append(" i ", style=f"{couleur('fond')} on {couleur('accent')}")
+    texte.append(f" {en_cours.title}", style=couleur("texte"))
+    if en_cours.detail:
+        texte.append(f" · {en_cours.detail}", style=couleur("texte_attenue"))
+    if en_cours.ticks is not None:
+        texte.append(f" · {duration_text(en_cours.ticks)}", style=couleur("texte_attenue"))
+    return texte
+
+
+def texte_actions(
+    actions: tuple[tuple[str, str], ...], nouveau: frozenset[str], largeur: int
+) -> Text:
+    """La barre des actions, sur deux lignes : chaque touche sur fond `accent`, puis ce qu'elle
+    fait ; une action qui vient de devenir possible est précédée de la puce jaune « NOUVEAU »
+    (niveau 2 de J1, Technical Plan, point 7)."""
+    texte = Text()
+    ligne = 0
+    for touche, libelle in actions:
+        morceau = Text()
+        if touche in nouveau:
+            morceau.append("NOUVEAU ", style=f"bold {couleur('vaisseau')}")
+            morceau.append(f" {touche} ", style=f"{couleur('fond')} on {couleur('vaisseau')}")
+            morceau.append(f" {libelle}", style=f"bold {couleur('vaisseau')}")
+        else:
+            morceau.append(f" {touche} ", style=f"{couleur('fond')} on {couleur('accent')}")
+            morceau.append(f" {libelle}", style=couleur("texte"))
+        morceau.append("   ")
+        if ligne + len(morceau) > largeur and ligne:
+            texte.append("\n")
+            ligne = 0
+        texte.append_text(morceau)
+        ligne += len(morceau)
+    return texte
 
 
 def texte_aide(model: ClientModel, dev: bool) -> Text:
@@ -387,13 +458,26 @@ def texte_aide(model: ClientModel, dev: bool) -> Text:
 
 
 class Cadre(Static):
-    """Un cadre de texte, sans balisage, qui ne prend pas le focus."""
+    """Un cadre de texte, sans balisage, qui ne prend pas le focus. `NOM` est l'identifiant de
+    son widget, et son nom dans `layout.SCREENS`."""
 
     can_focus = False
+    NOM = ""
+    TITRE = ""
 
-    def __init__(self, titre: str, ident: str) -> None:
-        super().__init__(ATTENTE, markup=False, id=ident)
-        self.border_title = titre
+    def __init__(self) -> None:
+        super().__init__(ATTENTE, markup=False, id=self.NOM)
+        self.border_title = self.TITRE
+
+    def titre(self, etat: Etat) -> str:
+        return self.TITRE
+
+    def texte(self, etat: Etat) -> Text:
+        raise NotImplementedError
+
+    def montrer(self, etat: Etat) -> None:
+        self.border_title = self.titre(etat)
+        self.update(self.texte(etat))
 
 
 class MapCanvas(Widget):
@@ -559,9 +643,10 @@ class CadreCarte(Vertical):
     """Le cadre de la carte : l'en-tête, le canevas et la légende."""
 
     can_focus = False
+    NOM = "carte"
 
     def __init__(self) -> None:
-        super().__init__(id="carte")
+        super().__init__(id=self.NOM)
         self.border_title = "Carte"
         self.model: ClientModel | None = None
 
@@ -570,11 +655,14 @@ class CadreCarte(Vertical):
         yield MapCanvas()
         yield Static(texte_legende_carte(), markup=False, id="carte-legende")
 
-    def montrer(self, model: ClientModel) -> None:
-        self.model = model
+    def montrer(self, etat: Etat) -> None:
+        self.model = etat.model
+        obs = etat.model.observation
+        self.border_title = "Carte" if obs is None else f"Carte · {len(obs.systems)} systèmes"
         canevas = self.query_one(MapCanvas)
-        canevas.montrer(model)
-        self.query_one("#carte-entete", Static).update(texte_entete_carte(model, canevas.vue))
+        canevas.montrer(etat.model)
+        entete = texte_entete_carte(etat.model, canevas.vue)
+        self.query_one("#carte-entete", Static).update(entete)
 
     def on_map_canvas_vue(self, message: MapCanvas.Vue) -> None:
         if self.model is not None:
@@ -593,53 +681,43 @@ class Bulle(Static):
 
 
 class CadreEnCours(Cadre):
-    def __init__(self) -> None:
-        super().__init__("En cours", "en-cours")
+    NOM = "en-cours"
+    TITRE = "En cours"
 
-    def montrer(self, model: ClientModel) -> None:
-        self.update(texte_en_cours(model))
+    def texte(self, etat: Etat) -> Text:
+        return texte_en_cours(etat.model)
 
 
 class CadreVaisseau(Cadre):
-    def __init__(self) -> None:
-        super().__init__("Vaisseau", "vaisseau")
+    NOM = "vaisseau"
+    TITRE = "Vaisseau"
 
-    def montrer(self, model: ClientModel) -> None:
-        self.update(texte_vaisseau(model))
+    def texte(self, etat: Etat) -> Text:
+        return texte_vaisseau(etat.model)
 
 
-class CadreStations(VerticalScroll):
-    """Les prix et les gisements ; le cadre défile quand son contenu dépasse sa hauteur."""
+class CadreStations(Cadre):
+    """Les stations, de la plus proche ; pendant le choix d'une destination, la liste des
+    destinations prend sa place."""
 
-    can_focus = False
+    NOM = "stations"
+    TITRE = "Stations, de la plus proche"
 
-    def __init__(self) -> None:
-        super().__init__(id="stations")
-        self.border_title = "Stations"
+    def titre(self, etat: Etat) -> str:
+        return "Destinations" if etat.saisie == "destination" else self.TITRE
 
-    def compose(self) -> ComposeResult:
-        yield Static(ATTENTE, markup=False, id="stations-texte")
-
-    def montrer(self, model: ClientModel) -> None:
-        self.query_one("#stations-texte", Static).update(texte_stations(model))
+    def texte(self, etat: Etat) -> Text:
+        if etat.saisie == "destination":
+            return texte_destinations(etat.model, etat.choix, self.content_region.height)
+        return texte_stations(etat)
 
 
 class CadreHistorique(Cadre):
-    def __init__(self) -> None:
-        super().__init__("Historique", "historique")
+    NOM = "historique"
+    TITRE = "Historique"
 
-    def montrer(self, model: ClientModel) -> None:
-        self.update(texte_historique(model))
-
-
-class CadreDestinations(Cadre):
-    """La liste des destinations, à la place du cadre Stations pendant la saisie."""
-
-    def __init__(self) -> None:
-        super().__init__("Destinations", "destinations")
-
-    def montrer(self, model: ClientModel, choix: int) -> None:
-        self.update(texte_destinations(model, choix, self.content_region.height))
+    def texte(self, etat: Etat) -> Text:
+        return texte_historique(etat.model)
 
 
 class BarreEtat(Static):
@@ -648,8 +726,8 @@ class BarreEtat(Static):
     def __init__(self) -> None:
         super().__init__("", markup=False, id="barre")
 
-    def montrer(self, model: ClientModel, vitesse: str | None, aide: str, onglet: str) -> None:
-        self.update(texte_barre(model, vitesse, aide, onglet))
+    def montrer(self, etat: Etat) -> None:
+        self.update(texte_barre(etat, self.size.width or 120))
 
 
 class BarreTouches(Static):
@@ -658,8 +736,8 @@ class BarreTouches(Static):
     def __init__(self) -> None:
         super().__init__("", markup=False, id="touches")
 
-    def montrer(self, saisie: str | None, aide_ouverte: bool, onglet: str) -> None:
-        self.update(texte_touches(saisie, aide_ouverte, onglet))
+    def montrer(self, actions: tuple[tuple[str, str], ...], nouveau: frozenset[str]) -> None:
+        self.update(texte_actions(actions, nouveau, self.size.width or 120))
 
 
 class CadreAide(VerticalScroll):
