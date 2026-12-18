@@ -1,7 +1,7 @@
 """La fenêtre d'analyse des prix, par-dessus l'onglet Marché.
 
-Document : docs/designs/niveau-2-j1-commerce.md, Technical Plan, point 7, et plan détaillé, point 8
-(maquette : docs/designs/maquettes/analyse-j1.png).
+Document : docs/designs/niveau-2-j1-commerce.md, Technical Plan, point 7, et plan détaillé, points 8
+et 8 octies (maquette : docs/designs/maquettes/analyse-j1.png).
 """
 
 from dataclasses import dataclass
@@ -13,11 +13,11 @@ from fourx.clients.chart import (
     Grille,
     candles,
     change_percent,
-    deliveries,
     gap,
     lines,
     moving_average,
     scale,
+    volumes,
 )
 from fourx.clients.frames import ATTENTE, couleur
 from fourx.clients.market import books_for
@@ -105,7 +105,7 @@ def _entete(
 def _graphique(
     analyse: Analysis, prix_par_station: dict[int, tuple[Slice, ...]]
 ) -> tuple[Grille, dict[int, int], str]:
-    """Les cases du graphique, les valeurs de son axe, et les livraisons à la station choisie."""
+    """Les cases du graphique, les valeurs de son axe, et les échanges à la station choisie."""
     stations = list(prix_par_station)
     rang = stations.index(analyse.station_id)
     tranches = prix_par_station[analyse.station_id]
@@ -135,11 +135,11 @@ def _graphique(
         toutes = [(couleur_choisie, derniers), *autres]
         echelle = scale([v for _, valeurs in toutes for v in valeurs], LARGEUR, HAUTEUR, slots)
         cases = lines(toutes, echelle, True)
-    return cases, echelle.marks(), deliveries(tranches, echelle)
+    return cases, echelle.marks(), volumes(tranches, echelle)
 
 
 def texte_analyse(model: ClientModel, analyse: Analysis, item_id: int) -> Text:
-    """La fenêtre : les stations, les périodes, le graphique, les livraisons, puis le plus bas, la
+    """La fenêtre : les stations, les périodes, le graphique, les échanges, puis le plus bas, la
     moyenne et le plus haut de la station choisie."""
     obs = model.observation
     if obs is None or not obs.own_ships:
@@ -151,7 +151,7 @@ def texte_analyse(model: ClientModel, analyse: Analysis, item_id: int) -> Text:
     }
     texte = Text()
     _entete(texte, model, analyse, prix_par_station)
-    cases, axe, livraisons = _graphique(analyse, prix_par_station)
+    cases, axe, echanges = _graphique(analyse, prix_par_station)
     for ligne, rangee in enumerate(cases):
         valeur = prix(axe[ligne]) if ligne in axe else ""
         texte.append(f"{valeur:>{LARGEUR_AXE - 2}}  ", attenue)
@@ -159,7 +159,7 @@ def texte_analyse(model: ClientModel, analyse: Analysis, item_id: int) -> Text:
             texte.append(case.char, f"{couleur(case.fg)} on {couleur(case.bg)}")
         texte.append("\n")
     cle = obs.public_tunables.items[item_id - 1].key
-    texte.append("livré   ", attenue).append(livraisons, couleur(role_objet(cle)))
+    texte.append("échangé ", attenue).append(echanges, couleur(role_objet(cle)))
     debut, milieu = DEBUTS[analyse.period]
     reste = LARGEUR - len(debut) - len("maintenant")
     texte.append(f"\n{'':{LARGEUR_AXE}}{debut}{milieu:^{reste}}maintenant\n\n", attenue)

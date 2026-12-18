@@ -9,11 +9,11 @@ from fourx.clients.chart import (
     Scale,
     candles,
     change_percent,
-    deliveries,
     gap,
     lines,
     moving_average,
     scale,
+    volumes,
 )
 from fourx.clients.price_history import Slice
 
@@ -76,18 +76,18 @@ def test_un_seul_prix_est_un_point() -> None:
 
 def test_les_bougies() -> None:
     echelle = Scale(0, 400, 2, 4, 4)
-    monte = Slice(first=100, high=400, low=0, last=300, delivered=0)
-    baisse = Slice(first=300, high=300, low=100, last=100, delivered=0)
+    monte = Slice(first=100, high=400, low=0, last=300, traded=0)
+    baisse = Slice(first=300, high=300, low=100, last=100, traded=0)
     grille = candles((monte, monte, baisse, baisse), echelle)
     assert chars(grille) == ["██", "██", "██", "│┈"]
     assert grille[0][0].fg == "succes" and grille[1][1].fg == "alerte"
 
 
-def test_les_livraisons() -> None:
+def test_les_quantites_echangees() -> None:
     echelle = Scale(0, 100, 4, 1, 4)
-    livre = (Slice(1, 1, 1, 1, 0), Slice(1, 1, 1, 1, 8), Slice(1, 1, 1, 1, 1), Slice(1, 1, 1, 1, 3))
-    assert deliveries(livre, echelle) == " █▁▃"
-    assert deliveries(plat(1, 1), echelle) == "    "
+    echanges = tuple(Slice(1, 1, 1, 1, q) for q in (0, 8, 1, 3))
+    assert volumes(echanges, echelle) == " █▁▃"
+    assert volumes(plat(1, 1), echelle) == "    "
 
 
 def test_moyennes_entieres_et_variations_sur_toute_la_periode() -> None:
@@ -117,9 +117,9 @@ def test_le_fond_commence_sous_la_courbe() -> None:
 
 def test_une_bougie_de_trois_tranches() -> None:
     tranches = (
-        Slice(first=200, high=500, low=150, last=300, delivered=0),
-        Slice(first=300, high=700, low=300, last=650, delivered=0),
-        Slice(first=650, high=650, low=500, last=600, delivered=0),
+        Slice(first=200, high=500, low=150, last=300, traded=0),
+        Slice(first=300, high=700, low=300, last=650, traded=0),
+        Slice(first=650, high=650, low=500, last=600, traded=0),
     )
     grille = candles(tranches, Scale(0, 1000, 1, 8, 3))
     # Du plus haut (700, ligne 2) au plus bas (150, ligne 6) ; le corps de 200 à 600.
@@ -129,5 +129,5 @@ def test_une_bougie_de_trois_tranches() -> None:
     assert {c.fg for rangee in egal for c in rangee} == {"succes", "trait"}
 
 
-def test_aucune_livraison_sans_historique() -> None:
-    assert deliveries((), Scale(0, 100, 3, 1, 4)) == "   "
+def test_aucun_echange_sans_historique() -> None:
+    assert volumes((), Scale(0, 100, 3, 1, 4)) == "   "
