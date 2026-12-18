@@ -34,6 +34,8 @@ from fourx.tools.status import (
 
 VENTE = MOTIFS.index(Reason.ITEM_SALE)
 TAXE = MOTIFS.index(Reason.SALE_TAX)
+DOTATION = MOTIFS.index(Reason.STARTING_GRANT)
+FRAIS = MOTIFS.index(Reason.ORDER_FEE)
 
 # --- Couleurs et réglages (Technical Plan, point 8 bis, « Couleurs »)
 
@@ -89,13 +91,18 @@ def jour_long(jour: date) -> str:
     return f"{JOURS[jour.weekday()]} {quantieme(jour.day)} {MOIS[jour.month - 1]}"
 
 
-# --- Les cartes (tableau des cartes du Technical Plan, point 8 bis, qui fait foi)
+# --- Les cartes (tableau des cartes du Technical Plan, point 8 bis, qui fait foi ; plus les cartes
+# « frais d'ordre » et « dotation des PNJ », ajoutées à J1 pour les motifs nouveaux :
+# niveau-2-j1-commerce.md, point 8 sexies. Chacune a sa propre échelle : la dotation, versée une
+# fois au début de la partie, écraserait les frais sur une même figure.)
 
 SERIES: dict[str, Callable[[WindowMetrics], int | None]] = {
     "money_supply": lambda f: f.money_supply,
     "money_supply_growth": lambda f: f.money_supply_growth,
     "issued_ore_sale": lambda f: f.issued_by_reason[VENTE],
     "destroyed_sale_tax": lambda f: f.destroyed_by_reason[TAXE],
+    "issued_starting_grant": lambda f: f.issued_by_reason[DOTATION],
+    "destroyed_order_fee": lambda f: f.destroyed_by_reason[FRAIS],
     "destruction_tax_gap": lambda f: f.destruction_tax_gap,
     "velocity": lambda f: f.velocity,
     "inequality": lambda f: f.inequality,
@@ -109,6 +116,8 @@ NOMS_DES_SERIES = {
     "money_supply_growth": "croissance",
     "issued_ore_sale": "émission (vente de minerai)",
     "destroyed_sale_tax": "destruction (taxe de vente)",
+    "issued_starting_grant": "émission (dotation des PNJ)",
+    "destroyed_order_fee": "destruction (frais d'ordre)",
     "destruction_tax_gap": "écart",
     "velocity": "vitesse",
     "inequality": "inégalité",
@@ -152,6 +161,16 @@ CARTES = (
         "D'où vient l'argent, et où disparaît-il ?",
         ("issued_ore_sale", "destroyed_sale_tax"), "barres", "issued_by_reason",
         ("issued", "destroyed"), "sur la partie entière, tous motifs", MONNAIE,
+    ),
+    Carte(
+        "order_fee", "frais d'ordre",
+        "Combien d'argent les frais des ordres mis en file détruisent-ils ?",
+        ("destroyed_order_fee",), "barres", None, (), "", MONNAIE,
+    ),
+    Carte(
+        "starting_grant", "dotation des PNJ",
+        "Combien d'argent la dotation de départ des PNJ a-t-elle créé ?",
+        ("issued_starting_grant",), "barres", None, (), "", MONNAIE,
     ),
     Carte(
         "destruction_tax_gap", "écart entre la destruction et les taxes",
