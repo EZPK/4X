@@ -1,9 +1,9 @@
-"""Les graphiques de la fenêtre d'analyse : courbes, bougies, moyenne mobile, livraisons, écart.
+"""Les graphiques de la fenêtre d'analyse : courbes, bougies, moyenne mobile, échanges, écart.
 
-Document : docs/designs/niveau-2-j1-commerce.md, plan détaillé, point 8. Fonctions pures, testées
-sans Textual : elles rendent des cases, que `analysis.py` affiche. Les prix sont en centièmes. Une
-courbe finit toujours au bord droit, « maintenant » : un historique encore court laisse le début
-vide.
+Document : docs/designs/niveau-2-j1-commerce.md, plan détaillé, points 8 et 8 octies. Fonctions
+pures, testées sans Textual : elles rendent des cases, que `analysis.py` affiche. Les prix sont en
+centièmes. Une courbe finit toujours au bord droit, « maintenant » : un historique encore court
+laisse le début vide.
 """
 
 from collections.abc import Sequence
@@ -132,13 +132,13 @@ def candles(tranches: Sequence[Slice], echelle: Scale) -> Grille:
     return tuple(tuple(rangee) for rangee in grille)
 
 
-def deliveries(tranches: Sequence[Slice], echelle: Scale) -> str:
-    """La quantité livrée par colonne, en barres ; la plus grande remplit la case."""
-    livre = {
-        colonne: sum(t.delivered for t in groupe)
+def volumes(tranches: Sequence[Slice], echelle: Scale) -> str:
+    """La quantité échangée par colonne, en barres ; la plus grande remplit la case."""
+    echange = {
+        colonne: sum(t.traded for t in groupe)
         for colonne, groupe in _par_colonne(tranches, echelle).items()
     }
-    plus_grande = max(livre.values(), default=0) or 1
+    plus_grande = max(echange.values(), default=0) or 1
     return "".join(
-        NIVEAUX[-(-livre.get(colonne, 0) * 8 // plus_grande)] for colonne in range(echelle.width)
+        NIVEAUX[-(-echange.get(colonne, 0) * 8 // plus_grande)] for colonne in range(echelle.width)
     )
