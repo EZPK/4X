@@ -1340,3 +1340,51 @@ def test_entete_et_legende_de_la_carte() -> None:
         )
 
     jouer(observation((navire(system=1),)), scenario)
+
+
+# --- L'essai (docs/designs/niveau-2-j1-commerce.md, plan détaillé, point 9 bis)
+
+BANDEAU = "essai vente : Vends toute ta cargaison ici."
+
+
+async def ouvrir(app: FourxApp, scenario: Callable[[FourxApp], None]) -> None:
+    async with app.run_test(size=TAILLE) as pilot:
+        await pilot.pause()
+        scenario(app)
+
+
+def test_le_modele_transmis_garde_son_historique_et_perd_ses_alertes() -> None:
+    arrive = observation(
+        (navire(system=3),), tick=840, evenements=(evenement(Arrived(ship_id=1, system_id=3)),)
+    )
+    modele = ClientModel(ACTEUR)
+    modele.on_update(mise_a_jour(arrive))
+    prix = modele.prices
+    assert modele.alerts
+
+    def scenario(app: FourxApp) -> None:
+        assert app.model is modele
+        assert app.model.prices is prix
+        assert app.model.alerts == ()
+        assert "t840 arrivée : system_3" in texte_historique(app.model).plain
+
+    asyncio.run(ouvrir(FourxApp(ConnexionFactice(), ACTEUR, model=modele), scenario))
+
+
+def test_le_bandeau_de_l_essai_et_la_taille_du_corps() -> None:
+    def scenario(app: FourxApp) -> None:
+        assert lire(app, "#essai") == BANDEAU
+        assert place(app, "#essai") == (0, TAILLE[1] - 3, TAILLE[0], 1)
+        assert app.corps() == (TAILLE[0], TAILLE[1] - 5)
+
+    app = FourxApp(ConnexionFactice(), ACTEUR, symboles_simples=True, try_text=BANDEAU)
+    asyncio.run(ouvrir(app, scenario))
+
+
+def test_sans_essai_l_ecran_ne_change_pas() -> None:
+    def scenario(app: FourxApp) -> None:
+        assert not app.query("#essai")
+        assert app.corps() == (TAILLE[0], TAILLE[1] - 4)
+        assert app.model.alerts == ()
+
+    asyncio.run(ouvrir(FourxApp(ConnexionFactice(), ACTEUR, symboles_simples=True), scenario))

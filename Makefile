@@ -11,17 +11,21 @@
 GRAINE ?=
 DEV ?=
 OPTIONS := $(if $(GRAINE),--graine $(GRAINE)) $(if $(DEV),--dev)
+NOM ?=
+SIMPLES ?=
 
 RACINE := $(shell dirname "$$(git rev-parse --path-format=absolute --git-common-dir)")
 STABLE := $(RACINE)/.worktrees/stable
 
 .DEFAULT_GOAL := aide
-.PHONY: aide jouer stable jouer-ici tests accueil installer-accueil
+.PHONY: aide jouer stable jouer-ici essai tests accueil installer-accueil
 
 aide:
 	@echo "make jouer      lance la dernière version stable du jeu (main sur GitHub)"
 	@echo "make jouer-ici  lance la version du dossier courant (la branche en cours)"
 	@echo "make stable     met seulement à jour la version stable, sans la lancer"
+	@echo "make essai NOM=depart  lance la situation d'essai NOM (dossier courant) ;"
+	@echo "                sans NOM, liste les situations ; SIMPLES=1 sans police Nerd Font"
 	@echo "make tests      lance les tests rapides"
 	@echo "make installer-accueil  installe la construction quotidienne de la page d'accueil"
 	@echo "                (à lancer depuis la version stable, .worktrees/stable)"
@@ -44,6 +48,11 @@ jouer: stable
 
 jouer-ici:
 	uv run --locked python -m fourx $(OPTIONS)
+
+# Le vrai jeu, dans une situation préparée (docs/designs/niveau-2-j1-commerce.md, plan détaillé,
+# point 9 bis ; ADR 0017). Les parties vont dans runs-essais/.
+essai:
+	uv run --locked python -m fourx --essai $(NOM) $(if $(SIMPLES),--symboles-simples)
 
 tests:
 	uv run --locked pytest -q -m "not rejeu and not lent and not mesure"

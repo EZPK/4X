@@ -163,6 +163,13 @@ class Game:
         """Attache un client synchrone, appelé après chaque tick avec la mise à jour de l'acteur."""
         self.clients.append((actor_id, client))
 
+    def detach(self, actor_id: int) -> None:
+        """Détache les clients synchrones de l'acteur, et jette leur réponse en attente : un
+        ordre qu'ils viennent de rendre n'entre pas dans la partie
+        (docs/designs/niveau-2-j1-commerce.md, plan détaillé, point 9 bis)."""
+        self.clients = [(a, c) for a, c in self.clients if a != actor_id]
+        self._renvoyes.pop(actor_id, None)
+
     def _ordres_du_tick(self, tick: int) -> tuple[SubmittedOrder, ...]:
         administration = tuple(
             SubmittedOrder(tick=tick, sender_actor_id=None, order=o, reception_refusal=None)

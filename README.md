@@ -50,6 +50,7 @@ make jouer
 
 - `make jouer` lance la dernière version stable : l'état de la branche `main` sur GitHub. Le jeu tourne depuis un dossier de travail à part (`.worktrees/stable`), remis à jour à chaque lancement ; la branche sur laquelle on travaille n'est jamais touchée.
 - `make jouer-ici` lance la version du dossier courant.
+- `make essai NOM=<situation>` lance le vrai jeu du dossier courant dans une situation préparée : par exemple soute pleine, ou à quai avec de l'argent. Un pilote joue d'abord le personnage jusqu'à la situation, sans horloge ; puis la partie continue au clavier, en mode développement, et un bandeau rappelle ce qu'il faut essayer. `make essai` seul liste les situations. Chaque fonctionnalité qui change ce que voit ou fait le joueur ajoute sa situation (`src/fourx/tools/essai.py`). Les parties d'essai vont dans `runs-essais/`. `SIMPLES=1` remplace les icônes par des symboles ordinaires.
 - Options : `GRAINE=42` (graine du monde), `DEV=1` (mode développement : pause, accélération).
 - `make` seul affiche l'aide.
 

@@ -278,6 +278,10 @@ class ClientModel:
         self._vente_en_cours = self._numero
         return message
 
+    def clear_alerts(self) -> None:
+        """Retire toutes les alertes ; l'historique les garde."""
+        self._alertes = []
+
     def acknowledge(self) -> None:
         """Retire l'alerte la plus ancienne."""
         if self._alertes:
