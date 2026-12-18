@@ -17,6 +17,7 @@ NOMS = {
     "src/fourx/policies/scripted_miner.py": "POLICY_VERSION",
     "src/fourx/schema/events.py": "EVENT_SCHEMA_VERSION",
     "src/fourx/tools/generated_game.py": "PANEL_REVISION",
+    "src/fourx/policies/hauler.py": "HAULER_POLICY_VERSION",
 }
 # Fausse partie générée : écrit grandeurs.json avec la valeur de valeur.txt, note
 # PYTHONHASHSEED, attend que l'autre côté ait démarré (les deux parties tournent en même temps),
@@ -144,6 +145,19 @@ def test_ecart_avec_version_changee(
     branche(depot, 104, PANEL_REVISION=2)
     assert panneau_local.main(["--base", base], commandes(tmp_path, panneau_local)) == 0
     assert "- `PANEL_REVISION` : 1 → 2" in capsys.readouterr().out
+
+
+def test_ecart_avec_la_version_du_transporteur(
+    panneau_local: ModuleType,
+    depot: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Niveau 2 de J1, point 8 nonies : la cinquième version, lue des deux côtés."""
+    base = git(depot, "rev-parse", "HEAD")
+    branche(depot, 104, HAULER_POLICY_VERSION=2)
+    assert panneau_local.main(["--base", base], commandes(tmp_path, panneau_local)) == 0
+    assert "- `HAULER_POLICY_VERSION` : 1 → 2" in capsys.readouterr().out
 
 
 def test_installation_en_echec(

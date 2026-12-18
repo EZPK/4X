@@ -289,12 +289,13 @@ PANNEAU = "src/fourx/tools/generated_game.py"
 
 
 def textes(**valeurs: int) -> dict[str, str]:
-    """Les quatre fichiers des versions, aux valeurs données (0 par défaut)."""
+    """Les cinq fichiers des versions, aux valeurs données (0 par défaut)."""
     noms = {
         FICHIER_VERSION: "RULES_REVISION",
         POLITIQUE: "POLICY_VERSION",
         "src/fourx/schema/events.py": "EVENT_SCHEMA_VERSION",
         PANNEAU: "PANEL_REVISION",
+        "src/fourx/policies/hauler.py": "HAULER_POLICY_VERSION",
     }
     return {chemin: f"{nom} = {valeurs.get(nom, 0)}\n" for chemin, nom in noms.items()}
 
@@ -377,6 +378,15 @@ def test_fourchettes_inchangees_retire_l_etiquette(garde: ModuleType) -> None:
         [], [("src/fourx/tools/metrics.py", None)], evenement("", [garde.ETIQUETTE_FOURCHETTES])
     )
     assert decisions(resultat)[garde.ETIQUETTE_FOURCHETTES] == "retirer"
+
+
+def test_la_version_du_transporteur_pose_l_etiquette(garde: ModuleType) -> None:
+    """Niveau 2 de J1, point 8 nonies : la cinquième version suivie, sous son nom."""
+    resultat = garde.analyser(
+        [], [("src/a.py", None)], evenement("résumé"), textes(), textes(HAULER_POLICY_VERSION=1)
+    )
+    assert decisions(resultat)[garde.ETIQUETTE_VERSION] == "poser"
+    assert "- `HAULER_POLICY_VERSION` : 0 → 1" in resultat["description"]
 
 
 def test_principal_lit_les_dossiers_des_versions(garde: ModuleType, tmp_path: Path) -> None:

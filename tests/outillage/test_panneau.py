@@ -14,6 +14,7 @@ NOMS = {
     "src/fourx/policies/scripted_miner.py": "POLICY_VERSION",
     "src/fourx/schema/events.py": "EVENT_SCHEMA_VERSION",
     "src/fourx/tools/generated_game.py": "PANEL_REVISION",
+    "src/fourx/policies/hauler.py": "HAULER_POLICY_VERSION",
 }
 GRANDEURS = {
     "1/destroyed": 17,
@@ -40,7 +41,7 @@ def panneau(charger_script: Callable[[str], ModuleType]) -> ModuleType:
 
 
 def code(dossier: Path, **valeurs: int | None) -> Path:
-    """Une racine de code avec les quatre fichiers des versions ; `None` omet la constante."""
+    """Une racine de code avec les cinq fichiers des versions ; `None` omet la constante."""
     for chemin, nom in NOMS.items():
         fichier = dossier / chemin
         fichier.parent.mkdir(parents=True, exist_ok=True)
@@ -170,6 +171,19 @@ def test_version_changee_sans_ecart(
     resultat, sortie, _ = lancer(panneau, tmp_path, capsys, versions_branche={"POLICY_VERSION": 3})
     assert resultat == 0
     assert "- `POLICY_VERSION` : 1 → 3" in sortie
+
+
+def test_la_version_du_transporteur_annonce_l_ecart(
+    panneau: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Niveau 2 de J1, point 8 nonies : la cinquième version suivie suffit à annoncer un écart."""
+    branche = GRANDEURS | {"partie/money_supply": 300}
+    resultat, sortie, _ = lancer(
+        panneau, tmp_path, capsys, branche, versions_branche={"HAULER_POLICY_VERSION": 2}
+    )
+    assert resultat == 0
+    assert "- `HAULER_POLICY_VERSION` : 1 → 2" in sortie
+    assert "écart annoncé" in sortie
 
 
 @pytest.mark.parametrize("versions", [{}, {"PANEL_REVISION": 2}])
