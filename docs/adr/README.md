@@ -36,3 +36,4 @@ Fichier `docs/adr/NNNN-titre-court.md` :
 0014 — Chaque mécanique arrive avec un PNJ qui la joue — acceptée
 0015 — La conservation des ordres et les calculs du marché — acceptée
 0016 — Les jalons de jeu J2 à J4 — acceptée
+0017 — Chaque fonctionnalité s'essaie dans le vrai jeu, préparé, avant sa conception et avant sa fusion — acceptée

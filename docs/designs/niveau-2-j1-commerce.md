@@ -1296,6 +1296,54 @@ Ouverte dès la fusion du point 8 sexies, quand `hauler.py` existe sur `main` : 
 
 ### Palier 4 : fin du jalon
 
+#### 9 bis (ADR 0017). Action : l'outil d'essai
+
+Pull request de fonctionnalité, sans scénario : elle n'ajoute aucune règle du jeu. Elle s'ouvre après la fusion de la pull request protégée qui accepte l'[ADR 0017](../adr/0017-essai-de-chaque-fonctionnalite.md).
+
+- `src/fourx/tools/essai.py` (Create) : l'outil d'essai, qui lance le vrai jeu dans une situation préparée.
+  - `Situation` (dataclass figée) :
+    - `name` : nom court, en français, sans espace, par exemple `soute-pleine` ;
+    - `seed` : graine du monde ;
+    - `pilot` : fabrique d'un client synchrone (`SyncClient`) qui joue le personnage humain pendant la préparation. Il reçoit chaque mise à jour, rend ses ordres, et dit quand la situation est atteinte ;
+    - `max_ticks` : plafond de la préparation ;
+    - `try_text` : ce qu'il faut essayer, une ou deux phrases.
+  - `SITUATIONS` : le registre des situations, par nom. Chaque pull request de fonctionnalité qui change ce que voit ou fait le joueur y ajoute la sienne (ADR 0017).
+  - Préparation :
+    - le serveur en mémoire (`Game`) crée le personnage humain et les PNJ comme `fourx.__main__` ;
+    - les PNJ sont attachés en clients synchrones, par `NpcHost`, pour toute la partie ;
+    - le pilote est attaché au personnage humain, et `advance(1)` joue un tick à la fois, sans horloge, jusqu'à ce que le pilote dise que la situation est atteinte.
+    - Si le plafond est atteint avant, l'outil s'arrête avec un message qui nomme la situation : la situation ne vaut plus pour les règles actuelles.
+  - Jeu : le pilote est détaché ; le client Textual se connecte au personnage humain et la partie continue avec l'horloge, en mode développement.
+    - Le client reçoit les observations de la préparation, pour que l'historique des prix couvre la préparation.
+    - Le bandeau d'essai affiche le nom de la situation et `try_text`.
+  - `main()` :
+    - `python -m fourx.tools.essai <nom> [--symboles-simples]` ;
+    - sans nom, ou avec un nom inconnu, la commande liste les situations et leur `try_text`, puis s'arrête ;
+    - les parties d'essai sont écrites dans `runs/essais/`.
+- `src/fourx/server/game.py` (Modify) : `detach(actor_id)` retire le client synchrone de l'acteur.
+- `src/fourx/clients/textual_app.py`, `model.py` (Modify) :
+  - `FourxApp` accepte des observations de départ, que le modèle enregistre dans l'ordre, et un texte d'essai, affiché dans un bandeau d'une ligne au-dessus de la barre du bas ;
+  - sans ces arguments, rien ne change.
+- `Makefile` (Modify) : `make essai NOM=<situation>` lance `uv run --locked python -m fourx.tools.essai $(NOM) $(OPTIONS)` dans le dossier courant. `make aide` cite la commande.
+- `README.md` (Modify) : la commande `make essai` et le rôle des situations.
+- Situations de la session de test du point 9, une par essai de la liste courte :
+  - `depart` : rien n'est préparé ;
+  - `minage` : le vaisseau mine dans un système à gisement ;
+  - `soute-pleine` : la soute est pleine, le vaisseau est désamarré, loin des stations ;
+  - `vente` : soute pleine, à quai dans la station qui paie le mieux ;
+  - `ordre-en-file` : à quai, avec une cargaison et de l'argent pour les frais ;
+  - `achat-revente` : à quai, avec de l'argent, sans cargaison ;
+  - `prix` : à quai, après plus d'un jour d'historique des prix.
+- `tests/tools/test_essai.py` (Create) :
+  - chaque situation est atteinte avant son plafond, et son état vérifie ce qu'elle annonce (à quai, soute pleine, argent) ;
+  - la liste sans nom ;
+  - le refus d'un nom inconnu ;
+  - le bandeau ;
+  - le détachement du pilote ;
+  - les observations de départ.
+  Les situations longues (`prix`) sont marquées `lent`.
+- `tests/server/test_partie.py`, `tests/clients/test_textual_app.py` (Modify) : `detach`, les observations de départ, le bandeau d'essai.
+
 #### 9. Action : partie d'essai et livraison
 
 - Le propriétaire joue au moins 20 000 ticks et dit s'il sait où vendre, et pourquoi (objectif 10).
@@ -1307,6 +1355,7 @@ Ouverte dès la fusion du point 8 sexies, quand `hauler.py` existe sur `main` : 
 **(amendement 1, précisé)**
 
 - Le propriétaire joue au moins 20 000 ticks. Il dit savoir où vendre et pourquoi, savoir passer un ordre de marché, le suivre et l'annuler (objectif 10).
+- (ADR 0017) Une session de test précède la partie : une liste courte d'essais, chacun lancé par `make essai` dans sa situation (point 9 bis), avec une ou deux questions de ressenti. Les réponses sont notées pendant la session, puis un bilan propose la suite.
 - Remplace la phrase précédente : `compat_j1.py` est retiré par les premières pull requests de tests du prochain amendement de J1, ou de J2 s'il vient avant : la protégée d'abord, puis celle de scénarios.
 
 --------------------------------------------------------------------------------
