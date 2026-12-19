@@ -87,6 +87,7 @@ PALIERS = (1, 10, 100)
 TAILLE_MINIMALE = (120, 36)
 TAILLE_AIDE = (90, 28)
 HAUT_ET_BAS = 4  # la barre d'état (2 lignes) et la barre des actions (2 lignes)
+BANDEAU_ESSAI = 1  # le bandeau de l'essai, entre le corps et la barre des actions
 QUITTER = "Quitter termine la partie (pas de reprise avant M5). Entrée pour confirmer."
 AIDE_OUVERTE = "aide ouverte : Entrée, Échap ou h pour la fermer · ↑ ↓ pour la faire défiler"
 AIDE_LISTE = "destination : ↑ ↓ choisir · Entrée confirmer · Échap annuler"
@@ -173,6 +174,7 @@ def feuille_de_style() -> str:
         border-title-color: {p["vaisseau"]};
     }}
     #touches {{ height: 2; background: {p["fond"]}; color: {p["texte"]}; }}
+    #essai {{ height: {BANDEAU_ESSAI}; background: {p["cadre"]}; color: {p["accent"]}; }}
     #aide, #ombre {{
         position: absolute;
         width: {TAILLE_AIDE[0]};
@@ -216,11 +218,21 @@ class FourxApp(App[None]):
         actor_id: int,
         set_speed: Callable[[int | None], None] | None = None,
         symboles_simples: bool = False,
+        model: ClientModel | None = None,
+        try_text: str | None = None,
     ) -> None:
+        """`model` : le modèle de la préparation d'un essai, gardé tel quel, sans ses alertes ;
+        `try_text` : le texte du bandeau de l'essai (docs/designs/niveau-2-j1-commerce.md, plan
+        détaillé, point 9 bis)."""
         super().__init__()
         choisir_symboles(symboles_simples)
         self.connection = connection
-        self.model = ClientModel(actor_id)
+        if model is None:
+            model = ClientModel(actor_id)
+        else:
+            model.clear_alerts()
+        self.model = model
+        self.try_text = try_text
         self.etat = Etat(model=self.model)
         self.set_speed = set_speed
         self.analyse = Analysis(station_id=1)
@@ -263,6 +275,8 @@ class FourxApp(App[None]):
             with Container(id="corps"):
                 for fabrique in CADRES.values():
                     yield fabrique()
+            if self.try_text is not None:
+                yield Static(self.try_text, markup=False, id="essai")
             yield BarreTouches()
         yield Static("", id="ombre")
         yield CadreAnalyse()
@@ -339,7 +353,8 @@ class FourxApp(App[None]):
     def corps(self) -> tuple[int, int]:
         """La taille du corps de l'écran, entre la barre d'état et la barre des actions."""
         largeur, hauteur = self.taille
-        return largeur, max(hauteur - HAUT_ET_BAS, 0)
+        bandeau = 0 if self.try_text is None else BANDEAU_ESSAI
+        return largeur, max(hauteur - HAUT_ET_BAS - bandeau, 0)
 
     def disposer(self) -> None:
         """Montre les cadres de l'écran courant, à leur place, et cache les autres."""

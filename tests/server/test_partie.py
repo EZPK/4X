@@ -533,3 +533,40 @@ def test_les_carnets_sont_calcules_une_fois_par_tick_pour_tous_les_acteurs(
     assert len(appels) == 2
     assert connexion.mises_a_jour.qsize() == 2
     assert len(client.mises_a_jour) == 2
+
+
+class Insistant:
+    """Client synchrone qui rend un ordre à chaque mise à jour."""
+
+    def __init__(self, actor_id: int) -> None:
+        self.actor_id = actor_id
+        self.mises_a_jour = 0
+
+    def on_update(self, update: TickUpdate) -> SubmitOrders | None:
+        self.mises_a_jour += 1
+        ordre = Order(
+            actor_id=self.actor_id,
+            number=self.mises_a_jour,
+            category=OrderCategory.PLAYER,
+            policy_id=None,
+            policy_version=None,
+            command=Move(ship_id=1, target_system_id=2),
+        )
+        return SubmitOrders(protocol_version=PROTOCOL_VERSION, orders=(ordre,))
+
+
+def test_detach_jette_l_ordre_en_attente_et_les_mises_a_jour(jeu: Game) -> None:
+    """docs/designs/niveau-2-j1-commerce.md, plan détaillé, point 9 bis : l'ordre rendu par un
+    client détaché n'entre pas, et le client ne reçoit plus de mise à jour."""
+    acteur = jeu.create_character(ActorKind.HUMAN)
+    client = Insistant(acteur)
+    jeu.attach(acteur, client)
+    jeu.advance(1)
+    jeu.detach(acteur)
+    jeu.advance(2)
+    assert client.mises_a_jour == 1
+    assert jeu.clients == []
+    du_client = [
+        s for ordres in journal(jeu).orders_by_tick() for s in ordres if s.sender_actor_id == acteur
+    ]
+    assert du_client == []
