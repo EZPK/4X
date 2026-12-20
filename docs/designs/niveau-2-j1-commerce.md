@@ -410,6 +410,8 @@ Deux politiques, chacune dans `policies`. Chaque PNJ suit l'une d'elles. Le nomb
 
 ### 7. L'écran
 
+> **Depuis l'[ADR 0018](../adr/0018-circuit-allege-de-l-interface.md) (2026-12-20) :** la présentation (disposition, cadres, onglets, couleurs, icônes, textes, touches, souris, aide) est fixée par la charte de l'interface, `docs/interface/charte.md`, et change par le circuit allégé des changements d'interface (§10 du niveau 1). Tant que la charte n'est pas fusionnée, ce point fait foi pour la présentation. Ensuite, ses phrases sur la présentation, et les maquettes de `docs/designs/maquettes/`, deviennent de l'historique et ne font plus foi. Le reste (le protocole, le déterminisme, les dépendances, ce que le joueur peut faire et savoir) reste en vigueur.
+
 Maquettes validées par le propriétaire le 2026-12-04 : [le marché](./maquettes/marche-j1.png) et [la fenêtre d'analyse](./maquettes/analyse-j1.png). Leurs chiffres sont des exemples, calculés avec d'anciens réglages.
 
 - **Deux onglets :** `1` pour la carte, `2` pour le marché. La fenêtre d'analyse s'ouvre depuis le marché avec `g`.

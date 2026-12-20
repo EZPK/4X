@@ -2,7 +2,7 @@
 
 - **Numéro :** 0017
 - **Titre :** Chaque fonctionnalité s'essaie dans le vrai jeu, préparé, avant sa conception et avant sa fusion
-- **Statut :** acceptée
+- **Statut :** acceptée ; complétée par l'[ADR 0018](0018-circuit-allege-de-l-interface.md) pour les changements d'interface
 - **Date :** 2026-12-18 ; acceptée le même jour par le propriétaire
 - **Décideur :** le propriétaire
 - **Contexte :**
