@@ -9,6 +9,7 @@ sortie (`-s`), pour le compte rendu de M1.
 
 import math
 
+import msgspec
 import pytest
 
 from fourx.clients.force_layout import (
@@ -193,6 +194,22 @@ def test_meme_resultat_a_chaque_appel_et_disposition_valide() -> None:
 def test_disposition_d_une_chaine_et_d_un_systeme_seul() -> None:
     verifier(force_layout(chaine(12)), chaine(12))
     assert force_layout((SystemView(1, ()),)) == {1: pytest.approx(((X0 + X1) / 2, (Y0 + Y1) / 2))}
+
+
+def test_disposition_du_monde_a_12_systemes_de_la_graine_1() -> None:
+    """Reprend le scénario « La disposition de la carte… » de `ecrans.feature`, que retire une
+    pull request de scénarios (docs/adr/0018-circuit-allege-de-l-interface.md, transition) : les
+    réglages de test à 12 systèmes, graine 1, les systèmes de l'observation ; chaque système placé
+    une fois, toute sa boîte dans le carré, sans recouvrement des boîtes de `force_layout`, et deux
+    appels qui donnent la même disposition. Le prix fixe des scénarios ne change pas le graphe."""
+    reglages = msgspec.structs.replace(
+        load_tunables(), jump_ticks=5, mining_rate=10, systems_min=12, systems_max=12
+    )
+    systemes = observe(world.generate(1, reglages), 1, reglages).systems
+    assert len(systemes) == 12
+    positions = force_layout(systemes)
+    assert positions == force_layout(systemes)
+    verifier(positions, systemes)
 
 
 def croisements(systemes: tuple[SystemView, ...], positions: Positions) -> int:
