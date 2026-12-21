@@ -17,7 +17,8 @@ from tests.clients.test_market import marche
 from tests.clients.test_market_view import ordre
 from tests.clients.test_textual_app import ConnexionFactice, jouer
 
-CAPTURES = Path(__file__).resolve().parents[2] / "docs" / "interface" / "captures"
+RACINE = Path(__file__).resolve().parents[2]
+CAPTURES = RACINE / "docs" / "interface" / "captures"
 TOUCHES = {
     "carte": ("1",),
     "marche": ("2",),
@@ -28,6 +29,10 @@ TOUCHES = {
 ESSAIS, ATTENTE_S = 40, 0.05
 
 
+@pytest.mark.skipif(
+    RACINE.name == "mutants",
+    reason="la copie du dépôt où mutmut lance les tests ne contient pas docs/",
+)
 @pytest.mark.parametrize("ecran", list(TOUCHES))
 def test_la_capture_de_reference_est_a_jour(ecran: str) -> None:
     fichier = CAPTURES / f"{ecran}.svg"
