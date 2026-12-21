@@ -2,8 +2,10 @@
 
 Document : docs/designs/niveau-2-m1-noyau.md, plan détaillé, points 23 ter et 23 octies ;
 Technical Plan, point 7 bis (modèle client, refus en français, alertes, durées), point 7 ter
-(disposition de la carte, aide, historique typé) et point 13 (interfaces de `clients/model.py`,
-`clients/texts.py`, `clients/force_layout.py`).
+(aide, historique typé) et point 13 (interfaces de `clients/model.py` et `clients/texts.py`).
+La disposition de la carte n'a plus de scénario (docs/adr/0018-circuit-allege-de-l-interface.md) :
+`test_disposition_du_monde_a_12_systemes_de_la_graine_1`, dans
+`tests/clients/test_force_layout.py`, la vérifie.
 
 Chemin protégé. Les étapes sont écrites avant le code : elles n'importent le code de `fourx`
 qu'à l'intérieur des fonctions. Elles réutilisent le serveur en mémoire et les étapes de
@@ -25,12 +27,6 @@ Conventions que ces étapes figent :
 - `Alert.text` vaut « arrivée : system_k » ou « fin de minage : ore_x q/capacité » ;
 - `history` est un tuple de `HistoryEntry(tick, kind, text)` ; un refus traduit y entre avec le
   type `HistoryKind.REFUSAL`, et son texte contient celui de `refusal_text` ;
-- `force_layout(observation.systems)` rend un dictionnaire {système : (x, y)}, axe des y vers le
-  bas ; la position d'un système est le coin en haut à gauche de son cadre, et sa boîte va de
-  là vers la droite (7,5 cases d'une carte de 70) et vers le bas (5,5 lignes d'une carte de 23) ;
-  deux boîtes se recouvrent si leurs écarts sur les deux axes sont tous deux inférieurs à leurs
-  dimensions, moins 1e-9 (deux boîtes qui se touchent, à l'arrondi des flottants près, ne se
-  recouvrent pas) ; la même tolérance vaut pour « dans le carré » ;
 - `help_pages(observation, dev)` rend des lignes ; celle du minage commence par « 1. Miner », celle
   du transport par « 2. Transporter » ;
 - le refus sur un gisement vide se joue sur les réglages de test « aux gisements vides »
@@ -254,39 +250,7 @@ def aucune_alerte_de_minage(serveur: Serveur) -> None:
     assert alertes(serveur, "MINING_ENDED") == []
 
 
-# La boîte d'un système : 7,5 × 5,5 cases de la plus petite carte (70 × 23), vers la droite
-# et vers le bas.
-LARGEUR_BOITE = 7.5 / 70
-HAUTEUR_BOITE = 5.5 / 23
-TOLERANCE = 1e-9
-
-
 # --- Alors (amendement 2)
-
-
-@then(
-    "la disposition des systèmes de l'observation place chaque système une fois, dans le carré, "
-    "sans recouvrement des boîtes, et deux appels donnent la même"
-)
-def disposition(serveur: Serveur) -> None:
-    force_layout = importer("fourx.clients.force_layout")
-    systemes = serveur.derniere("propriétaire").systems
-    assert len(systemes) == 12, len(systemes)
-    positions = force_layout.force_layout(systemes)
-    assert positions == force_layout.force_layout(systemes)
-    assert sorted(positions) == sorted(s.id for s in systemes), sorted(positions)
-    for ident, (x, y) in positions.items():
-        assert -TOLERANCE <= x and x + LARGEUR_BOITE <= 1 + TOLERANCE, (ident, x, y)
-        assert -TOLERANCE <= y and y + HAUTEUR_BOITE <= 1 + TOLERANCE, (ident, x, y)
-    idents = sorted(positions)
-    for rang, a in enumerate(idents):
-        for b in idents[rang + 1 :]:
-            (xa, ya), (xb, yb) = positions[a], positions[b]
-            recouvrement = (
-                abs(xa - xb) < LARGEUR_BOITE - TOLERANCE
-                and abs(ya - yb) < HAUTEUR_BOITE - TOLERANCE
-            )
-            assert not recouvrement, (a, positions[a], b, positions[b])
 
 
 @then(

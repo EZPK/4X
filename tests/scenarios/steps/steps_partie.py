@@ -219,9 +219,7 @@ def reglages_de(nom: str) -> Any:
     if nom == "de tunables.toml":
         return reels
     changements: dict[str, int] = {"jump_ticks": 5, "mining_rate": 10}
-    if nom == "de test à 12 systèmes":
-        changements |= {"systems_min": 12, "systems_max": 12}
-    elif nom == "de test aux gisements vides":
+    if nom == "de test aux gisements vides":
         changements |= {"deposit_stock": 0}
     else:
         assert nom == "de test", nom
@@ -259,7 +257,7 @@ def monde_convient(etat: Any, condition: str) -> bool:
 @given(
     parsers.re(
         r"une partie du serveur en mémoire sur les réglages "
-        r"(?P<reglages>de test|de test à 12 systèmes|de test aux gisements vides"
+        r"(?P<reglages>de test|de test aux gisements vides"
         r"|de tunables\.toml), "
         r"(?:graine (?P<graine>\d+)|sur la première graine dont (?P<condition>.+)), sans horloge"
     )
