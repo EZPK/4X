@@ -3,7 +3,7 @@ point 7, « une liste de cadres » ; plan détaillé, point 8 septies)."""
 
 import pytest
 
-from fourx.clients.layout import SCREENS, Frame, names, place
+from fourx.clients.layout import SCREENS, ZONES, Frame, names, place
 
 CORPS = (120, 32)  # une fenêtre de 120 × 36, moins les deux barres
 
@@ -36,6 +36,12 @@ def test_les_cadres_d_un_ecran_tiennent_dans_le_corps_sans_se_chevaucher() -> No
                 siennes = {(x + i, y + j) for i in range(w) for j in range(h)}
                 assert not cases & siennes, (ecran, cadre.name)
                 cases |= siennes
+
+
+def test_les_cadres_qui_recoivent_les_touches_sont_sur_leur_ecran() -> None:
+    assert list(ZONES) == list(SCREENS)
+    for ecran, zones in ZONES.items():
+        assert zones and set(zones) <= {cadre.name for cadre in SCREENS[ecran]}, ecran
 
 
 def test_les_ecrans_et_leurs_cadres() -> None:

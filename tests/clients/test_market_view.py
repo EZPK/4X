@@ -201,7 +201,7 @@ def test_tes_ordres_ici_et_ailleurs() -> None:
             ordre(6, 1, 2, Side.SELL, 1600),
         ),
     )
-    etat = etat_de(obs, onglet="station", focus_ordres=True, ordre_choisi=1)
+    etat = etat_de(obs, onglet="station", zone="ordres-ici", ordre_choisi=1)
     assert [o.id for o in ordres_ici(etat)] == [4, 6]
     # 1200 ticks de 3 s : une heure.
     assert lignes(etat, texte_ordres_ici(etat)) == [
@@ -213,8 +213,10 @@ def test_tes_ordres_ici_et_ailleurs() -> None:
         "Ailleurs : 1 ordre",
         "  vente ore_b · station_2",
         "",
-        "Tab puis ↑ ↓ : choisir · x : annuler (frais perdus)",
+        "Suppr : annuler (frais perdus)",
     ]
+    etat.zone = "objets"  # hors du cadre actif : ni ordre choisi, ni touche
+    assert "▸" not in texte_ordres_ici(etat).plain and "Suppr" not in texte_ordres_ici(etat).plain
     rien = etat_de(marche(amarre=1), onglet="station")
     assert lignes(rien, texte_ordres_ici(rien)) == ["aucun ordre ici"]
     assert ordres_ici(etat_de(marche(), onglet="station")) == ()
@@ -224,7 +226,7 @@ def test_nouvel_ordre_d_achat_ce_qui_va_se_passer() -> None:
     etat = etat_de(marche(solde=100_000, amarre=1), onglet="station")
     etat.ordre = NouvelOrdre(item_id=2, quantity=2500, limit_price=1641)
     texte = lignes(etat, texte_nouvel_ordre(etat))
-    assert texte[0] == " acheter   vendre  "
+    assert texte[0] == "   acheter   vendre  "
     assert texte[2] == "ore_b"
     assert texte[4:6] == ["quantité", "  ◂ 2 500 ▸"]
     assert texte[7:10] == ["prix maximum", "  ◂ 16,41 ▸", "  meilleure vente 15,47"]
@@ -241,6 +243,16 @@ def test_nouvel_ordre_d_achat_ce_qui_va_se_passer() -> None:
         "→ arrive dans ton hangar",
         "  de station_1",
     ]
+
+
+def test_nouvel_ordre_marque_le_champ_a_regler_dans_le_cadre_actif() -> None:
+    etat = etat_de(marche(amarre=1), onglet="station")
+    assert not any(ligne.startswith("▸") for ligne in lignes(etat, texte_nouvel_ordre(etat)))
+    etat.zone = "nouvel-ordre"
+    for champ, debut in enumerate(("▸  acheter", "▸ ◂ 0 ▸", "▸ ◂ 10,00 ▸", "▸ ◂ 5 min")):
+        etat.champ = champ
+        marquees = [x for x in lignes(etat, texte_nouvel_ordre(etat)) if x.startswith("▸")]
+        assert len(marquees) == 1 and marquees[0].startswith(debut), marquees
 
 
 def test_nouvel_ordre_de_vente_depuis_la_soute() -> None:

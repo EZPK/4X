@@ -58,6 +58,15 @@ SCREENS: dict[str, tuple[Frame, ...]] = {
 """Les cadres de chaque écran : la carte (onglet 1), le marché consulté de loin (onglet 2), et la
 station où le vaisseau est à quai (onglet 3), avec son service Marché ou Hangar et soute."""
 
+ZONES: dict[str, tuple[str, ...]] = {
+    "carte": ("carte", "stations"),
+    "marche": ("objets", "stations-objet"),
+    "station-marche": ("objets", "nouvel-ordre", "ordres-ici"),
+    "station-hangar": ("hangar", "soute"),
+}
+"""Les cadres de chaque écran qui reçoivent les touches, dans l'ordre où Tab les parcourt ; le
+premier est actif à l'ouverture de l'écran (docs/interface/charte.md, section 4)."""
+
 
 def place(frame: Frame, width: int, height: int) -> tuple[int, int, int, int]:
     """La place d'un cadre dans un corps de `width` × `height` cases : colonne, ligne, largeur et

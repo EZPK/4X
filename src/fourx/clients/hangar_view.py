@@ -7,7 +7,16 @@ dans l'amendement 1 : le loyer de la maquette vient avec l'amendement suivant.
 
 from rich.text import Text
 
-from fourx.clients.frames import ATTENTE, Cadre, Etat, a_quai, ajouter_barre, couleur
+from fourx.clients.frames import (
+    ATTENTE,
+    Cadre,
+    Etat,
+    a_quai,
+    ajouter_barre,
+    couleur,
+    marque,
+    zone_active,
+)
 from fourx.clients.market import hangar_here
 from fourx.clients.palette import role_objet
 from fourx.clients.texts import nom_de_station, nombre, objet
@@ -19,9 +28,11 @@ COLONNES_HANGAR = (10, 10, 10)  # 32 colonnes avec la marque : le cadre « Ton h
 COLONNES_SOUTE = (8, 8, 7)  # 25 colonnes : le cadre « Ta soute »
 
 
-def _lignes(etat: Etat, quantites: tuple[int, ...], colonnes: tuple[int, int, int]) -> Text:
+def _lignes(
+    etat: Etat, cadre: str, quantites: tuple[int, ...], colonnes: tuple[int, int, int]
+) -> Text:
     """Une ligne par objet présent : objet, quantité, volume, dans des colonnes de ces largeurs ;
-    l'objet choisi est marqué."""
+    l'objet choisi est marqué dans le cadre actif, celui d'où part le transfert."""
     obs = etat.model.observation
     assert obs is not None
     objets = obs.public_tunables.items
@@ -32,8 +43,8 @@ def _lignes(etat: Etat, quantites: tuple[int, ...], colonnes: tuple[int, int, in
     presents = [(rang, q) for rang, q in enumerate(quantites, start=1) if q]
     for item_id, q in presents:
         cle = objets[item_id - 1].key
-        choisi = item_id == etat.transfert.item_id
-        texte.append("\n▸ " if choisi else "\n  ", couleur("accent"))
+        choisi = zone_active(etat) == cadre and item_id == etat.transfert.item_id
+        texte.append("\n").append(*marque(etat, cadre, choisi))
         texte.append(f"{cle:<{nom}}", couleur(role_objet(cle)))
         en_volume = nombre(q * objets[item_id - 1].volume)
         texte.append(f"{nombre(q):>{quantite}}{en_volume:>{volume}}", couleur("texte"))
@@ -47,7 +58,7 @@ def texte_hangar(etat: Etat) -> Text:
     if obs is None or a_quai(etat.model) is None:
         return Text(ATTENTE)
     hangar = hangar_here(obs)
-    texte = _lignes(etat, hangar, COLONNES_HANGAR)
+    texte = _lignes(etat, "hangar", hangar, COLONNES_HANGAR)
     livre = etat.model.delivered
     if livre is not None:
         texte.append(
@@ -96,7 +107,7 @@ def texte_soute(etat: Etat) -> Text:
     navire = etat.model.vaisseau()
     if obs is None or navire is None:
         return Text(ATTENTE)
-    texte = _lignes(etat, navire.cargo, COLONNES_SOUTE)
+    texte = _lignes(etat, "soute", navire.cargo, COLONNES_SOUTE)
     charge = used_volume(navire.cargo, obs.public_tunables.items)
     texte.append("\n\n").append_text(
         amount("volume", f"{nombre(charge)} / {nombre(navire.capacity)}")

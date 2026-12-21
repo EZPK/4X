@@ -131,6 +131,11 @@ def place(app: FourxApp, ident: str) -> tuple[int, int, int, int]:
     return (region.x, region.y, region.width, region.height)
 
 
+def actifs(app: FourxApp) -> list[str]:
+    """Les cadres au bord épais : le cadre actif, ou aucun sous l'aide ou l'analyse."""
+    return [nom for nom in CADRES if app.query_one(f"#{nom}").has_class("actif")]
+
+
 def commandes(connexion: ConnexionFactice) -> list[list[Command]]:
     return [[o.command for o in m.orders] for m in connexion.soumis]
 
@@ -197,9 +202,9 @@ def test_d_ouvre_la_liste_des_destinations_et_entree_confirme() -> None:
 def test_echap_annule_la_liste_et_les_bornes_de_la_liste() -> None:
     async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
         await pilot.press("d", "up", "up")
-        assert "> system_1" in lire(app, "#stations")
+        assert "▸ system_1" in lire(app, "#stations")
         await pilot.press("down", "down", "down", "down")
-        assert "> system_3" in lire(app, "#stations")
+        assert "▸ system_3" in lire(app, "#stations")
         await pilot.press("y")
         assert AIDE_LISTE in lire(app, "#barre")
         await pilot.press("escape")
@@ -208,13 +213,15 @@ def test_echap_annule_la_liste_et_les_bornes_de_la_liste() -> None:
     assert jouer(observation((navire(system=1),)), scenario).soumis == []
 
 
-def test_tab_choisit_une_station_et_d_s_y_rend() -> None:
+def test_tab_passe_aux_stations_et_d_se_rend_a_la_choisie() -> None:
     async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
         assert lire(app, "#stations").splitlines() == [
             "▸ station_1  ici",
             "  station_2  2 sauts · 1 min",
         ]
         await pilot.press("tab")
+        assert ("↑↓", "station") in app.actions()
+        await pilot.press("down")
         assert lire(app, "#stations").splitlines()[1].startswith("▸ station_2")
         await pilot.press("d")
         assert lire(app, "#stations").startswith("system_3 : ↦  2 sauts")
@@ -363,7 +370,7 @@ def test_les_onglets_montrent_les_cadres_de_leur_ecran() -> None:
         ):
             await pilot.press(touche)
             assert visibles(app) == ouverts, touche
-        await pilot.press("2", "m", "v", "z")
+        await pilot.press("2", "m", "v", "x")
         assert AIDE_SANS_EFFET in lire(app, "#barre") and app.saisie is None
         await pilot.press("q")
         assert QUITTER in lire(app, "#barre")
@@ -404,7 +411,7 @@ def test_disposition_de_la_station() -> None:
             "ordres-ici": (54, 21, 34, 13),
             "nouvel-ordre": (89, 3, 31, 31),
         }
-        await pilot.press("h")
+        await pilot.press("s")
         assert places(app, "station-hangar") == {
             "station": (0, 2, 24, 32),
             "titre": (25, 2, 95, 1),
@@ -544,16 +551,16 @@ def test_se_desamarrer_ferme_l_onglet_de_la_station() -> None:
     jouer(marche(amarre=1), scenario)
 
 
-def test_a_quai_h_ouvre_le_hangar_et_l_aide_est_sur_point_d_interrogation() -> None:
+def test_a_quai_s_change_de_service_et_h_ouvre_l_aide() -> None:
     async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
-        assert lire(app, "#station").splitlines()[3:5] == ["▸ m Marché", "    acheter, vendre"]
-        await pilot.press("h")
+        assert lire(app, "#station").splitlines()[3:5] == ["▸ Marché", "    acheter, vendre"]
+        await pilot.press("s")
         assert app.ecran() == "station-hangar" and not app.aide_ouverte
         assert lire(app, "#titre") == "Hangar et soute · ici, tu ranges et tu charges"
-        await pilot.press("m")
+        await pilot.press("s")
         assert app.ecran() == "station-marche"
-        await pilot.press("question_mark")
-        assert app.aide_ouverte
+        await pilot.press("h")
+        assert app.aide_ouverte and actifs(app) == []
         await pilot.press("question_mark")
         assert not app.aide_ouverte
 
@@ -569,6 +576,8 @@ def test_le_marche_de_loin_consulte_sans_ordre_possible() -> None:
         assert lire(app, "#titre").startswith("Marché · tout l'univers")
         assert app.query_one("#carnet").border_title == "Carnet · ore_a · station_1"
         await pilot.press("down")
+        assert app.query_one("#carnet").border_title == "Carnet · ore_b · station_1"
+        await pilot.press("up", "tab", "down")
         assert app.query_one("#carnet").border_title == "Carnet · ore_a · station_2"
         assert app.query_one("#si-tu-vas").border_title == "Si tu vas à station_2"
         assert ("d", "aller à station_2") in app.actions()
@@ -614,7 +623,7 @@ def test_la_fenetre_d_analyse() -> None:
         for tick in range(2, 400, 50):
             await connexion.file.put(mise_a_jour(a_tick(marche(), tick)))
             await pilot.pause()
-        await pilot.press("2", "down", "g")
+        await pilot.press("2", "tab", "down", "g")
         assert app.saisie == "analyse" and app.query_one("#analyse").display
         assert place(app, "#analyse") == (16, 3, 88, 30)
         assert app.analyse.station_id == 2
@@ -655,17 +664,23 @@ def test_l_infobulle_d_un_objet() -> None:
 
 def test_acheter_puis_vendre_a_quai() -> None:
     async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
+        await pilot.press("down", "enter")
+        assert actifs(app) == ["nouvel-ordre"]
         await pilot.press("enter")
         assert "choisis d'abord une quantité" in lire(app, "#barre")
-        await pilot.press("down", "shift+right", "right", "left", "pageup")
+        await pilot.press("end")
+        assert "Fin sert à tout vendre" in lire(app, "#barre")
+        await pilot.press("shift+right", "right", "left", "down", "right")
         assert (app.etat.ordre.item_id, app.etat.ordre.quantity) == (2, 100)
-        assert "  ◂ 15,57 ▸" in lire(app, "#nouvel-ordre").splitlines()
+        assert "▸ ◂ 15,57 ▸" in lire(app, "#nouvel-ordre").splitlines()
         await pilot.press("enter")
         assert app.etat.ordre.quantity == 0  # le panneau s'efface après l'envoi
-        await pilot.press("up", "tab", "shift+right")
+        await pilot.press("shift+tab", "up", "enter", "up", "right", "down", "end")
+        assert app.etat.ordre.quantity == 30
+        await pilot.press("shift+right")
         assert app.etat.ordre.quantity == 30
         assert "tu n'en as pas plus" in lire(app, "#barre")
-        await pilot.press("pagedown", "o", "enter")
+        await pilot.press("down", "left", "down", "right", "right", "left", "enter")
 
     commandes_ = commandes(jouer(marche(cargo=(30, 0), amarre=1, solde=100_000), scenario))
     assert commandes_ == [
@@ -676,7 +691,7 @@ def test_acheter_puis_vendre_a_quai() -> None:
 
 def test_un_refus_se_lit_dans_la_barre() -> None:
     async def scenario(app: FourxApp, pilot: Pilot[None], connexion: ConnexionFactice) -> None:
-        await pilot.press("tab", "right", "enter")
+        await pilot.press("tab", "up", "right", "down", "right", "enter")
         refuse = msgspec.structs.replace(
             marche(cargo=(30, 0), amarre=1, solde=100),
             results=(resultat(1, RefusalCode.QUANTITY_EXCEEDS_CARGO),),
@@ -692,46 +707,79 @@ def test_un_refus_se_lit_dans_la_barre() -> None:
 
 def test_echap_efface_et_pas_d_ordre_sans_argent() -> None:
     async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
-        await pilot.press("down", "shift+right", "pageup", "escape")
+        await pilot.press("down", "enter", "shift+right", "down", "right")
+        prix = app.etat.ordre.limit_price
+        assert prix is not None
+        await pilot.press("escape")
+        assert actifs(app) == ["objets"]
         assert (app.etat.ordre.quantity, app.etat.ordre.limit_price) == (0, None)
-        await pilot.press("right", "enter")
+        await pilot.press("enter", "right", "enter")
         assert "pas assez d'argent pour cet ordre" in lire(app, "#barre")
         # Une vente qui entre en file paie ses frais avant de rapporter quoi que ce soit.
-        await pilot.press("up", "tab", "right", "pageup", "pageup", "pageup", "pageup", "enter")
+        await pilot.press("escape", "up", "enter", "up", "right", "down", "right")
+        await pilot.press("down", "right", "right", "right", "right", "enter")
         assert "pas assez d'argent pour les frais" in lire(app, "#barre")
 
     assert jouer(marche(amarre=1, cargo=(30, 0)), scenario).soumis == []
 
 
-def test_tab_passe_aux_ordres_ici_et_x_annule_l_ordre_choisi() -> None:
+def test_suppr_annule_l_ordre_choisi_dans_son_cadre() -> None:
     obs = msgspec.structs.replace(
         marche(amarre=1),
         own_orders=(ordre(4, 1, 1, Side.BUY, 1406), ordre(6, 1, 2, Side.SELL, 1600)),
     )
 
     async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
-        await pilot.press("x")
-        assert "Tab jusqu'à « Tes ordres ici »" in lire(app, "#barre")
-        await pilot.press("tab")
-        assert app.etat.ordre.side is Side.SELL and not app.etat.focus_ordres
-        await pilot.press("tab")
-        assert app.etat.focus_ordres
+        await pilot.press("delete")
+        assert AIDE_SANS_EFFET in lire(app, "#barre")
+        await pilot.press("tab", "tab")
+        assert actifs(app) == ["ordres-ici"]
         assert lire(app, "#ordres-ici").startswith("▸ achat ore_a")
-        assert ("x", "annuler l'ordre choisi") in app.actions()
+        assert ("Suppr", "annuler l'ordre choisi") in app.actions()
         await pilot.press("down")
         assert lire(app, "#ordres-ici").splitlines()[2].startswith("▸ vente ore_b")
-        await pilot.press("x", "tab")
-        assert not app.etat.focus_ordres and app.etat.ordre.side is Side.BUY
+        await pilot.press("delete", "tab")
+        assert actifs(app) == ["objets"]
 
     assert commandes(jouer(obs, scenario)) == [[CancelOrder(ship_id=1, open_order_id=6)]]
 
 
-def test_sans_ordre_ici_tab_alterne_acheter_et_vendre() -> None:
+def test_tab_parcourt_les_cadres_de_chaque_ecran() -> None:
     async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
-        await pilot.press("tab", "tab")
-        assert app.etat.ordre.side is Side.BUY and not app.etat.focus_ordres
+        async def tour() -> None:
+            zones = layout.ZONES[app.ecran()]
+            for attendu in (*zones, zones[0]):
+                assert actifs(app) == [attendu]
+                bord = app.query_one(f"#{attendu}").styles.border_top
+                assert bord[0] == "heavy" and bord[1].hex == PALETTE["accent"]
+                await pilot.press("tab")
+            await pilot.press("shift+tab", "shift+tab")
+            assert actifs(app) == [zones[-1]] if len(zones) == 2 else [zones[0]]
 
-    jouer(marche(amarre=1), scenario)
+        await tour()
+        for touche in ("s", "1", "2"):
+            await pilot.press(touche)
+            await tour()
+
+    assert jouer(marche(amarre=1, hangar=(5, 5), cargo=(5, 5)), scenario).soumis == []
+
+
+def test_un_clic_rend_un_cadre_actif() -> None:
+    async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
+        await pilot.click("#ordres-ici", offset=(3, 3))
+        assert actifs(app) == ["ordres-ici"]
+        await pilot.click("#carnet", offset=(3, 3))  # il ne reçoit aucune touche
+        assert actifs(app) == ["ordres-ici"]
+        await pilot.press("slash")
+        assert actifs(app) == ["objets"]
+        await pilot.click("#nouvel-ordre", offset=(3, 3))  # pendant une saisie : ignoré
+        assert actifs(app) == ["objets"]
+        await pilot.press("escape", "1", "tab")
+        assert actifs(app) == ["stations"]
+        await pilot.click("#carte-legende", offset=(3, 0))
+        assert actifs(app) == ["carte"]
+
+    assert jouer(marche(amarre=1), scenario).soumis == []
 
 
 def livraison(quantite: int) -> Event:
@@ -750,16 +798,16 @@ def livraison(quantite: int) -> Event:
     )
 
 
-def test_c_charge_ce_qu_un_achat_vient_de_livrer() -> None:
+def test_l_charge_ce_qu_un_achat_vient_de_livrer() -> None:
     async def scenario(app: FourxApp, pilot: Pilot[None], connexion: ConnexionFactice) -> None:
-        await pilot.press("c")
+        await pilot.press("l")
         assert "rien de nouveau à charger" in lire(app, "#barre")
         livre = msgspec.structs.replace(marche(amarre=1), events=(livraison(10),))
         await connexion.file.put(mise_a_jour(livre))
         await pilot.pause()
-        assert app.etat.nouveau == {"c"}
-        assert lire(app, "#touches").startswith("NOUVEAU  c  charger 10 ore_b dans la soute")
-        await pilot.press("c")
+        assert app.etat.nouveau == {"l"}
+        assert lire(app, "#touches").startswith("NOUVEAU  l  charger 10 ore_b dans la soute")
+        await pilot.press("l")
         assert app.model.delivered is None
 
     connexion = jouer(marche(amarre=1), scenario)
@@ -773,16 +821,15 @@ def test_c_charge_ce_qu_un_achat_vient_de_livrer() -> None:
 
 def test_transferer_du_hangar_a_la_soute_et_retour() -> None:
     async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
-        await pilot.press("h", "enter")
+        await pilot.press("s", "enter")
         assert "choisis d'abord une quantité" in lire(app, "#barre")
-        await pilot.press("down")
         assert app.etat.transfert.item_id == 2
         await pilot.press("end")
         assert app.etat.transfert.quantity == 40
         assert lire(app, "#transferer").splitlines()[0] == "ore_b"
         await pilot.press("enter")
         assert "charger 40 ore_b : envoyé" in lire(app, "#barre")
-        await pilot.press("up", "tab", "shift+right", "left", "enter")
+        await pilot.press("tab", "shift+right", "left", "enter")
 
     obs = marche(amarre=1, hangar=(0, 40), cargo=(25, 0))
     assert commandes(jouer(obs, scenario)) == [
@@ -793,11 +840,12 @@ def test_transferer_du_hangar_a_la_soute_et_retour() -> None:
 
 def test_le_hangar_et_la_soute() -> None:
     async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
-        await pilot.press("h")
+        await pilot.press("s")
         assert lire(app, "#hangar").splitlines()[:2] == [
             "  objet       quantité    volume",
-            "  ore_b             40        40",
+            "▸ ore_b             40        40",
         ]
+        await pilot.press("tab")
         assert lire(app, "#soute").splitlines()[:2] == [
             "  objet   quantité volume",
             "▸ ore_a         25     25",
@@ -1019,7 +1067,7 @@ def test_destinations_et_fenetre_de_la_liste() -> None:
     assert texte_destinations(modele, 2, 3).plain.splitlines() == [
         "system_3 : ↦  2 sauts   ◔  1 min",
         "  system_2  ↦  1 saut  ore_a (20000)",
-        "> system_3  ↦  2 sauts  ore_b (?)",
+        "▸ system_3  ↦  2 sauts  ore_b (?)",
     ]
     assert len(texte_destinations(modele, 0, 0).plain.splitlines()) == 4
     isole = msgspec.structs.replace(
@@ -1388,3 +1436,19 @@ def test_sans_essai_l_ecran_ne_change_pas() -> None:
         assert app.model.alerts == ()
 
     asyncio.run(ouvrir(FourxApp(ConnexionFactice(), ACTEUR, symboles_simples=True), scenario))
+
+
+def test_la_carte_dessinee_avant_les_positions_se_redessine() -> None:
+    """À quai dès le premier tick, un dessin en retard peut passer avant le calcul des positions :
+    la carte ne doit pas rester vide quand on l'ouvre."""
+
+    async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
+        canevas = app.query_one(MapCanvas)
+        assert app.onglet == "station" and canevas.positions == {}
+        canevas.dessiner()
+        await pilot.press("1")
+        await pilot.pause(MapCanvas.INTERVALLE * 2)
+        losanges = sum(case.char == "◆" for ligne in canevas.grille for case in ligne)
+        assert losanges == 3
+
+    jouer(marche(amarre=1), scenario)
