@@ -14,21 +14,21 @@ Onglets : 1 la carte, 2 le marché consulté de loin, 3 la station où le vaisse
 seulement ; s'amarrer l'ouvre). Sur un clavier AZERTY, les mêmes touches sans Majuscule marchent
 aussi (& é ", et : pour la recherche).
 
-Touches, hors quai : h aide, q quitter (avec confirmation). À quai, sur tous les onglets : ? aide,
-q se désamarrer et revenir à la carte. Carte : Entrée s'amarrer à la station du système, Tab
-station suivante, d aller à…, m miner, z / x zoom, c recentrer, flèches déplacer la vue. Marché de
-loin : ↑ ↓ station, / chercher un objet, d aller à la station choisie, g analyse. Station : m et
-h, services Marché et Hangar et soute. Service Marché : ↑ ↓ objet (ou ordre, quand « Tes ordres
-ici » a le focus), Tab acheter, vendre, puis « Tes ordres ici », ← → quantité (1 ; 100 avec
-Majuscule), Page préc. et Page suiv. prix limite, o durée, Entrée placer l'ordre, Échap effacer,
-x annuler l'ordre choisi, c charger ce qu'un achat vient de livrer, g analyse. Service Hangar et
-soute : ↑ ↓ objet, ← → quantité (1 ; 100 avec Majuscule), Fin tout, Tab charger ou décharger,
-Entrée transférer. À la souris : molette, glisser, survol (bulle) et clic sur un système (liste
-des destinations ouverte sur sa ligne). En mode développement : p pause ou reprise, a / r
-accélérer / ralentir (×1, ×10, ×100), Espace avancer jusqu'à la prochaine alerte. L'aide s'ouvre
-au lancement : c'est un widget superposé, et non un écran modal, pour que `FourxApp` reçoive
-toujours les touches. En dessous de 120 × 36, seul un message s'affiche, et seule la touche q
-agit.
+Touches : h aide, q quitter le jeu (avec confirmation) ; e fait ce que fait Entrée, sauf dans la
+recherche, où il s'écrit. À quai, sur tous les onglets : ? aide ; le cadre Station propose les
+services et « quitter le quai » (↑ ↓ choisir, Entrée ouvrir). Carte : Entrée s'amarrer à la station
+du système, Tab station suivante, d aller à…, m miner, z / x zoom, c recentrer, flèches déplacer la
+vue. Marché de loin : ↑ ↓ station, / chercher un objet, d aller à la station choisie, g analyse.
+Station : m et h, services Marché et Hangar et soute. Service Marché : ↑ ↓ objet (ou ordre, quand «
+Tes ordres ici » a le focus), Tab acheter, vendre, puis « Tes ordres ici », ← → quantité (1 ; 100
+avec Majuscule), Page préc. et Page suiv. prix limite, o durée, Entrée placer l'ordre, Échap
+effacer, x annuler l'ordre choisi, c charger ce qu'un achat vient de livrer, g analyse. Service
+Hangar et soute : ↑ ↓ objet, ← → quantité (1 ; 100 avec Majuscule), Fin tout, Tab charger ou
+décharger, Entrée transférer. À la souris : molette, glisser, survol (bulle) et clic sur un système
+(liste des destinations ouverte sur sa ligne). En mode développement : p pause ou reprise, + / −
+accélérer / ralentir (×1, ×10, ×100), Espace avancer jusqu'à la prochaine alerte. L'aide s'ouvre au
+lancement : c'est un widget superposé, et non un écran modal, pour que `FourxApp` reçoive toujours
+les touches. En dessous de 120 × 36, seul un message s'affiche, et seule la touche q agit.
 """
 
 from collections.abc import Callable
@@ -78,7 +78,7 @@ from fourx.clients.market_view import (
 )
 from fourx.clients.model import ClientModel, HistoryKind
 from fourx.clients.palette import PALETTE
-from fourx.clients.station_view import SERVICES, CadreStation
+from fourx.clients.station_view import ACTIONS_STATION, QUITTER_LE_QUAI, SERVICES, CadreStation
 from fourx.clients.system_view import CadreSysteme
 from fourx.clients.texts import minerai, nom_de_station, objet, systeme
 from fourx.clients.units import choisir_symboles
@@ -93,11 +93,19 @@ TAILLE_AIDE = (90, 28)
 HAUT_ET_BAS = 4  # la barre d'état (2 lignes) et la barre des actions (2 lignes)
 BANDEAU_ESSAI = 1  # le bandeau de l'essai, entre le corps et la barre des actions
 QUITTER = "Quitter termine la partie (pas de reprise avant M5). Entrée pour confirmer."
+
+
+def aide_minerai(ore_id: int) -> str:
+    """La saisie du minerai, loin d'un gisement : le minerai choisi, réglable avec ← →."""
+    return f"pas de gisement ici : miner ◂ {minerai(ore_id)} ▸ ? ← → changer · Entrée confirmer"
+
+
 AIDE_OUVERTE = "aide ouverte : Entrée, Échap ou h pour la fermer · ↑ ↓ pour la faire défiler"
 AIDE_LISTE = "destination : ↑ ↓ choisir · Entrée confirmer · Échap annuler"
 AIDE_SANS_EFFET = "sans effet ici : les touches utiles sont en bas de l'écran"
 AIDE_PAS_A_QUAI = "l'onglet 3 s'ouvre à quai : Entrée sur la carte, dans le système d'une station"
-TOUCHES_DEV = ("p", "a", "r", "space")
+TOUCHES_DEV = ("p", "plus", "minus", "space")
+MINERAIS = 2  # ore_a et ore_b : les minerais qu'on peut choisir de miner loin d'un gisement
 TOUCHES_CARTE = ("z", "x", "c")
 TOUCHES_VUE = ("left", "right", "up", "down")
 TOUCHES_ONGLETS = {
@@ -437,17 +445,16 @@ class FourxApp(App[None]):
 
     def actions(self) -> tuple[tuple[str, str], ...]:
         """La barre des actions : les touches possibles maintenant, et ce qu'elles font."""
-        quai = a_quai(self.model) is not None
         aide = ("h", "aide")
         cadre = ("Tab", "cadre suivant")
-        quitter = ("q", "quitter le quai") if quai else ("q", "quitter")
+        quitter = (("q", "quitter"),)
         if self.aide_ouverte:
             return (("↑↓", "défiler"), ("Entrée Échap h", "fermer l'aide"))
         saisies = {
             "destination": (("↑↓", "choisir"), ("Entrée", "y aller"), ("Échap", "annuler")),
             "miner": (("Entrée", "confirmer"), ("Échap", "annuler")),
             "quitter": (("Entrée", "confirmer"), ("Échap", "annuler")),
-            "minerai": (("a b", "minerai"), ("Échap", "annuler")),
+            "minerai": (("←→", "minerai"), ("Entrée", "miner"), ("Échap", "annuler")),
             "analyse": (("↑↓", "station"), ("←→", "période"), ("o", "outils"), ("Échap", "fermer")),
             "recherche": (
                 ("lettres", "chercher"),
@@ -469,7 +476,7 @@ class FourxApp(App[None]):
             else:
                 liste.append(("←↑↓→", "déplacer la vue"))
             liste += [("z x", "zoom"), ("c", "recentrer")]
-            liste += [("2", "marché"), aide, quitter]
+            liste += [("2", "marché"), aide, *quitter]
             return tuple(liste)
         if self.etat.onglet == "marche":
             choisie = self.station_de_loin()
@@ -482,8 +489,12 @@ class FourxApp(App[None]):
                 ("g", "analyse"),
                 ("1", "carte"),
                 aide,
-                quitter,
+                *quitter,
             )
+        if zone_active(self.etat) == "station":
+            action = ACTIONS_STATION[self.etat.action_station % len(ACTIONS_STATION)]
+            ouvrir = "quitter le quai" if action[0] == QUITTER_LE_QUAI else f"ouvrir {action[1]}"
+            return (("↑↓", "choisir"), ("Entrée", ouvrir), cadre, aide, *quitter)
         if self.etat.service == "hangar":
             return (
                 ("↑↓", "objet"),
@@ -493,7 +504,7 @@ class FourxApp(App[None]):
                 ("Tab", "l'autre cadre"),
                 ("s", "marché"),
                 aide,
-                quitter,
+                *quitter,
             )
         liste = []
         livre = self.model.delivered
@@ -513,7 +524,7 @@ class FourxApp(App[None]):
                 liste.append(("Fin", "tout"))
             liste.append(("Entrée", "placer l'ordre"))
             liste.append(("Échap", "effacer"))
-        liste += [cadre, ("g", "analyse"), ("s", "hangar et soute"), aide, quitter]
+        liste += [cadre, ("g", "analyse"), ("s", "hangar et soute"), aide, *quitter]
         return tuple(liste)
 
     def station_de_loin(self) -> int | None:
@@ -548,13 +559,13 @@ class FourxApp(App[None]):
         elif self.saisie == "recherche":
             self.dans_la_recherche(event)
         else:
-            self.touche(event.key)
+            self.touche("enter" if event.key == "e" else event.key)
         self.rafraichir()
 
     def dans_la_petite_fenetre(self, touche: str) -> None:
         """Seule q agit, avec sa confirmation."""
         if self.saisie == "quitter":
-            if touche == "enter":
+            if touche in ("enter", "e"):
                 self.exit()
             elif touche == "escape":
                 self.saisie = None
@@ -562,7 +573,7 @@ class FourxApp(App[None]):
             self.saisie = "quitter"
 
     def dans_l_aide(self, touche: str) -> None:
-        if touche in ("enter", "escape", *TOUCHES_AIDE):
+        if touche in ("enter", "e", "escape", *TOUCHES_AIDE):
             self.aide_ouverte = False
         elif touche in ("up", "down"):
             cadre = self.query_one(CadreAide)
@@ -592,7 +603,8 @@ class FourxApp(App[None]):
         elif touche in TOUCHES_ONGLETS:
             self.ouvrir_l_onglet(TOUCHES_ONGLETS[touche])
         elif touche == "q":
-            self.quitter()
+            self.saisie = "quitter"
+            self.aide = QUITTER
         elif touche in TOUCHES_CADRE:
             zones = layout.ZONES[self.ecran()]
             rang = zones.index(zone_active(self.etat)) + TOUCHES_CADRE[touche]
@@ -615,23 +627,20 @@ class FourxApp(App[None]):
         d'où part le transfert : le hangar pour charger, la soute pour décharger."""
         self.etat.zone = zone
         self.etat.champ = CHAMPS.index("quantité")
+        if zone == "station":
+            self.etat.action_station = [a[0] for a in ACTIONS_STATION].index(self.etat.service)
         if self.ecran() == "station-hangar":
             sens = Direction.LOAD if zone_active(self.etat) == "hangar" else Direction.UNLOAD
             if self.etat.transfert.direction is not sens:
                 self.etat.transfert.switch()
             self.choisir_a_transferer(0)
 
-    def quitter(self) -> None:
-        """À quai, q désamarre et revient à la carte ; sinon, q quitte le jeu, après
-        confirmation."""
-        if a_quai(self.model) is not None:
-            message = self.model.undock()
-            if message is not None:
-                self.connection.submit(message)
-            self.ouvrir_l_onglet("carte")
-            return
-        self.saisie = "quitter"
-        self.aide = QUITTER
+    def quitter_le_quai(self) -> None:
+        """« Quitter le quai », dans le cadre Station : désamarre et revient à la carte."""
+        message = self.model.undock()
+        if message is not None:
+            self.connection.submit(message)
+        self.ouvrir_l_onglet("carte")
 
     def ouvrir_l_onglet(self, onglet: str) -> None:
         if onglet == "station" and a_quai(self.model) is None:
@@ -706,7 +715,8 @@ class FourxApp(App[None]):
             )
         else:
             self.saisie = "minerai"
-            self.aide = "pas de gisement ici : quel minerai ? a ou b (Échap annule)"
+            self.minerai_a_miner = 1
+            self.aide = aide_minerai(1)
 
     def vue_de_la_carte(self, touche: str) -> None:
         """z / x : zoom avant et arrière autour du centre ; c : recentrer sur le vaisseau ;
@@ -808,9 +818,26 @@ class FourxApp(App[None]):
             self.etat.service = services[rang % len(services)]
             self.activer("")
             return True
+        if zone_active(self.etat) == "station" and touche in ("up", "down", "enter"):
+            self.actions_de_la_station(touche)
+            return True
         if self.etat.service == "hangar":
             return self.hangar(touche)
         return self.service_marche(touche)
+
+    def actions_de_la_station(self, touche: str) -> None:
+        """Le cadre Station : ↑ ↓ choisissent un service ou « quitter le quai », Entrée l'ouvre."""
+        rang = self.etat.action_station
+        if touche in ("up", "down"):
+            pas = -1 if touche == "up" else 1
+            self.etat.action_station = min(max(rang + pas, 0), len(ACTIONS_STATION) - 1)
+            return
+        ident = ACTIONS_STATION[rang][0]
+        if ident == QUITTER_LE_QUAI:
+            self.quitter_le_quai()
+            return
+        self.etat.service = ident
+        self.activer("")
 
     def service_marche(self, touche: str) -> bool:
         obs = self.model.observation
@@ -1053,11 +1080,16 @@ class FourxApp(App[None]):
             else:
                 self.aide = "Entrée confirmer le minage · Échap annuler"
         elif self.saisie == "minerai":
-            if touche in ("a", "b"):
+            choisi = self.minerai_a_miner or 1
+            if touche in ("left", "right"):
+                choisi = (choisi - 1 + (1 if touche == "right" else -1)) % MINERAIS + 1
+                self.minerai_a_miner = choisi
+                self.aide = aide_minerai(choisi)
+            elif touche == "enter":
                 self.saisie = None
-                self.envoyer(Mine(ship_id=navire.id, ore_id=ord(touche) - ord("a") + 1))
+                self.envoyer(Mine(ship_id=navire.id, ore_id=choisi))
             else:
-                self.aide = "quel minerai ? a ou b (Échap annule)"
+                self.aide = aide_minerai(choisi)
 
     def developpement(self, touche: str) -> None:
         if touche == "p":
@@ -1074,10 +1106,10 @@ class FourxApp(App[None]):
             self.vitesse(100)
             return
         rang = PALIERS.index(100 if self.en_avance else self.palier)
-        voulu = rang + 1 if touche == "a" else rang - 1
+        voulu = rang + 1 if touche == "plus" else rang - 1
         if not 0 <= voulu < len(PALIERS):
             if not self.en_avance:
-                self.aide = "déjà au palier le plus " + ("rapide" if touche == "a" else "lent")
+                self.aide = "déjà au palier le plus " + ("rapide" if touche == "plus" else "lent")
                 return
             voulu = rang
         self.en_avance = False

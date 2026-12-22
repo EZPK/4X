@@ -257,12 +257,12 @@ def help_pages(observation: Observation | None, dev: bool) -> tuple[str, ...]:
         "tout · Entrée transférer",
         "g, au marché : l'évolution des prix (↑ ↓ station · ← → période · o outils)",
         "h ou ? : ouvrir cette aide",
-        "Entrée : confirmer, ou acquitter une alerte · Échap : annuler",
-        "q : quitter le jeu ; à quai, quitter le quai",
+        "Entrée ou e : confirmer, ou acquitter une alerte · Échap : annuler",
+        "q : quitter le jeu · à quai, le cadre Station propose de quitter le quai",
     ]
     if dev:
         lignes.append(
-            "Mode développement : p pause, a / r accélérer / ralentir, Espace avancer jusqu'à la "
+            "Mode développement : p pause, + / − accélérer / ralentir, Espace avancer jusqu'à la "
             "prochaine alerte"
         )
     lignes.append("Entrée, Échap ou h : fermer")

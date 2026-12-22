@@ -84,8 +84,9 @@ class Etat:
     dans celle du marché de loin ; `zone` : le cadre choisi pour recevoir les touches (vide : le
     premier de l'écran ; lire `zone_active`) ; `champ` : le rang, dans `CHAMPS`, de la valeur que
     ← → règlent dans « Nouvel ordre » ; `ordre_choisi` : le rang de l'ordre choisi dans « Tes ordres
-    ici » ; `curseur` : la place du curseur dans le texte de la recherche ; `nouveau` : les
-    touches des actions qui viennent de devenir possibles."""
+    ici » ; `curseur` : la place du curseur dans le texte de la recherche ; `action_station` : le
+    rang de l'action choisie dans le cadre Station ; `nouveau` : les touches des actions qui
+    viennent de devenir possibles."""
 
     model: ClientModel
     onglet: str = "carte"
@@ -99,6 +100,7 @@ class Etat:
     champ: int = CHAMPS.index("quantité")
     ordre_choisi: int = 0
     curseur: int = 0
+    action_station: int = 0
     nouveau: frozenset[str] = frozenset()
     aide: str = ""
     vitesse: str | None = None

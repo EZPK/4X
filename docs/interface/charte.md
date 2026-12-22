@@ -6,7 +6,7 @@
 - **Comment elle change :** chaque changement d'interface la met à jour dans sa pull request, par le circuit allégé. Une pull request du circuit complet qui la modifie le dit en tête de sa description.
 - **Où est le détail :** le code du client et ses tests, cités dans chaque section : les cotes des cadres, les valeurs des couleurs, l'algorithme de la disposition de la carte. Cette charte dit ce que chaque élément signifie, et où il sert.
 
-Première version du 2026-12-21. Le même jour, un langage commun des touches et la zone active (sections 4 et 5). Le 2026-12-22, le curseur de la recherche et la disposition du service Marché (sections 4 et 5), puis des icônes à la place des mots (section 3). Les écarts aux principes sont listés à la fin. Les changements d'interface qui suivent les corrigeront.
+Première version du 2026-12-21. Le même jour, un langage commun des touches et la zone active (sections 4 et 5). Le 2026-12-22, le curseur de la recherche et la disposition du service Marché (sections 4 et 5), puis des icônes à la place des mots (section 3), et une seule signification par touche (sections 4 et 7). Les écarts aux principes sont listés à la fin. Les changements d'interface qui suivent les corrigeront.
 
 ## 1. Les principes
 
@@ -111,8 +111,8 @@ Les cadres qui reçoivent les touches, dans l'ordre de Tab, sont dans `layout.ZO
 | :-- | :-- |
 | Carte | la carte ; « Stations, de la plus proche » |
 | Marché de loin | « Objets » ; « Les stations » |
-| Station, service Marché | « Objets ici » ; « Nouvel ordre » ; « Tes ordres ici » |
-| Station, service Hangar et soute | « Ton hangar » (charger) ; « Ta soute » (décharger) |
+| Station, service Marché | « Objets ici » ; « Nouvel ordre » ; « Tes ordres ici » ; « Station » |
+| Station, service Hangar et soute | « Ton hangar » (charger) ; « Ta soute » (décharger) ; « Station » |
 
 ### Partout
 
@@ -121,10 +121,10 @@ Les cadres qui reçoivent les touches, dans l'ordre de Tab, sont dans `layout.ZO
 | `1` `2` `3` | onglets Carte, Marché, Station (l'onglet 3 n'existe qu'à quai) | hors saisie |
 | Tab, Majuscule + Tab | cadre suivant, précédent | hors saisie |
 | `h` ou `?` | ouvrir ou fermer l'aide | partout, sauf pendant une recherche |
-| `q` | quitter le jeu, après confirmation ; à quai : quitter le quai et revenir à la carte | hors saisie |
-| Entrée | confirmer ; acquitter l'alerte la plus ancienne | saisies ; barre d'état |
+| `q` | quitter le jeu, après confirmation | hors saisie |
+| Entrée ou `e` | confirmer ; acquitter l'alerte la plus ancienne. `e` fait partout ce que fait Entrée, sauf dans la recherche, où il s'écrit | saisies ; barre d'état |
 | Échap | annuler, fermer | saisies, aide, analyse |
-| `p` `a` `r` Espace | pause, accélérer, ralentir, avancer jusqu'à la prochaine alerte | mode développement |
+| `p` `+` `−` Espace | pause, accélérer, ralentir, avancer jusqu'à la prochaine alerte | mode développement |
 
 ### Par écran
 
@@ -133,10 +133,10 @@ Les cadres qui reçoivent les touches, dans l'ordre de Tab, sont dans `layout.ZO
 | Aide | ↑ ↓ défiler ; Entrée, Échap, `h` ou `?` fermer ; `q` fermer et demander de quitter |
 | Carte | Entrée s'amarrer à la station du système ; `d` aller à… ; `m` miner ; `z` `x` zoom avant, arrière ; `c` recentrer sur le vaisseau. Dans la carte : flèches déplacer la vue. Dans les stations : ↑ ↓ choisir |
 | Liste des destinations | ↑ ↓ choisir ; Entrée y aller ; Échap annuler |
-| Minage | Entrée confirmer ; sans gisement ici : `a` `b` choisir le minerai ; Échap annuler |
+| Minage | Entrée confirmer ; sans gisement ici : ← → choisir le minerai ; Échap annuler |
 | Marché de loin | ↑ ↓ objet, ou station ; `/` chercher un objet ; `d` aller à la station choisie ; `g` analyse |
 | Recherche d'un objet | lettres, insérées au curseur (surligné en `accent`) ; ← → Début Fin déplacer le curseur ; Retour arrière effacer avant lui, Suppr sous lui ; ↑ ↓ objet ; Entrée, Échap fermer |
-| Station | `s` service suivant ; `l` (au service Marché) charger la livraison d'un achat |
+| Station | `s` service suivant ; `l` (au service Marché) charger la livraison d'un achat. Dans le cadre « Station » : ↑ ↓ choisir un service ou « Quitter le quai » ; Entrée l'ouvrir, ou quitter le quai et revenir à la carte |
 | Service Marché | `/` chercher ; `g` analyse. Dans « Objets ici » : ↑ ↓ objet ; Entrée préparer l'ordre. Dans « Nouvel ordre » : ↑ ↓ sens, quantité, prix, durée ; ← → régler (avec Majuscule : quantité par 100, prix par 1,00 au lieu de 0,10) ; Fin tout vendre ; Entrée placer l'ordre ; Échap effacer et revenir aux objets. Dans « Tes ordres ici » : ↑ ↓ ordre ; Suppr l'annuler |
 | Service Hangar et soute | ↑ ↓ objet du cadre actif ; ← → quantité (1 ; 100 avec Majuscule) ; Fin tout ; Entrée charger ou décharger, selon le cadre actif |
 | Fenêtre d'analyse | ↑ ↓ station ; ← → période ; `o` outils ; Échap fermer |
@@ -215,5 +215,4 @@ Les situations d'essai sont dans `src/fourx/tools/essai.py`, et se lancent avec 
 
 Ce que l'interface de `main` ne respecte pas encore. La session de test du 2026-12-19 et l'essai du 2026-12-20 les ont relevés. Chacun se corrige par un changement d'interface, qui le retire de cette liste.
 
-- **Une touche, plusieurs sens (principe 4) :** `a` : le minerai `ore_a` quand on mine loin d'un gisement, accélérer en mode développement ; `q` : quitter le quai, ou le jeu.
 - **Des textes longs (principes 1 et 2) :** la barre des actions décrit chaque touche en mots ; aucune icône de la table ne dit ces actions.

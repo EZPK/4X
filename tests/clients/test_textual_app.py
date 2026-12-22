@@ -246,10 +246,15 @@ def test_m_avec_un_gisement_demande_confirmation() -> None:
 def test_m_sans_gisement_choisit_le_minerai() -> None:
     async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
         await pilot.press("m")
-        assert "pas de gisement ici : quel minerai ? a ou b (Échap annule)" in lire(app, "#barre")
+        assert "pas de gisement ici : miner ◂ ore_a ▸ ? ← → changer" in lire(app, "#barre")
+        assert ("←→", "minerai") in app.actions()
         await pilot.press("y")
-        assert "quel minerai ? a ou b (Échap annule)" in lire(app, "#barre")
-        await pilot.press("a", "m", "b", "m", "escape")
+        assert "miner ◂ ore_a ▸" in lire(app, "#barre")
+        await pilot.press("enter", "m", "right")
+        assert "miner ◂ ore_b ▸" in lire(app, "#barre")
+        await pilot.press("right")
+        assert "miner ◂ ore_a ▸" in lire(app, "#barre")  # après le dernier, le premier
+        await pilot.press("left", "e", "m", "escape")  # e : comme Entrée
 
     connexion = jouer(observation((navire(system=1),)), scenario)
     assert commandes(connexion) == [[Mine(ship_id=1, ore_id=1)], [Mine(ship_id=1, ore_id=2)]]
@@ -316,7 +321,7 @@ def test_touche_sans_effet_ligne_d_aide() -> None:
 
 def test_un_refus_traduit_dans_l_historique() -> None:
     async def scenario(app: FourxApp, pilot: Pilot[None], connexion: ConnexionFactice) -> None:
-        await pilot.press("m", "b")
+        await pilot.press("m", "right", "enter")
         refuse = observation(
             (navire(system=1),),
             tick=5000,
@@ -517,7 +522,17 @@ def test_entree_s_amarre_et_l_amarrage_ouvre_la_station() -> None:
         assert "Entrée" not in dict(app.actions())  # déjà à quai
         await pilot.press("3")
         assert app.onglet == "station"
-        await pilot.press("q")
+        await pilot.press("q")  # q quitte le jeu, même à quai, après confirmation
+        assert app.saisie == "quitter"
+        await pilot.press("escape", "shift+tab")
+        assert actifs(app) == ["station"]
+        assert ("Entrée", "ouvrir Hangar et soute") not in app.actions()
+        await pilot.press("down")
+        assert ("Entrée", "ouvrir Hangar et soute") in app.actions()
+        await pilot.press("down")
+        assert lire(app, "#station").count("▸") == 1
+        assert ("Entrée", "quitter le quai") in app.actions()
+        await pilot.press("e")
         assert app.onglet == "carte" and app.saisie is None and app.is_running
         parti = observation((navire(system=1),), resultats=(resultat(2),))
         await connexion.file.put(mise_a_jour(parti))
@@ -752,7 +767,7 @@ def test_suppr_annule_l_ordre_choisi_dans_son_cadre() -> None:
         await pilot.press("down")
         assert lire(app, "#ordres-ici").splitlines()[1].startswith("▸ vente ore_b")
         await pilot.press("delete", "tab")
-        assert actifs(app) == ["objets"]
+        assert actifs(app) == ["station"]
 
     assert commandes(jouer(obs, scenario)) == [[CancelOrder(ship_id=1, open_order_id=6)]]
 
@@ -875,15 +890,15 @@ def test_vitesse_en_mode_developpement() -> None:
 
     async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
         assert "dev ×1" in lire(app, "#barre")
-        await pilot.press("r")
+        await pilot.press("minus")
         assert "déjà au palier le plus lent" in lire(app, "#barre")
-        await pilot.press("a", "a")
+        await pilot.press("plus", "plus")
         assert "dev ×100" in lire(app, "#barre")
-        await pilot.press("a")
+        await pilot.press("plus")
         assert "déjà au palier le plus rapide" in lire(app, "#barre")
-        await pilot.press("r", "p")
+        await pilot.press("minus", "p")
         assert "dev pause" in lire(app, "#barre")
-        await pilot.press("r")
+        await pilot.press("minus")
         assert "dev pause" in lire(app, "#barre")
         await pilot.press("p")
         assert "dev ×1" in lire(app, "#barre")
@@ -909,9 +924,9 @@ def test_avancer_jusqu_a_la_prochaine_alerte() -> None:
         assert "dev ×1" in lire(app, "#barre")
         await pilot.press("space")
         assert "acquittez d'abord l'alerte (Entrée)" in lire(app, "#barre")
-        await pilot.press("enter", "space", "r")
+        await pilot.press("enter", "space", "minus")
         assert "dev ×10" in lire(app, "#barre")
-        await pilot.press("space", "a")
+        await pilot.press("space", "plus")
         assert "dev ×100" in lire(app, "#barre")
         assert "jusqu'à l'alerte" not in lire(app, "#barre")
         await pilot.press("p", "space")
@@ -1200,7 +1215,7 @@ def test_les_touches_du_mode_developpement_restent_actives_dans_l_aide() -> None
 
     async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
         assert "Mode développement" in lire(app, "#aide-texte")
-        await pilot.press("a", "p")
+        await pilot.press("plus", "p")
         assert app.aide_ouverte
         assert "dev pause" in lire(app, "#barre")
 
