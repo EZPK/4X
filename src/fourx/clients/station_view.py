@@ -7,7 +7,7 @@ station-hangar-j1a1.png. Le service choisi s'affiche à droite, dans ses propres
 
 from rich.text import Text
 
-from fourx.clients.frames import ATTENTE, Cadre, Etat, a_quai, couleur
+from fourx.clients.frames import ATTENTE, Cadre, Etat, a_quai, couleur, marque, zone_active
 from fourx.clients.market import hangar_here
 from fourx.clients.texts import nom_de_station, nombre, systeme
 from fourx.clients.units import amount, thing
@@ -22,6 +22,10 @@ SERVICES = (
 venir (équipement, fabrication) prendront place à la suite ; la touche s passe
 au suivant."""
 
+QUITTER_LE_QUAI = "quai"
+ACTIONS_STATION = (*SERVICES, (QUITTER_LE_QUAI, "Quitter le quai", "vers la carte"))
+"""Ce que propose le cadre Station : les services, puis quitter le quai."""
+
 
 def texte_station(etat: Etat) -> Text:
     """Le système et « à quai », les services (le choisi marqué), une place pour les services à
@@ -34,12 +38,15 @@ def texte_station(etat: Etat) -> Text:
     texte = Text(f"{systeme(ici.system_id)} · à quai\n\n", couleur("texte_attenue"))
     texte.append("Services  ", couleur("texte_attenue"))
     texte.append("s", f"bold {couleur('accent')}").append(" suivant", couleur("texte_attenue"))
-    for ident, nom, quoi in SERVICES:
-        choisi = ident == etat.service
-        texte.append("\n▸ " if choisi else "\n  ", couleur("accent"))
-        texte.append(nom, f"bold {couleur('texte')}" if choisi else couleur("texte"))
+    actif = zone_active(etat) == "station"
+    for rang, (ident, nom, quoi) in enumerate(ACTIONS_STATION):
+        if ident == QUITTER_LE_QUAI:
+            texte.append("\n\n  d'autres services\n  viendront\n", couleur("texte_attenue"))
+        choisi = rang == etat.action_station if actif else ident == etat.service
+        texte.append("\n").append(*marque(etat, "station", choisi))
+        ouvert = ident == etat.service
+        texte.append(nom, f"bold {couleur('texte')}" if ouvert else couleur("texte"))
         texte.append(f"\n    {quoi}", couleur("texte_attenue"))
-    texte.append("\n\n  d'autres services\n  viendront", couleur("texte_attenue"))
     volume = used_volume(hangar_here(obs), obs.public_tunables.items)
     texte.append("\n\nTon hangar ici\n", couleur("texte_attenue"))
     texte.append_text(amount("volume", nombre(volume)))
