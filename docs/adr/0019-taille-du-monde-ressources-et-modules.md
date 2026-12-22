@@ -12,24 +12,21 @@
   - Deux des conditions de révision de l'ADR 0004 sont atteintes : un jalon fixe une autre taille du monde, et la durée d'une partie générée doit être revue. La troisième, une carte lisible en 80 × 24, ne s'applique plus : le client exige un terminal de 120 × 36 depuis l'amendement 2 de M1.
   - L'invariant 3 du niveau 1 ([ADR 0011](0011-conservation-des-biens.md), [ADR 0015](0015-conservation-des-ordres-et-calculs-du-marche.md)) compte les biens en soute, dans les stations, dans les hangars et dans les ordres de vente. Il ne connaît ni un module monté sur un vaisseau, ni un objet donné à la création d'un vaisseau ou d'un PNJ.
 - **Options :**
-  - **(a) Garder les fourchettes de l'ADR 0004 et deux minerais :** aucune carte à refaire, aucune durée à revoir. Mais le transporteur n'a que deux minerais à échanger, et la distance compte peu (alternative M de J1).
+  - **(a) Garder les fourchettes de l'ADR 0004 et deux minerais :** aucune carte à refaire, aucune durée à revoir. Mais le transporteur n'a que deux minerais à échanger, et, sur 8 à 12 systèmes, la distance compte peu (constat de l'amendement 2 de J1).
   - **(b) Un monde plus grand, aux fourchettes tirées par la graine, avec 14 ressources et 3 modules :** l'univers demandé par le propriétaire, essayé sur prototype. Il faut une carte lisible à 65 systèmes, et une partie générée qui tienne en CI.
   - **(c) Un monde plus grand, mais fixe, écrit dans les réglages :** un seul monde à régler. Mais les scénarios et les mesures ne couvriraient qu'une carte, alors que l'ADR 0004 a choisi des mondes tirés par la graine.
-- **Décision :** l'option (b). La graine tire, dans le monde de J1 :
-  - 55 à 65 systèmes reliés en un graphe connexe, avec au plus 18 liens en plus de l'arbre ;
-  - 4 à 6 stations, une au plus par système. Chaque station échange 8 des 13 minerais et gaz, et chaque minerai et chaque gaz est échangé par au moins une station ; 2 stations échangent aussi le plasma ;
-  - 14 ressources : 10 minerais, 3 gaz, 1 plasma, aux clés neutres (`ore_1`…, `gas_1`…, `plasma_1`) ; leurs noms viendront de la voie univers ;
-  - 3 gisements par minerai, 2 par gaz, 1 de plasma, un au plus par système ;
-  - 3 modules d'extraction (`module_mine_ore`, `module_mine_gas`, `module_mine_plasma`), vendus par 4, 2 et 1 stations, avec un stock créé avec le monde ; un vaisseau a 2 emplacements de module ;
-  - 22 à 26 PNJ, dont 4 transporteurs ; parmi les mineurs, un sur cinq pour le gaz, un pour le plasma, et un changeur de module.
+- **Décision :** l'option (b). Elle ne fixe que le structurant ; les comptes détaillés sont des réglages, décrits au point 1 du Technical Plan du niveau 2 de J1 (amendement 2), et les changer ne révise pas cette ADR : cela change seulement `rules_version`. La graine tire, dans le monde de J1 :
+  - 55 à 65 systèmes reliés en un graphe connexe ;
+  - 4 à 6 stations, une au plus par système, chacune n'échangeant qu'une partie des objets ;
+  - des ressources de plusieurs sortes (minerais, gaz, plasma), chacune avec ses gisements, aux clés neutres ; leurs noms viendront de la voie univers ;
+  - des modules d'extraction, un par sorte de ressource : un vaisseau ne mine une sorte qu'avec le module qui l'extrait. Les modules sont des objets comme les autres : ils s'achètent, se vendent et se conservent ;
+  - 22 à 26 PNJ, dont des transporteurs, et des mineurs équipés selon leur rôle.
 
-  Les fourchettes sont des réglages : les changer change `rules_version`.
-
-  L'invariant 3 devient : « les biens se conservent : aucune quantité n'est négative, et, pour chaque objet, stock de départ + dotations + extrait = en soute + monté sur les vaisseaux + en stock dans les stations + dans les hangars + bloqué dans les ordres de vente + consommé ». Les *dotations* sont les objets donnés à la création : le module de minerai de tout vaisseau, et la dotation de modules d'un PNJ selon son rôle.
+  L'invariant 3 devient : « les biens se conservent : aucune quantité n'est négative, et, pour chaque objet, stock de départ + dotations + extrait = en soute + monté sur les vaisseaux + en stock dans les stations + dans les hangars + bloqué dans les ordres de vente + consommé ». Les *dotations* sont les objets donnés à la création : le module de minerai de tout vaisseau, et la dotation de modules d'un PNJ selon son rôle. Un module monté occupe un emplacement, pas la soute.
 - **Conséquences :**
   - le CUJ 1 du niveau 1 reprend ces fourchettes, à la place de celles de l'ADR 0004 ;
-  - `world.generate` tire en plus les objets échangés de chaque station, leurs coefficients de prix et les stocks de départ ; `core` tire le rôle de chaque PNJ ; chaque tirage a son motif ;
-  - l'observation se construit en deux parties, publique et partagée, puis privée, pour qu'une partie générée de 100 000 ticks tienne dans une tâche de CI ;
+  - `world.generate` tire en plus les objets échangés de chaque station, leurs coefficients de prix et les stocks de départ ; chaque tirage a son motif ; le rôle d'un PNJ suit son rang d'identifiant, sans tirage ;
+  - le temps d'une partie générée de 100 000 ticks est mesuré, pour qu'elle tienne dans une tâche de CI ;
   - les fourchettes de la page d'accueil de M2 sont recalculées sur la nouvelle partie de référence ;
   - le contrôle des invariants compte les dotations et les modules montés.
 - **Condition de révision :** la carte devient illisible sur un terminal de 120 × 36 ; ou une partie générée de 100 000 ticks dépasse la limite d'une tâche de CI ; ou un jalon suivant fixe la taille du monde en ligne.
