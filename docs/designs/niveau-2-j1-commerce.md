@@ -213,7 +213,7 @@ Le propriétaire a essayé le prototype `essai-monde-riche` le 2026-12-20, avec 
     *Vérification :* essai du propriétaire.
 28. **(amendement 2) Chaque mécanique nouvelle a son PNJ (ADR 0014, lots A à C).** Les mineurs sont équipés selon leur rôle (minerai, gaz ou plasma) et ne minent que ce que leur module permet. Les transporteurs échangent les nouvelles ressources. Au moins un PNJ monte et démonte un module.
     *Vérification :* scénario d'une partie sans écran où ne jouent que des PNJ ; chaque ordre nouveau y est envoyé et accepté au moins une fois.
-29. **(amendement 2) Le rejeu tient en CI (lot B).** La partie générée de référence (100 000 ticks) est rejouée dans la limite de temps d'une tâche de CI, sur le monde plus grand : 10 minutes pour `panneau`, qui la joue deux fois. Ce qui coûte est mesuré avant d'être optimisé.
+29. **(amendement 2) Le rejeu tient en CI (lot B).** La partie générée de référence (100 000 ticks) est rejouée dans la limite de temps d'une tâche de CI, sur le monde plus grand : 10 minutes pour `panneau`, qui la joue deux fois ; la tâche `rejeu` n'a pas de limite propre (celle de GitHub, 6 heures), et sa durée est donnée dans la description de chaque lot. Ce qui coûte est mesuré avant d'être optimisé.
     *Vérification :* durée du contrôle `rejeu` et du contrôle `panneau` sur la pull request du lot B.
 30. **(amendement 2) Chaque lot est essayé avant le suivant.** Le propriétaire essaie chaque lot avec `make essai` et une situation d'essai du lot ; ses retours se corrigent dans le lot (ADR 0017).
     *Vérification :* la description de chaque pull request de fonctionnalité donne la commande `make essai` du lot.
@@ -421,7 +421,7 @@ La courbe de J1 ne change pas : le prix d'un objet dans une station dépend de s
 
 - **Lot A.** Le prix de base d'un objet dans une station est `base_price` multiplié par le coefficient de prix de la station pour cet objet, en dix-millièmes, arrondi par les fonctions du projet. Le coefficient est tiré par la graine entre `price_coefficient_min_bp` (8 000) et `price_coefficient_max_bp` (12 000). Le reste du calcul (échelle tirée du stock, ADR 0013) ne change pas, et reste dans `schema/market.py`.
 - Une station ne place son échelle que pour ses objets échangés. Les files d'un objet qu'elle n'échange pas restent ouvertes aux acteurs : un joueur peut y placer un ordre, que seul un autre acteur pourra rencontrer.
-- **Lot C, les modules au marché (décidé le 2026-12-22).** Une station qui échange un module le vend et le rachète, comme tout objet : ses deux échelles, tirées de la même courbe. Deux réglages deviennent propres à chaque objet, avec pour défaut leur valeur d'aujourd'hui : `full_stock` (6 pour un module) et `ladder_block` (1 pour un module), pour que la courbe et les offres aient un sens avec un stock de 3 à 6. Un module n'est pas consommé. Un rachat par la station paie l'acteur, comme pour tout objet : il entre dans la borne d'émission, recalculée au point 8 quindecies et au lot C. Les modules ne comptent pas dans `traded_per_station`, qui ne vaut que pour les minerais et les gaz.
+- **Lot C, les modules au marché (décidé le 2026-12-22).** Une station qui échange un module le vend et le rachète, comme tout objet : ses deux échelles, tirées de la même courbe. Deux réglages deviennent propres à chaque objet, avec pour défaut leur valeur d'aujourd'hui : `full_stock` (6 pour un module) et `ladder_block` (1 pour un module), pour que la courbe et les offres aient un sens avec un stock de 3 à 6. Un module n'est pas consommé. Un rachat par la station paie l'acteur, comme pour tout objet. Un module acheté puis rendu à une station ne crée pas d'argent (elle le vend plus cher qu'elle ne le rachète) ; seul un module donné (`ItemGranted`) en crée, une fois. La borne d'émission en tient compte comme de `npc_start_money` : chaque `ItemGranted` d'une fenêtre y ajoute la valeur de rachat la plus haute de l'objet donné (150 % de son prix de base, au coefficient le plus haut). Le « plus haut prix de base » de la borne de minage reste celui des ressources. Les bornes protégées sont recalculées à chaque lot (points 8 quindecies, 8 septdecies bis et 8 novodecies bis). Les modules ne comptent pas dans `traded_per_station`, qui ne vaut que pour les minerais et les gaz.
 
 ### 2 bis (amendement 1). L'échelle d'une station
 
@@ -584,8 +584,8 @@ Deux politiques, chacune dans `policies`. Chaque PNJ suit l'une d'elles. Le nomb
 
 - **Lot B.** 22 à 26 PNJ, dont 4 transporteurs (`hauler_count`), au lieu de 3 à 5 et 1.
 - **Lot A.** Les transporteurs échangent toutes les ressources : ils choisissent un objet et deux stations d'après les carnets, comme aujourd'hui, parmi plus d'objets. Les mineurs minent toutes les sortes, faute de modules.
-- **Lot C, mineurs équipés selon leur rôle.** Le rôle d'un PNJ suit son rang d'identifiant, par une seule règle, sans tirage. C'est une fonction pure de `schema/roles.py`, le seul paquet que `core` et `policies` importent tous deux (contrats d'imports) : `core` la lit pour la dotation, `policies/roles.py` pour choisir la politique. Elle prend le rang du PNJ parmi les PNJ (0 pour le premier créé), le nombre de PNJ du monde (`npc_count`, tiré par `world.generate` avec la graine) et les comptes de rôles. `core` connaît le rang à la création, puisque les PNJ sont créés un à un par identifiant croissant : c'est le nombre de PNJ déjà créés. Un PNJ créé au-delà de `npc_count` (développement) mine le minerai. `policies/roles.py` lit les mêmes données dans les identifiants des PNJ et les réglages, comme `decide_for` aujourd'hui. La règle : les `hauler_count` plus grands identifiants sont transporteurs, comme aujourd'hui ; puis viennent `switcher_count` changeurs (1, compté dans les 22 à 26 PNJ), `plasma_miner_count` mineurs de plasma (un seul) et les mineurs de gaz, à raison de `gas_miner_bp` (2 000) des PNJ qui restent après les transporteurs, le changeur et le mineur de plasma, arrondi au-dessous ; les autres minent le minerai. Le client ne choisit aucun rôle. La dotation de départ d'un mineur, réglage de développement comme `npc_start_money`, remplace son module de minerai par celui de son rôle, tracé par `ItemGranted`. Un mineur ne vise que les gisements que son module extrait, et vend dans les stations qui les échangent.
-- **Lot C, le changeur de module (décidé le 2026-12-22).** Un des PNJ porte toujours deux modules de la même sorte, pour miner deux fois plus vite (décision du propriétaire du 2026-12-22). Sa dotation : un second `module_mine_ore` monté, avec celui de départ, et deux `module_mine_gas` dans sa soute (100 de volume) ; aucun lieu de départ à définir, puisqu'il ne démarre presque jamais dans le système d'une station (4 à 6 stations pour 55 à 65 systèmes). Les modules en soute comptent « en soute » dans la conservation. Il mine la sorte qui paie le mieux. Quand le meilleur prix de l'autre sorte, ramené à son rythme, dépasse celui de la sienne d'un seuil (`switch_threshold_bp`), il va à la station la plus proche (à égalité, la plus petite par identifiant) et s'amarre ; il décharge les deux modules voulus de sa soute vers le hangar (`Transfer`), démonte ses deux modules, monte les deux autres, puis recharge les deux démontés en soute, un ordre par tick. Le seuil évite qu'il change à chaque tick. Il est le PNJ qui joue `FitModule` et `UnfitModule` (ADR 0014). C'est une variante du mineur scripté (`policies/scripted_miner.py`), qui réutilise l'estimation des gains de `policies/gain.py`.
+- **Lot C, mineurs équipés selon leur rôle.** Le rôle d'un PNJ suit son rang d'identifiant, par une seule règle, sans tirage. C'est une fonction pure de `schema/roles.py`, le seul paquet que `core` et `policies` importent tous deux (contrats d'imports) : `core` la lit pour la dotation, `policies/roles.py` pour choisir la politique. Elle prend le rang du PNJ parmi les PNJ (0 pour le premier créé), le nombre de PNJ du monde (`npc_count`, tiré par `world.generate` avec la graine) et les comptes de rôles. `core` connaît le rang à la création, puisque les PNJ sont créés un à un par identifiant croissant : c'est le nombre de PNJ déjà créés. Les rôles se répartissent sur les `npc_count` premiers PNJ ; un PNJ créé au-delà (développement) mine le minerai. `policies/roles.py` lit les mêmes données : `decide_for(npc_ids, tunables, npc_count)` range les identifiants et appelle la même fonction pour chacun, si bien que la politique et la dotation ne divergent jamais. La règle : les `hauler_count` plus grands identifiants sont transporteurs, comme aujourd'hui ; puis, en descendant dans les identifiants restants, `switcher_count` changeurs (1, compté dans les 22 à 26 PNJ), `plasma_miner_count` mineurs de plasma (un seul) et les mineurs de gaz, à raison de `gas_miner_bp` (2 000) des PNJ qui restent après les transporteurs, le changeur et le mineur de plasma, arrondi au-dessous ; les autres minent le minerai. Le client ne choisit aucun rôle. La dotation de départ d'un mineur, réglage de développement comme `npc_start_money`, remplace son module de minerai par celui de son rôle, tracé par `ItemGranted`. Un mineur ne vise que les gisements que son module extrait, et vend dans les stations qui les échangent.
+- **Lot C, le changeur de module (décidé le 2026-12-22).** Un des PNJ porte toujours deux modules de la même sorte, pour miner deux fois plus vite (décision du propriétaire du 2026-12-22). Sa dotation : un second `module_mine_ore` monté, avec celui de départ, et deux `module_mine_gas` dans sa soute (100 de volume) ; aucun lieu de départ à définir, puisqu'il ne démarre presque jamais dans le système d'une station (4 à 6 stations pour 55 à 65 systèmes). Les modules en soute comptent « en soute » dans la conservation. Il mine la sorte qui paie le mieux. Quand le meilleur prix de l'autre sorte, ramené à son rythme, dépasse celui de la sienne d'un seuil, la constante de politique `SWITCH_THRESHOLD_BP` (2 000, soit 20 %), le meilleur prix étant la meilleure offre d'achat des stations dans les carnets de son observation, il va à la station la plus proche (à égalité, la plus petite par identifiant) et s'amarre ; il décharge les deux modules voulus de sa soute vers le hangar (`Transfer`), démonte ses deux modules, monte les deux autres, puis recharge les deux démontés en soute, un ordre par tick. Le seuil évite qu'il change à chaque tick. Il est le PNJ qui joue `FitModule` et `UnfitModule` (ADR 0014). C'est une variante du mineur scripté (`policies/scripted_miner.py`), qui réutilise l'estimation des gains de `policies/gain.py`.
 - Le scénario de la partie sans écran vérifie que `FitModule` et `UnfitModule` y sont envoyés et acceptés au moins une fois.
 
 ### 7. L'écran
@@ -684,7 +684,13 @@ Les règles, l'instantané, le journal des ordres, les événements, le protocol
 - Chaque lot augmente `rules_version` et régénère les empreintes de référence, avec l'outil fixé au niveau 2 de M1.
 - Les fourchettes et l'indice de prix de la page d'accueil (M2) sont recalculés sur la partie de référence de chaque lot.
 - La règle de stabilité (objectif 9 : aucun stock plein plus de 25 % du temps) est remesurée à chaque lot, sur trois graines. La simulation du 2026-12-10 portait sur 12 stations : avec 4 à 6, chaque station reçoit plus de vendeurs. Si la règle n'est plus tenue, le lot règle `consumption_bp` et les stocks de départ avant sa fusion.
-- Chaque lot ajoute sa situation d'essai : `monde` (lot B), `ressources` (lot A), `equipement` (lot C).
+- Chaque lot ajoute sa situation d'essai, au format du point 9 bis :
+
+  | Nom | Ce que fait le pilote | Situation atteinte (`reached`) | Ce qu'il faut essayer (`try_text`) |
+  | :-- | :-- | :-- | :-- |
+  | `monde` (lot B) | rien | le personnage a un vaisseau | Trouve sur la carte la station la plus proche, et compte les sauts jusqu'à elle. |
+  | `ressources` (lot A) | va à la station la plus proche et s'y amarre | à quai | Regarde ce que cette station échange et à quel prix, puis compare avec une autre station. |
+  | `equipement` (lot C) | mine et vend jusqu'à pouvoir payer la meilleure offre de vente de `module_mine_gas` d'une station qui l'échange, puis s'y amarre | à quai à cette station ; `wallet_balance` au moins égal à cette offre | Achète un module de gaz, monte-le dans l'emplacement libre, puis va miner un gisement de gaz. |
 
 ### 9 (amendement 1). Les ADR
 
@@ -727,10 +733,10 @@ Les règles, l'instantané, le journal des ordres, les événements, le protocol
 
 | Risque | Effet | Mesure |
 | :-- | :-- | :-- |
-| 4 à 6 stations pour 55 à 65 systèmes | Une file reste pleine plus de 25 % du temps ; des trajets si longs que le transport mange tout le gain | Mesure de stabilité sur trois graines à chaque lot ; `consumption_bp` et stocks de départ réglés avant la fusion (Technical Plan, point 8) |
+| 4 à 6 stations pour 55 à 65 systèmes | Un stock reste plein plus de 25 % du temps ; des trajets si longs que le transport mange tout le gain | Mesure de stabilité sur trois graines à chaque lot ; `consumption_bp` et stocks de départ réglés avant la fusion (Technical Plan, point 8) |
 | Le rejeu s'allonge avec le monde plus grand | `rejeu` ou `panneau` dépasse la limite d'une tâche de CI | Mesure d'abord, puis partie publique partagée si `panneau` dépasse 8 minutes et qu'`observe` coûte le plus (point 8 duodecies) ; durée mesurée au lot B ; découpage de `panneau` si besoin (point 8 quindecies) |
 | Le stock de modules s'épuise | Plus aucun module à vendre avant J2 | Accepté (décision du 2026-12-10) ; un module se revend ; la mesure de chaque lot dit quand le stock s'épuise dans la partie de référence |
-| Le changeur oscille d'un module à l'autre | Des allers-retours à quai sans fin, et une partie de référence qui ne mine plus | Seuil `switch_threshold_bp` ; test de politique où les prix se croisent plusieurs fois |
+| Le changeur oscille d'un module à l'autre | Des allers-retours à quai sans fin, et une partie de référence qui ne mine plus | Seuil `SWITCH_THRESHOLD_BP` ; test de politique où les prix se croisent plusieurs fois |
 | Le renommage `ore_a` → `ore_1` touche 101 lignes de scénarios | Une pull request de scénarios longue à relire | Renommage seul, sans autre changement de sens, signalé en tête de la description (point 8 sexdecies) |
 | Trois lots, trois régénérations des références | Plus de travail de version qu'un seul bloc | Accepté par le propriétaire le 2026-12-22 (alternative AA) |
 | Du travail jeté entre les lots B et A | Les six prix par minerai et le réglage de `consumption_bp` du lot B sont refaits au lot A | Accepté : au lot B, la règle la plus simple (les prix des stations existantes repris de façon cyclique), sans calibrage fin |
@@ -966,8 +972,8 @@ Décidé par le propriétaire le 2026-12-22 : le lot B, puis le lot A, puis le l
 | Lot | Contenu | Points du plan touchés | Préalable |
 | :-- | :-- | :-- | :-- |
 | B, la taille du monde | 55 à 65 systèmes, 4 à 6 stations, 22 à 26 PNJ dont 4 transporteurs ; la mesure du rejeu, et la partie publique de l'observation partagée si `panneau` dépasse 8 minutes | 1, 3, 5, 6, 7, 8, 9 | ADR 0019 acceptée |
-| A, les ressources | 14 ressources et leur sorte ; un gisement au plus par système ; objets échangés et coefficients de prix par station ; stock de départ tiré par station | 1, 2, 3, 4, 6, 7, 8 | lot B fusionné |
-| C, les modules | emplacements, `FitModule` et `UnfitModule`, minage par module, stock de modules, PNJ équipés et changeur, service Équipement | 1, 3, 4, 5, 6, 7, 8 | lot A fusionné |
+| A, les ressources | 14 ressources et leur sorte ; un gisement au plus par système ; objets échangés et coefficients de prix par station ; stock de départ tiré par station | 1, 2, 3, 4, 5, 6, 7, 8 | lot B fusionné |
+| C, les modules | emplacements, `FitModule` et `UnfitModule`, minage par module, stock de modules, PNJ équipés et changeur, service Équipement | 1, 2, 3, 4, 5, 6, 7, 8 | lot A fusionné |
 
 ### Interfaces
 
@@ -1195,7 +1201,7 @@ La constante du transporteur a un nom distinct, parce que `.github/scripts/versi
   | `Mine` | ceux de l'amendement 1, puis `NO_MODULE_FOR_RESOURCE` |
 
 - motifs de tirage : `traded_cover`, `traded`, `item_stations`, `price_coefficients`, `start_stocks` ;
-- réglages : `traded_per_station`, `price_coefficient_min_bp`, `price_coefficient_max_bp`, `module_slots`, `gas_miner_bp`, `plasma_miner_count`, `switcher_count`, `switch_threshold_bp` ; par objet : `kind`, `base_price`, `start_stock_min`, `start_stock_max`, `deposits`, `deposit_stock`, `regen_ticks`, `consumed`, `stations_trading`, `extracts`, `mining_period`, `full_stock`, `ladder_block`.
+- réglages : `traded_per_station`, `price_coefficient_min_bp`, `price_coefficient_max_bp`, `module_slots`, `gas_miner_bp`, `plasma_miner_count`, `switcher_count` ; constante de politique : `SWITCH_THRESHOLD_BP` ; par objet : `kind`, `base_price`, `start_stock_min`, `start_stock_max`, `deposits`, `deposit_stock`, `regen_ticks`, `consumed`, `stations_trading`, `extracts`, `mining_period`, `full_stock`, `ladder_block`.
 
 ### Palier 1 : documents (pull requests protégées)
 
@@ -1645,7 +1651,7 @@ Le point 9 de J1 le prévoit pour les premières pull requests de tests du proch
 #### 8 quindecies (amendement 2). Action : les bornes de l'économie, et le découpage de `panneau`, si la mesure les demande (pull request protégée)
 
 - `tests/economie/bornes.py`, `tests/observabilite/test_bornes_m1.py` (Modify) : des bornes qui tiennent à la fois sur la partie de référence actuelle et sur celle du monde du lot B, mesurée sur une branche locale qui contient le code du point 8 quaterdecies, avec la mesure de stabilité sur trois graines en description. Cette pull request passe avant celle du point 8 quaterdecies ; l'agent de code fait passer toute la suite de tests sur la branche locale avant de demander la fusion, comme aux points 8 quater à 8 sexies.
-- `.github/workflows/` (Modify), seulement si la durée de `panneau` mesurée au point 8 quaterdecies dépasse la limite d'une tâche de CI : ses deux parties (branche et `main`) jouées dans deux tâches parallèles, puis comparées dans une troisième (décision du 2026-12-10, confirmée le 2026-12-22).
+- `.github/workflows/` (Modify), seulement si la durée de `panneau`, mesurée sur le code du point 8 quaterdecies après l'allègement éventuel du point 8 duodecies, dépasse la limite d'une tâche de CI : ses deux parties (branche et `main`) jouées dans deux tâches parallèles, puis comparées dans une troisième (décision du 2026-12-10, confirmée le 2026-12-22).
 
 ### Palier 3 septies (amendement 2) : lot A, les ressources
 
@@ -1661,11 +1667,24 @@ Le point 9 de J1 le prévoit pour les premières pull requests de tests du proch
 - `tests/scenarios/steps/steps_marche.py`, `steps_ecrans.py`, `steps_partie.py`, `steps_noyau.py`, `steps_observabilite.py` (Modify) : les étapes, et les fonctions qui tirent un numéro d'objet de sa clé (elles lisent la liste des objets au lieu de calculer `ord(lettre)`).
 - `tests/scenarios/en_attente.txt` (Modify) : S11 à S13 en attente.
 
+#### 8 septdecies bis (amendement 2). Action : les bornes du lot A (pull request protégée)
+
+- `tests/economie/bornes.py`, `tests/observabilite/test_bornes_m1.py` (Modify) : des bornes qui tiennent à la fois sur la partie de référence du lot B et sur celle du lot A (fourchettes par objet, plus haut prix de base des ressources au coefficient le plus haut), mesurée sur une branche locale qui contient le code du point 8 septdecies ; la mesure de stabilité sur trois graines en description.
+- Ordre : avant la pull request du point 8 septdecies ; l'agent de code fait passer toute la suite de tests sur la branche locale avant de demander la fusion.
+
 #### 8 septdecies (amendement 2). Action : les ressources (pull request de fonctionnalité)
 
 - `src/fourx/schema/market.py` (Modify) : `ItemKind` ; `Item` gagne `kind`, `base_price`, les réglages par ressource du point 1, et perd `base_prices` et `start_stock` ; le prix de base d'une station par coefficient (ADR 0013 : le calcul reste ici).
 - `src/fourx/core/tunables.py` (Modify) : les réglages nouveaux ; la validation : ressources avant modules, `systems_min` au moins égal au nombre de gisements, `stations_trading` au plus `stations_min`, `traded_per_station` au plus le nombre de ressources tirées, le prix le plus bas toujours positif.
-- `src/fourx/core/tunables.toml` (Modify) : les 14 ressources, aux valeurs du prototype.
+- `src/fourx/core/tunables.toml` (Modify) : les 14 ressources, aux valeurs du prototype (`essai-monde-riche`, commit 3de3c3c) :
+
+  | Clés | `base_price` | `start_stock_min` à `max` | `deposits` | `deposit_stock` | `regen_ticks` | `consumed` | `stations_trading` |
+  | :-- | --: | :-- | --: | --: | --: | :-- | --: |
+  | `ore_1` à `ore_10` | 10, 11, 12, 12, 13, 13, 14, 14, 15, 15 | 2 000 à 6 000 | 3 | 20 000 | 10 000 | oui | 0 (tiré) |
+  | `gas_1` à `gas_3` | 24, 28, 32 | 2 000 à 6 000 | 2 | 20 000 | 10 000 | oui | 0 (tiré) |
+  | `plasma_1` | 400 | 200 à 400 | 1 | 1 500 | 50 000 | non | 2 |
+
+  Tous ont un volume de 1. Réglages du monde : `traded_per_station` 8, `price_coefficient_min_bp` 8 000, `price_coefficient_max_bp` 12 000 ; `consumption_bp` réglé par la mesure de stabilité (70 dans le prototype).
 - `src/fourx/core/state.py` (Modify) : `Station.traded` et `Station.price_coefficients_bp`, publics.
 - `src/fourx/core/world.py` (Modify) : les tirages du point 3, chacun avec son motif.
 - `src/fourx/core/step.py` (Modify) : consommation des seuls objets consommés ; reconstitution par ressource.
@@ -1693,12 +1712,17 @@ Le point 9 de J1 le prévoit pour les premières pull requests de tests du proch
 - `tests/scenarios/steps/steps_noyau.py`, `steps_marche.py` (Modify) : leurs étapes.
 - `tests/scenarios/en_attente.txt` (Modify) : S14 à S16 en attente.
 
+#### 8 novodecies bis (amendement 2). Action : les bornes du lot C (pull request protégée)
+
+- `tests/economie/bornes.py`, `tests/observabilite/test_bornes_m1.py` (Modify) : la borne d'émission ajoute, pour chaque `ItemGranted` d'une fenêtre, la valeur de rachat la plus haute de l'objet donné (point 2) ; des bornes qui tiennent sur les parties de référence des lots A et C, mesurées sur une branche locale qui contient le code du point 8 novodecies.
+- Ordre : avant la pull request du point 8 novodecies, comme au point 8 septdecies bis.
+
 #### 8 novodecies (amendement 2). Action : les modules (pull request de fonctionnalité)
 
 - `src/fourx/schema/orders.py` (Modify) : `FitModule`, `UnfitModule` ; `CreateCharacter` inchangé.
 - `src/fourx/schema/events.py`, `src/fourx/schema/results.py` (Modify) : `ModuleFitted`, `ModuleUnfitted`, `ItemGranted` (privés) ; les quatre refus.
 - `src/fourx/schema/market.py` (Modify) : les champs de module (`extracts`, `mining_period`) ; le nombre d'unités extraites par un équipement ; `full_stock` et `ladder_block` lus par objet.
-- `src/fourx/core/tunables.py`, `tunables.toml` (Modify) : `module_slots` remplace `mining_rate` ; les 3 modules ; les réglages des rôles et du changeur.
+- `src/fourx/core/tunables.py`, `tunables.toml` (Modify) : `module_slots` (2) remplace `mining_rate` ; les 3 modules, aux valeurs du point 1 (volume 50 ; prix 8 000, 16 000, 60 000 ; stock de départ 3 à 6 ; `stations_trading` 4, 2, 1 ; `mining_period` 1, 2, 20 ; non consommés ; `full_stock` 6, `ladder_block` 1) ; `switcher_count` 1, `plasma_miner_count` 1, `gas_miner_bp` 2 000 ; la validation : `hauler_count` + `switcher_count` + `plasma_miner_count` au plus `npc_min`.
 - `src/fourx/core/state.py` (Modify) : `Ship.module_ids`, privé.
 - `src/fourx/core/step.py` (Modify) : les contrôles et l'application des montages (point 3) ; le minage par module ; à la création d'un vaisseau, le module de départ ; à la création d'un PNJ, sa dotation de modules selon son rôle, par la règle de rang du point 6.
 - `src/fourx/core/observe.py`, `src/fourx/schema/observation.py` (Modify) : les modules montés, privés ; les réglages de module, publics.
