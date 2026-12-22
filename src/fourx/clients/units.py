@@ -52,6 +52,11 @@ def thing(kind: str) -> str:
     return _choses[kind]
 
 
+def icon(kind: str) -> str:
+    """L'icône d'une grandeur (une clé de `ICONES`), selon le choix des symboles."""
+    return _symboles[kind]
+
+
 def amount(kind: str, text: str) -> Text:
     """Une valeur précédée de l'icône de sa grandeur (une clé de `ICONES`)."""
     couleur = PALETTE["vaisseau" if kind == "argent" else "accent"]

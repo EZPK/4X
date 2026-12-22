@@ -143,7 +143,7 @@ def test_les_stations_d_un_objet_de_la_plus_proche_a_la_plus_lointaine() -> None
     assert lignes(etat, texte_stations_objet(etat)) == [
         "  station     trajet                  on achète à        on vend à  dernier",
         "  station_1   ici                   14,68   1 000        —                —",
-        "▸ station_2   2 sauts · 1 min       10,00   1 000    10,63   1 000        —",
+        "▸ station_2   ↦ 2  ◔ 1 min          10,00   1 000    10,63   1 000        —",
     ]
     choisie = station_choisie(etat)
     assert choisie is not None and choisie.station_id == 2
@@ -184,7 +184,7 @@ def test_si_tu_vas_le_trajet_et_ce_que_rapporterait_la_soute() -> None:
     etat = etat_de(obs, onglet="marche", station_choisie=1)
     attendu = nombre(net_amount(obs, obs.stations[1], 2, 100))
     texte = lignes(etat, texte_si_tu_vas(etat))
-    assert texte[0].startswith("trajet : ") and "2 sauts" in texte[0]
+    assert texte[0].startswith("↦") and "2 sauts" in texte[0]
     assert texte[2:6] == [
         "ta soute : 100 ore_b",
         "vendue là-bas maintenant :",
@@ -193,7 +193,7 @@ def test_si_tu_vas_le_trajet_et_ce_que_rapporterait_la_soute() -> None:
     ]
     assert texte[-2:] == ["d : y aller", "Entrée sur la carte : entrer à quai"]
     vide = etat_de(marche(), onglet="marche")
-    assert lignes(vide, texte_si_tu_vas(vide))[:3] == ["trajet : tu y es", "", "ta soute est vide"]
+    assert lignes(vide, texte_si_tu_vas(vide))[:3] == ["tu y es", "", "ta soute est vide"]
 
 
 def test_tes_ordres_ici_et_ailleurs() -> None:
@@ -209,8 +209,8 @@ def test_tes_ordres_ici_et_ailleurs() -> None:
     assert [o.id for o in ordres_ici(etat)] == [4, 6]
     # 1200 ticks de 3 s : une heure.
     assert lignes(etat, texte_ordres_ici(etat)) == [
-        "  achat ore_a         40 à    14,06   expire dans 1 h",
-        "▸ vente ore_b         40 à    16,00   expire dans 1 h",
+        "  achat ore_a         40 à    14,06   ◔  1 h",
+        "▸ vente ore_b         40 à    16,00   ◔  1 h",
         "",
         "Ailleurs : 1 ordre · vente ore_b à station_2",
         "",
@@ -240,9 +240,9 @@ def test_nouvel_ordre_d_achat_ce_qui_va_se_passer() -> None:
         "tout de suite 2 000",
         "  à 15,94 en moyenne",
         "en file       500",
-        "frais         165",
-        "payé          31 880",
-        "solde         59 750",
+        "frais      ¤  165",
+        "payé       ¤  31 880",
+        "solde      ¤  59 750",
         "→ ton hangar de station_1",
     ]
     # Le cadre fait 31 colonnes, 27 pour le texte, et 20 lignes, 18 pour le texte.
@@ -265,7 +265,7 @@ def test_nouvel_ordre_de_vente_depuis_la_soute() -> None:
     texte = lignes(etat, texte_nouvel_ordre(etat))
     assert "  au plus 30 (soute)" in texte
     assert "  prix min ◂ 15,00 ▸" in texte and "  meilleur achat 14,68" in texte
-    assert "tout de suite rien" in texte and "reçu          0" in texte
+    assert "tout de suite rien" in texte and "reçu       ¤  0" in texte
     assert max(map(len, texte)) <= 27 and len(texte) <= 18
     assert not any("hangar" in ligne for ligne in texte)
 

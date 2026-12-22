@@ -217,7 +217,7 @@ def test_tab_passe_aux_stations_et_d_se_rend_a_la_choisie() -> None:
     async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
         assert lire(app, "#stations").splitlines() == [
             "▸ station_1  ici",
-            "  station_2  2 sauts · 1 min",
+            "  station_2  ↦ 2  ◔ 1 min",
         ]
         await pilot.press("tab")
         assert ("↑↓", "station") in app.actions()
@@ -855,12 +855,12 @@ def test_le_hangar_et_la_soute() -> None:
     async def scenario(app: FourxApp, pilot: Pilot[None], _: ConnexionFactice) -> None:
         await pilot.press("s")
         assert lire(app, "#hangar").splitlines()[:2] == [
-            "  objet       quantité    volume",
+            "  objet       quantité         ◫",
             "▸ ore_b             40        40",
         ]
         await pilot.press("tab")
         assert lire(app, "#soute").splitlines()[:2] == [
-            "  objet   quantité volume",
+            "  objet   quantité      ◫",
             "▸ ore_a         25     25",
         ]
 
@@ -1062,7 +1062,7 @@ def test_texte_stations() -> None:
     )
     modele.on_update(mise_a_jour(msgspec.structs.replace(deux, systems=systemes)))
     assert texte_stations(Etat(model=modele, station_choisie=1)).plain.splitlines() == [
-        "  station_1  1 saut · 1 min",
+        "  station_1  ↦ 1  ◔ 1 min",
         "▸ station_2  inaccessible",
     ]
 
