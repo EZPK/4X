@@ -10,7 +10,7 @@ from rich.text import Text
 from fourx.clients.frames import ATTENTE, Cadre, Etat, a_quai, couleur
 from fourx.clients.market import hangar_here
 from fourx.clients.texts import nom_de_station, nombre, systeme
-from fourx.clients.units import thing
+from fourx.clients.units import amount, thing
 from fourx.schema.market import used_volume
 from fourx.schema.orders import Side
 
@@ -42,7 +42,7 @@ def texte_station(etat: Etat) -> Text:
     texte.append("\n\n  d'autres services\n  viendront", couleur("texte_attenue"))
     volume = used_volume(hangar_here(obs), obs.public_tunables.items)
     texte.append("\n\nTon hangar ici\n", couleur("texte_attenue"))
-    texte.append(f"volume {nombre(volume)}", couleur("texte"))
+    texte.append_text(amount("volume", nombre(volume)))
     ici_ordres = [o for o in obs.own_orders if o.station_id == ici.id]
     achats = sum(1 for o in ici_ordres if o.side is Side.BUY)
     ventes = len(ici_ordres) - achats

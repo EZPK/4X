@@ -6,7 +6,7 @@
 - **Comment elle change :** chaque changement d'interface la met à jour dans sa pull request, par le circuit allégé. Une pull request du circuit complet qui la modifie le dit en tête de sa description.
 - **Où est le détail :** le code du client et ses tests, cités dans chaque section : les cotes des cadres, les valeurs des couleurs, l'algorithme de la disposition de la carte. Cette charte dit ce que chaque élément signifie, et où il sert.
 
-Première version du 2026-12-21. Le même jour, un langage commun des touches et la zone active (sections 4 et 5). Le 2026-12-22, le curseur de la recherche et la disposition du service Marché (sections 4 et 5). Les écarts aux principes sont listés à la fin. Les changements d'interface qui suivent les corrigeront.
+Première version du 2026-12-21. Le même jour, un langage commun des touches et la zone active (sections 4 et 5). Le 2026-12-22, le curseur de la recherche et la disposition du service Marché (sections 4 et 5), puis des icônes à la place des mots (section 3). Les écarts aux principes sont listés à la fin. Les changements d'interface qui suivent les corrigeront.
 
 ## 1. Les principes
 
@@ -53,11 +53,13 @@ Toutes les icônes du jeu viennent de `src/fourx/clients/units.py`, le seul modu
 
 | Nom | Glyphe | Symbole simple | Sens | Où |
 | :-- | :-- | :-- | :-- | :-- |
-| `argent` | U+EDE8 | `¤` | une somme ; en `vaisseau` | barre d'état (solde), bulle, fenêtre d'analyse |
-| `distance` | U+EDA6 | `↦` | un trajet en sauts | bulle de la carte, « Stations, de la plus proche », destinations |
-| `durée` | U+F017 | `◔` | une durée en heures et minutes | bulle de la carte, « En cours », aide |
-| `volume` | U+F1B2 | `◫` | un volume (soute, hangar) | soute, hangar, bulle d'un objet |
+| `argent` | U+EDE8 | `¤` | une somme ; en `vaisseau` | barre d'état (solde), bulle, fenêtre d'analyse, montants de « Nouvel ordre » |
+| `distance` | U+EDA6 | `↦` | un trajet en sauts | bulle de la carte, « Stations, de la plus proche », destinations, « Les stations » et « Si tu y vas » du marché de loin |
+| `durée` | U+F017 | `◔` | une durée en heures et minutes | bulle de la carte, « En cours », aide, trajets, expiration des ordres de « Tes ordres ici » |
+| `volume` | U+F1B2 | `◫` | un volume (soute, hangar) | soute, hangar (et l'en-tête de leurs colonnes), « Transférer », cadre « Station », bulle d'un objet |
 | `poids` | U+EE94 | `▼` | une masse | défini, pas encore employé |
+
+Un trajet tient aussi en court : l'icône de la distance suivie du nombre de sauts, puis l'icône de la durée suivie de la durée, sans les mots « sauts » ni « trajet ».
 
 ### Les choses
 
@@ -214,4 +216,4 @@ Les situations d'essai sont dans `src/fourx/tools/essai.py`, et se lancent avec 
 Ce que l'interface de `main` ne respecte pas encore. La session de test du 2026-12-19 et l'essai du 2026-12-20 les ont relevés. Chacun se corrige par un changement d'interface, qui le retire de cette liste.
 
 - **Une touche, plusieurs sens (principe 4) :** `a` : le minerai `ore_a` quand on mine loin d'un gisement, accélérer en mode développement ; `q` : quitter le quai, ou le jeu.
-- **Des textes longs (principes 1 et 2) :** la barre des actions et certains cadres du marché écrivent en mots ce qu'une icône dirait.
+- **Des textes longs (principes 1 et 2) :** la barre des actions décrit chaque touche en mots ; aucune icône de la table ne dit ces actions.

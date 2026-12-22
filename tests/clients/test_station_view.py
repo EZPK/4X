@@ -76,7 +76,7 @@ def test_la_station_ses_services_son_hangar_et_tes_ordres() -> None:
         "  viendront",
         "",
         "Ton hangar ici",
-        "volume 12",
+        "◫  12",
         "",
         "Tes ordres ici",
         "2 achats · 1 vente en cours",
@@ -88,7 +88,7 @@ def test_la_station_ses_services_son_hangar_et_tes_ordres() -> None:
 def test_le_hangar_ici_et_ce_qu_un_achat_vient_d_y_livrer() -> None:
     etat = etat_de(marche(amarre=1, hangar=(0, 40)), onglet="station", service="hangar")
     assert texte_hangar(etat).plain.splitlines() == [
-        "  objet       quantité    volume",
+        "  objet       quantité         ◫",
         "  ore_b             40        40",
         "",
         "◫  40 gratuit",
@@ -117,17 +117,17 @@ def test_transferer_dit_le_maximum_et_ce_qui_restera() -> None:
         "",
         "après :",
         "hangar 30",
-        "soute  35 / 60",
+        "soute  ◫  35 / 60",
     ]
     etat.transfert = Transfert(item_id=2, quantity=35)
-    assert texte_transferer(etat).plain.splitlines()[-1] == "soute  60 / 60  pleine"
+    assert texte_transferer(etat).plain.splitlines()[-1] == "soute  ◫  60 / 60  pleine"
     etat.transfert = Transfert(item_id=1, direction=Direction.UNLOAD, quantity=5)
     assert texte_transferer(etat).plain.splitlines()[7:] == [
         "  au plus 25",
         "",
         "après :",
         "hangar 5",
-        "soute  20 / 60",
+        "soute  ◫  20 / 60",
     ]
 
 
@@ -139,7 +139,7 @@ def test_la_soute_et_sa_barre() -> None:
         zone="soute",
     )
     assert texte_soute(etat).plain.splitlines() == [
-        "  objet   quantité volume",
+        "  objet   quantité      ◫",
         "▸ ore_a         25     25",
         "",
         "◫  25 / 100",

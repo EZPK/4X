@@ -20,7 +20,7 @@ from fourx.clients.frames import (
 from fourx.clients.market import hangar_here
 from fourx.clients.palette import role_objet
 from fourx.clients.texts import nom_de_station, nombre, objet
-from fourx.clients.units import amount
+from fourx.clients.units import amount, icon
 from fourx.schema.market import used_volume
 from fourx.schema.orders import Direction
 
@@ -38,7 +38,8 @@ def _lignes(
     objets = obs.public_tunables.items
     nom, quantite, volume = colonnes
     texte = Text(
-        f"  {'objet':<{nom}}{'quantité':>{quantite}}{'volume':>{volume}}", couleur("texte_attenue")
+        f"  {'objet':<{nom}}{'quantité':>{quantite}}{icon('volume'):>{volume}}",
+        couleur("texte_attenue"),
     )
     presents = [(rang, q) for rang, q in enumerate(quantites, start=1) if q]
     for item_id, q in presents:
@@ -96,7 +97,8 @@ def texte_transferer(etat: Etat) -> Text:
     charge = used_volume(tuple(soute), obs.public_tunables.items)
     texte.append("\n\naprès :", couleur("texte_attenue"))
     texte.append(f"\nhangar {nombre(hangar)}", couleur("texte"))
-    texte.append(f"\nsoute  {nombre(charge)} / {nombre(navire.capacity)}", couleur("texte"))
+    texte.append("\nsoute  ", couleur("texte"))
+    texte.append_text(amount("volume", f"{nombre(charge)} / {nombre(navire.capacity)}"))
     if charge >= navire.capacity:
         texte.append("  pleine", couleur("alerte"))
     return texte

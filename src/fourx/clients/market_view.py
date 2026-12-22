@@ -23,12 +23,13 @@ from fourx.clients.frames import (
     couleur,
     marque,
     trajet,
+    trajet_court,
     zone_active,
 )
 from fourx.clients.market import StationBook, books_for, funds_short, search
 from fourx.clients.palette import role_objet
-from fourx.clients.texts import nom_de_station, nombre, objet, sauts
-from fourx.clients.units import duration_text
+from fourx.clients.texts import nom_de_station, nombre, objet
+from fourx.clients.units import amount, duration_text
 from fourx.policies.gain import book, net_amount
 from fourx.policies.geometry import distances
 from fourx.schema.market import Holder
@@ -173,12 +174,13 @@ def texte_stations_objet(etat: Etat) -> Text:
         texte.append("\n").append(*marque(etat, "stations-objet", choisie))
         texte.append(f"{nom_de_station(ligne.station_id):<12}", couleur("station"))
         if ligne.travel_ticks is None:
-            chemin = "inaccessible"
+            chemin = Text("inaccessible", couleur("texte"))
         elif ligne.travel_ticks == 0:
-            chemin = "ici"
+            chemin = Text("ici", couleur("texte"))
         else:
-            chemin = f"{sauts(ligne.travel_ticks // saut)} · {duration_text(ligne.travel_ticks)}"
-        texte.append(f"{chemin:<18}", couleur("texte"))
+            chemin = trajet_court(ligne.travel_ticks // saut, ligne.travel_ticks)
+        chemin.truncate(18, pad=True)
+        texte.append_text(chemin)
         for prix, quantite, role in (
             (ligne.best_bid, ligne.bid_quantity, "succes"),
             (ligne.best_ask, ligne.ask_quantity, "alerte"),
@@ -244,7 +246,7 @@ def texte_si_tu_vas(etat: Etat) -> Text:
     if obs is None or navire is None or choisie is None:
         return Text(ATTENTE)
     vue = next(s for s in obs.stations if s.id == choisie.station_id)
-    texte = Text("trajet : ", couleur("texte_attenue"))
+    texte = Text()
     n = distances(obs.systems, navire.system_id).get(vue.system_id)
     if n is None:
         texte.append("inaccessible", couleur("texte"))
@@ -293,7 +295,7 @@ def texte_ordres_ici(etat: Etat) -> Text:
         _nom_objet(texte, obs, o.item_id, 8)
         texte.append(f"{nombre(o.remaining):>8} à {prix_exact(o.limit_price):>8}", couleur("texte"))
         reste = max(o.expiry_tick - obs.tick, 0)
-        texte.append(f"   expire dans {duration_text(reste)}\n", couleur("texte_attenue"))
+        texte.append("   ").append_text(amount("durée", duration_text(reste))).append("\n")
     if not ici_ordres:
         texte.append("aucun ordre ici\n", couleur("texte_attenue"))
     ailleurs = [o for o in obs.own_orders if o.station_id != ici.id]
@@ -369,11 +371,16 @@ def texte_nouvel_ordre(etat: Etat) -> Text:
         texte.append("rien", couleur("texte_attenue"))
     texte.append(f"\n{'en file':<14}", couleur("texte"))
     texte.append(nombre(projet.queued) if projet.queued else "rien", couleur("texte"))
-    texte.append(f"\n{'frais':<14}{nombre(projet.fee)}", couleur("texte"))
-    texte.append(f"\n{'payé' if achat else 'reçu':<14}{nombre(projet.amount)}", couleur("texte"))
     manque = funds_short(obs, ordre.side, projet)
-    solde_role = "alerte" if manque else "texte"
-    texte.append(f"\n{'solde':<14}{nombre(projet.wallet_after)}", couleur(solde_role))
+    for libelle, montant, role in (
+        ("frais", projet.fee, "texte"),
+        ("payé" if achat else "reçu", projet.amount, "texte"),
+        ("solde", projet.wallet_after, "alerte" if manque else "texte"),
+    ):
+        texte.append(f"\n{libelle:<11}", couleur("texte"))
+        valeur = amount("argent", nombre(montant))
+        valeur.stylize(couleur(role), 1)
+        texte.append_text(valeur)
     if manque:
         quoi = "d'argent" if achat else "pour les frais"
         texte.append(f"\npas assez {quoi}", couleur("alerte"))

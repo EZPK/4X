@@ -51,7 +51,7 @@ from fourx.clients.texts import (
     sauts,
     systeme,
 )
-from fourx.clients.units import amount, duration, duration_text, thing
+from fourx.clients.units import amount, duration, duration_text, icon, thing
 from fourx.policies.geometry import distances
 from fourx.schema.actors import Activity
 from fourx.schema.market import room_for, used_volume
@@ -177,6 +177,19 @@ def texte_legende_carte() -> Text:
 def trajet(n: int, ticks: int) -> Text:
     """La distance et la durée d'un trajet."""
     return Text.assemble(amount("distance", sauts(n)), "   ", duration(ticks))
+
+
+def trajet_court(n: int, ticks: int) -> Text:
+    """La distance en sauts et la durée d'un trajet, sur peu de place : l'icône de la
+    distance et le nombre de sauts, puis l'icône de la durée et la durée."""
+    accent = couleur("accent")
+    return Text.assemble(
+        (icon("distance"), accent),
+        f" {n}  ",
+        (icon("durée"), accent),
+        f" {duration_text(ticks)}",
+        style=couleur("texte"),
+    )
 
 
 def texte_bulle(model: ClientModel, ident: int) -> Text:
@@ -340,8 +353,7 @@ def texte_stations(etat: Etat) -> Text:
         elif n is None:
             texte.append("inaccessible", style=couleur("texte_attenue"))
         else:
-            texte.append(f"{sauts(n)} · ", style=couleur("texte"))
-            texte.append(duration_text(n * obs.public_tunables.jump_ticks), style=couleur("texte"))
+            texte.append_text(trajet_court(n, n * obs.public_tunables.jump_ticks))
     return texte
 
 
