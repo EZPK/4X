@@ -66,8 +66,7 @@ L'amendement 2 donne au marché de l'amendement 1 de quoi vivre :
 - **les modules :** un vaisseau porte des modules, qu'on monte et démonte à quai. Un module d'extraction décide ce que le vaisseau peut miner, et à quel rythme. Les modules viennent d'un stock créé avec le monde, et se vendent dans les files comme les autres objets ;
 - **des PNJ équipés selon leur rôle,** qui jouent chaque mécanique nouvelle (ADR 0014).
 
-**Une livraison en petits lots.** L'amendement 1 avait choisi un bloc et une seule partie d'essai à la fin (alternative L, puis découpage du 2026-12-10). L'amendement 2 se livre en trois lots. Chacun a sa pull request de scénarios, sa pull request de fonctionnalité, sa version des règles et son essai par le propriétaire (`make essai`), avant que le lot suivant commence :
-Les lots se livrent dans l'ordre B, A, C (décision du propriétaire du 2026-12-22) ; leurs lettres suivent l'ordre de rédaction, pas celui de livraison :
+**Une livraison en petits lots.** L'amendement 1 avait choisi un bloc et une seule partie d'essai à la fin (alternative L, puis découpage du 2026-12-10). L'amendement 2 se livre en trois lots. Chacun a sa pull request de scénarios, sa pull request de fonctionnalité, sa version des règles et son essai par le propriétaire (`make essai`), avant que le lot suivant commence. Les lots se livrent dans l'ordre B, A, C (décision du propriétaire du 2026-12-22) ; leurs lettres suivent l'ordre de rédaction, pas celui de livraison :
 1. **Lot B, la taille du monde :** 55 à 65 systèmes, 4 à 6 stations, plus de PNJ, et ce qu'il faut pour que le rejeu tienne en CI. L'ADR 0019 est acceptée avant ce lot.
 2. **Lot A, les ressources :** les 14 ressources, leurs sortes, leurs gisements, et le marché propre à chaque station, sur le monde du lot B. Sans module, tout vaisseau mine toutes les sortes.
 3. **Lot C, les modules :** les emplacements, le montage et le démontage à quai, le minage par module, le stock de modules des stations, les PNJ équipés, et le service Équipement à quai.
@@ -351,7 +350,7 @@ réglages (objets et leur sorte, modules, fourchettes) ──► world.generate 
  ordres des acteurs ──► step ── minage par module ; montage et démontage ; rapprochement ; ...
                         │
                         ▼
-      observe_public(state) ─── une fois par tick ───┐
+      observe_public(state) ─── une fois par tick, si la mesure le demande ───┐
                                                      ▼
                           observe(state, acteur, partie publique) ──► observation de l'acteur
                                                      │
@@ -584,8 +583,8 @@ Deux politiques, chacune dans `policies`. Chaque PNJ suit l'une d'elles. Le nomb
 
 - **Lot B.** 22 à 26 PNJ, dont 4 transporteurs (`hauler_count`), au lieu de 3 à 5 et 1.
 - **Lot A.** Les transporteurs échangent toutes les ressources : ils choisissent un objet et deux stations d'après les carnets, comme aujourd'hui, parmi plus d'objets. Les mineurs minent toutes les sortes, faute de modules.
-- **Lot C, mineurs équipés selon leur rôle.** Le rôle d'un PNJ suit son rang d'identifiant, par une seule règle, que `core` (pour la dotation) et `policies/roles.py` (pour la politique) lisent tous deux, sans tirage : les `hauler_count` plus grands identifiants sont transporteurs, comme aujourd'hui ; puis viennent `switcher_count` changeurs (1), `plasma_miner_count` mineurs de plasma (un seul) et les mineurs de gaz, à raison de `gas_miner_bp` (2 000, un sur cinq des mineurs, arrondi au-dessous) ; les autres minent le minerai. Le client ne choisit aucun rôle. La dotation de départ d'un mineur, réglage de développement comme `npc_start_money`, remplace son module de minerai par celui de son rôle, émis avec le motif `STARTING_GRANT`. Un mineur ne vise que les gisements que son module extrait, et vend dans les stations qui les échangent.
-- **Lot C, le changeur de module (décidé le 2026-12-22).** Un PNJ de plus part avec un module de minerai monté et un module de gaz dans le hangar de sa station de départ, par la même dotation. Il mine la sorte qui paie le mieux. Quand le meilleur prix du gaz, ramené au rythme de son module, dépasse celui du minerai d'un seuil, ou l'inverse, il rentre à sa station, démonte son module et monte l'autre. Le seuil évite qu'il change à chaque tick. Il est le PNJ qui joue `FitModule` et `UnfitModule` (ADR 0014). C'est une variante du mineur scripté (`policies/scripted_miner.py`), qui réutilise l'estimation des gains de `policies/gain.py`.
+- **Lot C, mineurs équipés selon leur rôle.** Le rôle d'un PNJ suit son rang d'identifiant, par une seule règle, sans tirage. C'est une fonction pure de `schema/roles.py`, le seul paquet que `core` et `policies` importent tous deux (contrats d'imports) : `core` la lit pour la dotation, `policies/roles.py` pour choisir la politique. Les comptes de rôles qu'elle lit sont publics dans l'observation. La règle : les `hauler_count` plus grands identifiants sont transporteurs, comme aujourd'hui ; puis viennent `switcher_count` changeurs (1, compté dans les 22 à 26 PNJ), `plasma_miner_count` mineurs de plasma (un seul) et les mineurs de gaz, à raison de `gas_miner_bp` (2 000, un sur cinq des mineurs, arrondi au-dessous) ; les autres minent le minerai. Le client ne choisit aucun rôle. La dotation de départ d'un mineur, réglage de développement comme `npc_start_money`, remplace son module de minerai par celui de son rôle, émis avec le motif `STARTING_GRANT`. Un mineur ne vise que les gisements que son module extrait, et vend dans les stations qui les échangent.
+- **Lot C, le changeur de module (décidé le 2026-12-22).** Un des PNJ part avec un module de minerai monté et un module de gaz dans sa soute, par la même dotation (décision du propriétaire du 2026-12-22) : aucun lieu de départ à définir, puisque son système de départ n'a presque jamais de station. Le module en soute occupe 50 de volume, comme tout objet transporté sans être monté, et compte « en soute » dans la conservation. Il mine la sorte qui paie le mieux. Quand le meilleur prix du gaz, ramené au rythme de son module, dépasse celui du minerai d'un seuil, ou l'inverse, il va à la station la plus proche qui échange ce qu'il mine, s'amarre, décharge le module voulu de sa soute vers le hangar s'il y est encore (`Transfer`), démonte son module et monte l'autre ; il recharge le module démonté en soute, pour le changement suivant. Le seuil évite qu'il change à chaque tick. Il est le PNJ qui joue `FitModule` et `UnfitModule` (ADR 0014). C'est une variante du mineur scripté (`policies/scripted_miner.py`), qui réutilise l'estimation des gains de `policies/gain.py`.
 - Le scénario de la partie sans écran vérifie que `FitModule` et `UnfitModule` y sont envoyés et acceptés au moins une fois.
 
 ### 7. L'écran
@@ -634,7 +633,7 @@ L'écran suit la charte de l'interface (`docs/interface/charte.md`). Ce point ne
   - pour le module choisi : ce qu'il extrait, son rythme (une unité tous les N ticks, et en durée), son volume.
 
   Il propose de monter un module du hangar, ou de démonter un module monté. Une ressource qu'aucun module monté n'extrait est signalée quand le joueur veut la miner, avec la raison du refus.
-- **Lot C, la barre de la soute (décidée le 2026-12-22).** Elle existe déjà : ligne « cargaison » du cadre du vaisseau, et service Hangar et soute. Le lot C la rend plus visible, sans animation de remplissage : elle se voit aussi à quai, dans le cadre Station ; sa couleur change quand la soute approche du plein ; les emplacements de modules s'affichent à côté, hors de la barre, puisqu'un module monté n'occupe pas la soute. La charte de l'interface fixe la forme.
+- **Lot C, la barre de la soute (décidée le 2026-12-22).** Elle existe déjà : ligne « cargaison » du cadre du vaisseau, et service Hangar et soute. Le lot C la rend plus visible, sans animation de remplissage : le joueur voit d'un coup d'œil, à quai comme ailleurs, le volume occupé et la capacité, et voit qu'une soute approche du plein. Les emplacements de modules se lisent à part, puisqu'un module monté n'occupe pas la soute. La charte de l'interface fixe la forme.
 
 ### 8. Les versions et les fourchettes
 
@@ -694,7 +693,7 @@ Les règles, l'instantané, le journal des ordres, les événements, le protocol
 
 #### Amendement 2, précisé
 
-- **ADR 0019, la taille du monde, les ressources et les modules** (acceptée avant le lot B) : elle ne garde que le structurant (décision du propriétaire du 2026-12-22) : les fourchettes du CUJ 1 (systèmes, stations, PNJ), l'existence des sortes de ressources et des modules d'extraction, et le nouvel invariant 3 de conservation des biens, qui compte les dotations et les modules montés. Les comptes par ressource, par module et par rôle sont des réglages (point 1) ; les changer ne révise pas l'ADR. Elle remplace les fourchettes de l'ADR 0004 et modifie le CUJ 1 et l'invariant 3 du niveau 1. Condition de révision : la carte devient illisible sur un terminal de 120 × 36, ou la partie de référence dépasse la limite d'une tâche de CI.
+- **ADR 0019, la taille du monde, les ressources et les modules** (acceptée avant le lot B) : elle ne garde que le structurant (décision du propriétaire du 2026-12-22) : les fourchettes du CUJ 1 (systèmes, stations, PNJ), l'existence des sortes de ressources et des modules d'extraction, et le nouvel invariant 3 de conservation des biens, qui compte les dotations et les modules montés. Les comptes par ressource, par module et par rôle sont des réglages (point 1) ; les changer ne révise pas l'ADR. Elle remplace les fourchettes de l'ADR 0004 et modifie le CUJ 1 et l'invariant 3 du niveau 1. Condition de révision : la carte devient illisible sur un terminal de 120 × 36, la partie de référence dépasse la limite d'une tâche de CI, ou un jalon suivant fixe la taille du monde en ligne.
 - Aucune autre ADR. Le changeur applique l'ADR 0014.
 
 ## Risks & Mitigations
@@ -1696,7 +1695,8 @@ Le point 9 de J1 le prévoit pour les premières pull requests de tests du proch
 - `src/fourx/core/step.py` (Modify) : les contrôles et l'application des montages (point 3) ; le minage par module ; à la création d'un vaisseau, le module de départ ; à la création d'un PNJ, sa dotation de modules selon son rôle, par la règle de rang du point 6.
 - `src/fourx/core/observe.py`, `src/fourx/schema/observation.py` (Modify) : les modules montés, privés ; les réglages de module, publics.
 - `src/fourx/tools/invariants.py` (Modify) : l'invariant 3 avec les dotations et les modules montés.
-- `src/fourx/policies/roles.py` (Modify) : la règle de rang des rôles (point 6), partagée avec `core`.
+- `src/fourx/schema/roles.py` (Create) : la règle de rang des rôles (point 6), fonction pure en entiers, lue par `core` et par `policies`.
+- `src/fourx/policies/roles.py` (Modify) : associe à chaque rôle donné par `schema/roles.py` sa politique.
 - `src/fourx/policies/scripted_miner.py` (Modify) : un mineur lit son équipement et ne vise que ce qu'il extrait ; la variante du changeur de module (point 6).
 - `src/fourx/clients/npc_host.py` (Modify) : donne au changeur sa politique.
 - `src/fourx/clients/equipment_view.py` (Create) : les cadres du service Équipement.
@@ -1704,7 +1704,7 @@ Le point 9 de J1 le prévoit pour les premières pull requests de tests du proch
 - `src/fourx/clients/frames.py`, `hangar_view.py`, `station_view.py` (Modify) : la barre de la soute rendue plus visible (point 7), à quai comme ailleurs, et les emplacements à côté.
 - `src/fourx/clients/model.py` (Modify) : l'envoi de `FitModule` et `UnfitModule` (circuit complet, puisqu'il compose des ordres).
 - `src/fourx/tools/essai.py` (Modify) : la situation `equipement`.
-- `tests/core/test_step.py`, `tests/core/test_market_hangar.py`, `tests/schema/test_schema.py`, `tests/policies/test_scripted_miner.py`, `tests/policies/test_roles.py`, `tests/clients/test_equipment_view.py` (Create), `tests/clients/test_textual_app.py`, `tests/tools/test_invariants.py`, `tests/tools/test_essai.py` (Modify) : les tests de chaque changement.
+- `tests/core/test_step.py`, `tests/core/test_market_hangar.py`, `tests/schema/test_schema.py`, `tests/policies/test_scripted_miner.py`, `tests/schema/test_roles.py` (Create), `tests/policies/test_roles.py`, `tests/clients/test_equipment_view.py` (Create), `tests/clients/test_textual_app.py`, `tests/tools/test_invariants.py`, `tests/tools/test_essai.py` (Modify) : les tests de chaque changement.
 - `tests/references/rules-<n>/` (Create) : empreintes régénérées ; `rules_version` + 1.
 - `tests/scenarios/en_attente.txt` (Modify) : S14 à S16 retirés.
 - `docs/interface/charte.md` (Modify) : le service Équipement et la barre de la soute ; leurs captures.
