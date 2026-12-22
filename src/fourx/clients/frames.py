@@ -28,6 +28,7 @@ from textual.widgets import Static
 from fourx.clients.braille import Cell
 from fourx.clients.current import current
 from fourx.clients.force_layout import force_layout
+from fourx.clients.layout import ZONES
 from fourx.clients.map_view import (
     ZOOMS,
     View,
@@ -70,15 +71,20 @@ def couleur(role: str) -> str:
     return PALETTE[role]
 
 
+CHAMPS = ("sens", "quantité", "prix", "durée")
+"""Ce qui se règle dans « Nouvel ordre », de haut en bas."""
+
+
 @dataclass
 class Etat:
     """Ce que lisent les cadres : le modèle du client, et ce que le joueur regarde ou prépare.
     `onglet` : « carte », « marche » ou « station » ; `service` : « marche » ou « hangar » ;
     `saisie` : la saisie en cours, ou None ; `choix` : la ligne de la liste des destinations ;
     `station_choisie` : le rang de la station choisie, dans la liste des stations de la carte ou
-    dans celle du marché de loin ; `focus_ordres` : au service Marché, ↑ ↓ choisissent un ordre de
-    « Tes ordres ici » ; `ordre_choisi` : son rang ; `nouveau` : les touches des actions qui
-    viennent de devenir possibles."""
+    dans celle du marché de loin ; `zone` : le cadre choisi pour recevoir les touches (vide : le
+    premier de l'écran ; lire `zone_active`) ; `champ` : le rang, dans `CHAMPS`, de la valeur que
+    ← → règlent dans « Nouvel ordre » ; `ordre_choisi` : le rang de l'ordre choisi dans « Tes ordres
+    ici » ; `nouveau` : les touches des actions qui viennent de devenir possibles."""
 
     model: ClientModel
     onglet: str = "carte"
@@ -88,11 +94,35 @@ class Etat:
     saisie: str | None = None
     choix: int = 0
     station_choisie: int = 0
-    focus_ordres: bool = False
+    zone: str = ""
+    champ: int = CHAMPS.index("quantité")
     ordre_choisi: int = 0
     nouveau: frozenset[str] = frozenset()
     aide: str = ""
     vitesse: str | None = None
+
+
+def nom_d_ecran(etat: Etat) -> str:
+    """Le nom de l'écran courant dans `layout.SCREENS`."""
+    return f"station-{etat.service}" if etat.onglet == "station" else etat.onglet
+
+
+def zone_active(etat: Etat) -> str:
+    """Le cadre qui reçoit les touches : celui de la saisie en cours, sinon celui que le joueur a
+    choisi (Tab ou un clic), sinon le premier de l'écran."""
+    if etat.saisie == "destination":
+        return "stations"
+    if etat.saisie == "recherche":
+        return "objets"
+    zones = ZONES[nom_d_ecran(etat)]
+    return etat.zone if etat.zone in zones else zones[0]
+
+
+def marque(etat: Etat, cadre: str, choisie: bool) -> tuple[str, str]:
+    """La marque d'une ligne et sa couleur : « ▸ » pour la ligne choisie, en `accent` dans le cadre
+    actif, atténuée ailleurs."""
+    role = "accent" if zone_active(etat) == cadre else "texte_attenue"
+    return "▸ " if choisie else "  ", couleur(role)
 
 
 def a_quai(model: ClientModel) -> StationView | None:
@@ -289,7 +319,7 @@ def ajouter_barre(texte: Text, fait: int, total: int) -> None:
 
 def texte_stations(etat: Etat) -> Text:
     """Les stations, de la plus proche à la plus lointaine : « ici », ou le nombre de sauts et la
-    durée du trajet ; la station choisie (Tab) est marquée. Rien ne désigne la meilleure station
+    durée du trajet ; la station choisie est marquée. Rien ne désigne la meilleure station
     (J1, objectif 10)."""
     obs = etat.model.observation
     navire = etat.model.vaisseau()
@@ -301,7 +331,7 @@ def texte_stations(etat: Etat) -> Text:
         if rang:
             texte.append("\n")
         choisie = rang == etat.station_choisie % len(lignes)
-        texte.append("▸ " if choisie else "  ", style=couleur("accent"))
+        texte.append(*marque(etat, "stations", choisie))
         texte.append(f"{nom_de_station(ident):<11}", style=couleur("station"))
         if n == 0:
             texte.append("ici", style=couleur("texte"))
@@ -355,7 +385,7 @@ def texte_destinations(model: ClientModel, choix: int, hauteur: int) -> Text:
     premier = min(max(choix - place // 2, 0), max(len(lignes) - place, 0))
     for i, (_, ligne) in enumerate(lignes):
         if premier <= i < premier + place:
-            texte.append("\n> " if i == choix else "\n  ").append_text(ligne)
+            texte.append("\n▸ " if i == choix else "\n  ").append_text(ligne)
     return texte
 
 
@@ -542,13 +572,14 @@ class MapCanvas(Widget):
         self.dessiner()
 
     def _entrees(self) -> object:
-        """Les entrées de la grille : vue, survol, vaisseau, vaisseaux visibles, stocks."""
+        """Les entrées de la grille : vue, survol, liens, vaisseau, vaisseaux visibles, stocks."""
         obs = self.model.observation if self.model is not None else None
         if obs is None:
             return (self.vue, self.survol)
         return (
             self.vue,
             self.survol,
+            self._graphe,  # vide tant que les positions ne sont pas calculées
             tuple(obs.own_ships),
             tuple(sorted((v.system_id, v.id) for v in obs.other_ships)),
             tuple((d.id, d.stock) for d in obs.deposits),

@@ -14,7 +14,17 @@ from rich.text import Text
 from textual import events
 from textual.message import Message
 
-from fourx.clients.frames import ATTENTE, Cadre, Etat, a_quai, couleur, trajet
+from fourx.clients.frames import (
+    ATTENTE,
+    CHAMPS,
+    Cadre,
+    Etat,
+    a_quai,
+    couleur,
+    marque,
+    trajet,
+    zone_active,
+)
 from fourx.clients.market import StationBook, books_for, funds_short, search
 from fourx.clients.palette import role_objet
 from fourx.clients.texts import nom_de_station, nombre, objet, sauts
@@ -132,7 +142,7 @@ def texte_objets(etat: Etat) -> Text:
     trouves = search(obs, ordre.text)
     for item_id in trouves:
         choisi = item_id == ordre.item_id
-        texte.append("\n▸ " if choisi else "\n  ", couleur("accent"))
+        texte.append("\n").append(*marque(etat, "objets", choisi))
         _nom_objet(texte, obs, item_id, 8)  # 24 colonnes : le cadre « Objets ici »
         achat, vente = _meilleures(obs, item_id, None if ici is None else ici.id)
         texte.append(f"{_ou_tiret(achat):>7}", couleur("succes"))
@@ -156,7 +166,7 @@ def texte_stations_objet(etat: Etat) -> Text:
     saut = obs.public_tunables.jump_ticks
     for rang, ligne in enumerate(lignes):
         choisie = rang == etat.station_choisie % len(lignes)
-        texte.append("\n▸ " if choisie else "\n  ", couleur("accent"))
+        texte.append("\n").append(*marque(etat, "stations-objet", choisie))
         texte.append(f"{nom_de_station(ligne.station_id):<12}", couleur("station"))
         if ligne.travel_ticks is None:
             chemin = "inaccessible"
@@ -262,18 +272,19 @@ def ordres_ici(etat: Etat) -> tuple[OwnOrderView, ...]:
 
 
 def texte_ordres_ici(etat: Etat) -> Text:
-    """Tes ordres dans cette station (le choisi marqué quand « Tes ordres ici » a le focus), puis
+    """Tes ordres dans cette station (le choisi marqué quand ce cadre est actif), puis
     le nombre de tes ordres ailleurs, et comment annuler."""
     obs = etat.model.observation
     ici = a_quai(etat.model)
     if obs is None or ici is None:
         return Text(ATTENTE)
     ici_ordres = ordres_ici(etat)
+    actif = zone_active(etat) == "ordres-ici"
     texte = Text()
     for rang, o in enumerate(ici_ordres):
-        choisi = etat.focus_ordres and rang == etat.ordre_choisi % len(ici_ordres)
+        choisi = actif and rang == etat.ordre_choisi % len(ici_ordres)
         sens = "achat" if o.side is Side.BUY else "vente"
-        texte.append("▸ " if choisi else "  ", couleur("accent"))
+        texte.append(*marque(etat, "ordres-ici", choisi))
         texte.append(f"{sens} ", couleur("succes" if o.side is Side.BUY else "alerte"))
         _nom_objet(texte, obs, o.item_id)
         texte.append(f" {nombre(o.remaining)} à {prix_exact(o.limit_price)}", couleur("texte"))
@@ -292,43 +303,52 @@ def texte_ordres_ici(etat: Etat) -> Text:
             texte.append(f"\n  {sens} {objet(obs, o.item_id)} · ", couleur("texte"))
             texte.append(nom_de_station(o.station_id), couleur("station"))
         texte.append("\n")
-    if ici_ordres:
-        texte.append("\nTab puis ↑ ↓ : choisir · x : annuler (frais perdus)", couleur("accent"))
+    if ici_ordres and actif:
+        texte.append("\nSuppr : annuler (frais perdus)", couleur("accent"))
     return texte
 
 
 def texte_nouvel_ordre(etat: Etat) -> Text:
     """Acheter ou vendre, l'objet, la quantité, le prix limite et la meilleure offre d'en face, la
-    durée, puis « Ce qui va se passer » : exécuté tout de suite et à quel prix moyen, mis en file,
-    frais, montant payé ou reçu, solde après, et où arrivent les objets."""
+    durée ; dans le cadre actif, « ▸ » marque la valeur que ← → règlent. Puis « Ce qui va se
+    passer » : exécuté tout de suite et à quel prix moyen, mis en file, frais, montant payé ou
+    reçu, solde après, et où arrivent les objets."""
     obs = etat.model.observation
     ici = a_quai(etat.model)
     if obs is None or ici is None:
         return Text(ATTENTE)
     ordre = etat.ordre
     achat = ordre.side is Side.BUY
-    texte = Text()
+    actif = zone_active(etat) == "nouvel-ordre"
+
+    def champ(nom: str) -> tuple[str, str]:
+        return marque(etat, "nouvel-ordre", actif and CHAMPS[etat.champ] == nom)
+
+    texte = Text().append(*champ("sens"))
     for side, libelle in ((Side.BUY, "acheter"), (Side.SELL, "vendre")):
-        choisi = side is ordre.side and not etat.focus_ordres
+        choisi = side is ordre.side
         style = f"{couleur('fond')} on {couleur('accent')}" if choisi else couleur("texte_attenue")
         texte.append(f" {libelle} ", style).append(" ")
     texte.append("\n\n")
     _nom_objet(texte, obs, ordre.item_id)
     texte.append("\n\nquantité\n", couleur("texte_attenue"))
-    texte.append(f"  ◂ {nombre(ordre.quantity)} ▸", f"bold {couleur('texte')}")
+    texte.append(*champ("quantité"))
+    texte.append(f"◂ {nombre(ordre.quantity)} ▸", f"bold {couleur('texte')}")
     plafond = ordre.available(obs)
     if plafond is not None:
         depuis = "soute" if ordre.source(obs) is Source.CARGO else "hangar"
         texte.append(f"\n  au plus {nombre(plafond)} ({depuis})", couleur("texte_attenue"))
     texte.append("\n\nprix maximum\n" if achat else "\n\nprix minimum\n", couleur("texte_attenue"))
-    texte.append(f"  ◂ {prix_exact(ordre.price(obs))} ▸", f"bold {couleur('vaisseau')}")
+    texte.append(*champ("prix"))
+    texte.append(f"◂ {prix_exact(ordre.price(obs))} ▸", f"bold {couleur('vaisseau')}")
     meilleur_achat, meilleure_vente = _meilleures(obs, ordre.item_id, ici.id)
     if achat:
         texte.append(f"\n  meilleure vente {_ou_tiret(meilleure_vente)}", couleur("texte_attenue"))
     else:
         texte.append(f"\n  meilleur achat {_ou_tiret(meilleur_achat)}", couleur("texte_attenue"))
     texte.append("\n\ndurée\n", couleur("texte_attenue"))
-    texte.append(f"  ◂ {jours(ordre.duration(obs))} ▸", f"bold {couleur('texte')}")
+    texte.append(*champ("durée"))
+    texte.append(f"◂ {jours(ordre.duration(obs))} ▸", f"bold {couleur('texte')}")
     texte.append("\n\nCe qui va se passer", couleur("texte_attenue"))
     projet = ordre.draft(obs)
     if projet is None or ordre.quantity == 0:

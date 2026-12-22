@@ -387,19 +387,21 @@ AIDE_ATTENDUE = (
     "du bas, ce que tu peux faire.",
     "Les icônes : ¤  argent · ↦  distance · ◔  durée · ◫  volume · ▼  poids",
     "Les touches :",
+    "Partout : Tab cadre suivant (ou un clic) ; le cadre actif a un bord épais · ↑ ↓ choisir · "
+    "← → régler",
     "1, 2, 3 : la carte, le marché vu de loin, la station où tu es à quai",
-    "Sur la carte : d déplacer (Entrée envoie, Échap annule) · m miner · Entrée entrer à quai · "
-    "Tab station suivante · z / x zoom · c recentrer · flèches déplacer la vue",
-    "Au marché de loin : ↑ ↓ station · / chercher un objet · d aller à la station choisie · "
-    "g évolution des prix",
-    "À la station : m le marché · h le hangar et la soute",
-    "Au marché de la station : ↑ ↓ objet · Tab acheter, vendre, tes ordres · ← → quantité (100 "
-    "avec Majuscule) · Page préc., Page suiv. prix · o durée · Entrée placer l'ordre · Échap "
-    "effacer · x annuler l'ordre choisi · c charger ce qu'un achat vient de livrer",
-    "Au hangar : ↑ ↓ objet · Tab charger ou décharger · ← → quantité · Fin tout · Entrée "
-    "transférer",
+    "Sur la carte : d déplacer (Entrée envoie, Échap annule) · m miner · Entrée entrer à quai "
+    "· z / x zoom · c recentrer · flèches : déplacer la vue, ou choisir une station",
+    "Au marché de loin : ↑ ↓ objet ou station · / chercher un objet · d aller à la station "
+    "choisie · g évolution des prix",
+    "À la station : s service suivant (le marché, le hangar et la soute)",
+    "Au marché de la station : Entrée sur un objet prépare l'ordre · ↑ ↓ sens, quantité, prix, "
+    "durée · ← → régler (plus vite avec Majuscule) · Fin tout vendre · Entrée placer l'ordre · "
+    "Suppr annuler l'ordre choisi · l charger ce qu'un achat vient de livrer",
+    "Au hangar : le cadre Ton hangar charge, le cadre Ta soute décharge · ← → quantité · Fin "
+    "tout · Entrée transférer",
     "g, au marché : l'évolution des prix (↑ ↓ station · ← → période · o outils)",
-    "h, ou ? à quai : ouvrir cette aide",
+    "h ou ? : ouvrir cette aide",
     "Entrée : confirmer, ou acquitter une alerte · Échap : annuler",
     "q : quitter le jeu ; à quai, quitter le quai",
 )

@@ -15,11 +15,12 @@ from fourx.schema.market import used_volume
 from fourx.schema.orders import Side
 
 SERVICES = (
-    ("marche", "m", "Marché", "acheter, vendre"),
-    ("hangar", "h", "Hangar et soute", "ranger, charger"),
+    ("marche", "Marché", "acheter, vendre"),
+    ("hangar", "Hangar et soute", "ranger, charger"),
 )
-"""Les services d'une station : identifiant, touche, nom et ce qu'on y fait. Les services à
-venir (équipement, fabrication) prendront place à la suite."""
+"""Les services d'une station : identifiant, nom et ce qu'on y fait. Les services à
+venir (équipement, fabrication) prendront place à la suite ; la touche s passe
+au suivant."""
 
 
 def texte_station(etat: Etat) -> Text:
@@ -31,11 +32,11 @@ def texte_station(etat: Etat) -> Text:
     if obs is None or ici is None:
         return Text(ATTENTE)
     texte = Text(f"{systeme(ici.system_id)} · à quai\n\n", couleur("texte_attenue"))
-    texte.append("Services", couleur("texte_attenue"))
-    for ident, touche, nom, quoi in SERVICES:
+    texte.append("Services  ", couleur("texte_attenue"))
+    texte.append("s", f"bold {couleur('accent')}").append(" suivant", couleur("texte_attenue"))
+    for ident, nom, quoi in SERVICES:
         choisi = ident == etat.service
         texte.append("\n▸ " if choisi else "\n  ", couleur("accent"))
-        texte.append(f"{touche} ", f"bold {couleur('accent')}")
         texte.append(nom, f"bold {couleur('texte')}" if choisi else couleur("texte"))
         texte.append(f"\n    {quoi}", couleur("texte_attenue"))
     texte.append("\n\n  d'autres services\n  viendront", couleur("texte_attenue"))

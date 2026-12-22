@@ -6,7 +6,7 @@
 - **Comment elle change :** chaque changement d'interface la met à jour dans sa pull request, par le circuit allégé. Une pull request du circuit complet qui la modifie le dit en tête de sa description.
 - **Où est le détail :** le code du client et ses tests, cités dans chaque section : les cotes des cadres, les valeurs des couleurs, l'algorithme de la disposition de la carte. Cette charte dit ce que chaque élément signifie, et où il sert.
 
-Première version, du 2026-12-21 : elle décrit l'interface telle qu'elle est sur `main`, sans rien changer. Les écarts aux principes sont listés à la fin. Les changements d'interface qui suivent les corrigeront.
+Première version du 2026-12-21. Le même jour, un langage commun des touches et la zone active (sections 4 et 5). Les écarts aux principes sont listés à la fin. Les changements d'interface qui suivent les corrigeront.
 
 ## 1. Les principes
 
@@ -31,15 +31,15 @@ Seize couleurs, une par rôle, rendues en couleurs 24 bits (et non les seize cou
 | `trait` | `#2B3557` | bord des cadres ordinaires (décoratif : les cadres se distinguent aussi par leur fond) |
 | `trait_faible` | `#5E6A99` | liens lointains de la carte, en pointillé ; partie à faire d'une barre |
 | `trait_fort` | `#7B89C2` | liens de la carte à portée, en trait plein ; courbes secondaires |
-| `texte_attenue` | `#8B97C3` | libellés, système lointain, onglet fermé, ce qui est secondaire |
+| `texte_attenue` | `#8B97C3` | libellés, ligne choisie (▸) d'un cadre inactif, système lointain, onglet fermé, ce qui est secondaire |
 | `texte` | `#E8ECF8` | valeurs, système à portée |
-| `accent` | `#3FD0E0` | touches, onglet ouvert, cadre où l'on agit, ligne choisie (▸), partie faite d'une barre, message d'aide |
+| `accent` | `#3FD0E0` | touches, onglet ouvert, bord et titre du cadre actif, ligne choisie (▸) dans ce cadre, partie faite d'une barre, message d'aide |
 | `ore_a` | `#F2A33A` | le minerai `ore_a` |
 | `ore_b` | `#5AA0FF` | le minerai `ore_b` |
 | `succes` | `#5BD46A` | on achète : prix d'achat, offres d'achat, vente faite ; réussite, alerte à acquitter |
 | `alerte` | `#F0506E` | on vend : prix de vente, offres de vente ; refus, erreur, manque (« pleine », argent insuffisant) |
 | `vaisseau` | `#F5E14A` | toi : ton vaisseau, sa route, ton argent, tes ordres en cours de saisie, la puce « NOUVEAU » |
-| `station` | `#A98BFF` | stations, système avec station, cadre de la station |
+| `station` | `#A98BFF` | stations, système avec station, titre du cadre de la station |
 
 - **Contraste :** `CONTRAST_PAIRS` liste les couples (texte, fond) employés, à 4,5 pour 1 au moins ; `GRAPHIC_PAIRS` les traits, les barres et les courbes, à 3 pour 1 au moins (WCAG 2.1). `tests/clients/test_palette.py` les calcule. Un couple nouveau entre dans l'une des deux listes.
 - **Une sorte sans couleur à elle** prend la couleur du texte (`role_objet`), et se reconnaît à son icône.
@@ -74,7 +74,7 @@ Des caractères ordinaires, les mêmes avec ou sans `--symboles-simples`.
 
 | Marque | Sens | Où |
 | :-- | :-- | :-- |
-| `▸` en `accent` | la ligne choisie | listes : stations, destinations, objets, ordres, hangar, services |
+| `▸` | la ligne choisie : en `accent` dans le cadre actif, en `texte_attenue` ailleurs | listes : stations, destinations, objets, ordres, hangar, soute, services ; champs de « Nouvel ordre » |
 | `◂ 12 ▸` | une valeur qu'on règle avec ← → | quantité, prix, durée d'un ordre ; quantité d'un transfert |
 | `█` et `░` | barre de progression : fait en `accent`, à faire en `trait_faible` | saut, minage, remplissage de la soute |
 | `▁` à `█` | la quantité échangée, en huitièmes de case | fenêtre d'analyse |
@@ -91,15 +91,34 @@ La planche `couleurs-j1a1.png` montre des icônes qui viendront avec le monde pl
 
 ## 4. Le lexique des touches
 
-Sur un clavier AZERTY, les mêmes touches sans Majuscule marchent aussi : `&` `é` `"` pour les onglets, `:` pour la recherche, `,` pour l'aide à quai. Aucune action ne demande la Majuscule, sauf le pas de 100.
+Sur un clavier AZERTY, les mêmes touches sans Majuscule marchent aussi : `&` `é` `"` pour les onglets, `:` pour la recherche, `,` pour l'aide. La Majuscule ne sert qu'à régler plus vite, et à parcourir les cadres à l'envers.
+
+### Le langage commun
+
+Un seul cadre reçoit les touches : le cadre actif. Il a un bord épais.
+
+1. **Tab** passe au cadre suivant (Majuscule + Tab : au précédent). Un clic dans un cadre le rend actif.
+2. **↑ ↓** choisissent une ligne dans le cadre actif.
+3. **← →** règlent la valeur choisie ; avec Majuscule, plus vite. Fin prend tout.
+4. **Entrée** fait l'action du cadre actif. **Échap** revient en arrière.
+5. **Une lettre** est un raccourci, avec un seul sens dans tout le jeu.
+
+Les cadres qui reçoivent les touches, dans l'ordre de Tab, sont dans `layout.ZONES`. Le premier est actif à l'ouverture de l'écran.
+
+| Écran | Cadres, dans l'ordre de Tab |
+| :-- | :-- |
+| Carte | la carte ; « Stations, de la plus proche » |
+| Marché de loin | « Objets » ; « Les stations » |
+| Station, service Marché | « Objets ici » ; « Nouvel ordre » ; « Tes ordres ici » |
+| Station, service Hangar et soute | « Ton hangar » (charger) ; « Ta soute » (décharger) |
 
 ### Partout
 
 | Touche | Action | Où |
 | :-- | :-- | :-- |
 | `1` `2` `3` | onglets Carte, Marché, Station (l'onglet 3 n'existe qu'à quai) | hors saisie |
-| `h` | ouvrir ou fermer l'aide | hors quai |
-| `?` | ouvrir ou fermer l'aide | à quai |
+| Tab, Majuscule + Tab | cadre suivant, précédent | hors saisie |
+| `h` ou `?` | ouvrir ou fermer l'aide | partout, sauf pendant une recherche |
 | `q` | quitter le jeu, après confirmation ; à quai : quitter le quai et revenir à la carte | hors saisie |
 | Entrée | confirmer ; acquitter l'alerte la plus ancienne | saisies ; barre d'état |
 | Échap | annuler, fermer | saisies, aide, analyse |
@@ -109,15 +128,15 @@ Sur un clavier AZERTY, les mêmes touches sans Majuscule marchent aussi : `&` `�
 
 | Écran | Touches |
 | :-- | :-- |
-| Aide | ↑ ↓ défiler ; Entrée, Échap, `h` (ou `?` à quai) fermer ; `q` fermer et demander de quitter |
-| Carte | Entrée s'amarrer à la station du système ; Tab station suivante ; `d` aller à… ; `m` miner ; `z` `x` zoom avant, arrière ; `c` recentrer sur le vaisseau ; flèches déplacer la vue |
+| Aide | ↑ ↓ défiler ; Entrée, Échap, `h` ou `?` fermer ; `q` fermer et demander de quitter |
+| Carte | Entrée s'amarrer à la station du système ; `d` aller à… ; `m` miner ; `z` `x` zoom avant, arrière ; `c` recentrer sur le vaisseau. Dans la carte : flèches déplacer la vue. Dans les stations : ↑ ↓ choisir |
 | Liste des destinations | ↑ ↓ choisir ; Entrée y aller ; Échap annuler |
 | Minage | Entrée confirmer ; sans gisement ici : `a` `b` choisir le minerai ; Échap annuler |
-| Marché de loin | ↑ ↓ station ; `/` chercher un objet ; `d` aller à la station choisie ; `g` analyse |
+| Marché de loin | ↑ ↓ objet, ou station ; `/` chercher un objet ; `d` aller à la station choisie ; `g` analyse |
 | Recherche d'un objet | lettres ; Retour arrière effacer ; ↑ ↓ objet ; Entrée, Échap fermer |
-| Station | `m` service Marché ; `h` service Hangar et soute |
-| Service Marché | ↑ ↓ objet, ou ordre quand « Tes ordres ici » est choisi ; Tab acheter, vendre, puis « Tes ordres ici » ; ← → quantité (1 ; 100 avec Majuscule) ; Page préc., Page suiv. prix limite ; `o` durée ; Entrée placer l'ordre ; Échap effacer ; `x` annuler l'ordre choisi ; `c` charger ce qu'un achat vient de livrer ; `/` chercher ; `g` analyse |
-| Service Hangar et soute | ↑ ↓ objet ; ← → quantité (1 ; 100 avec Majuscule) ; Fin tout ; Tab charger ou décharger ; Entrée transférer |
+| Station | `s` service suivant ; `l` (au service Marché) charger la livraison d'un achat |
+| Service Marché | `/` chercher ; `g` analyse. Dans « Objets ici » : ↑ ↓ objet ; Entrée préparer l'ordre. Dans « Nouvel ordre » : ↑ ↓ sens, quantité, prix, durée ; ← → régler (avec Majuscule : quantité par 100, prix par 1,00 au lieu de 0,10) ; Fin tout vendre ; Entrée placer l'ordre ; Échap effacer et revenir aux objets. Dans « Tes ordres ici » : ↑ ↓ ordre ; Suppr l'annuler |
+| Service Hangar et soute | ↑ ↓ objet du cadre actif ; ← → quantité (1 ; 100 avec Majuscule) ; Fin tout ; Entrée charger ou décharger, selon le cadre actif |
 | Fenêtre d'analyse | ↑ ↓ station ; ← → période ; `o` outils ; Échap fermer |
 
 La barre des actions, en bas de l'écran, montre à chaque instant les touches possibles et ce qu'elles font. Une touche sans effet affiche, sur la ligne 2 de la barre d'état, « sans effet ici : les touches utiles sont en bas de l'écran ».
@@ -125,6 +144,7 @@ La barre des actions, en bas de l'écran, montre à chaque instant les touches p
 ### La souris
 
 - **Carte :** la molette zoome autour du pointeur ; glisser déplace la vue ; le survol d'un système ouvre sa bulle ; un clic sur un système ouvre la liste des destinations sur sa ligne.
+- **Cadres :** un clic dans un cadre qui reçoit les touches le rend actif.
 - **Marché :** le survol du nom d'un objet ouvre sa bulle.
 
 ## 5. Les écrans
@@ -155,7 +175,7 @@ Chaque écran est une liste de cadres. Leurs places sont dans `layout.SCREENS` (
 
 Les cadres « En cours », « Vaisseau » et « Historique » existent, mais ne sont placés sur aucun écran.
 
-**Bordures :** `trait` pour un cadre ordinaire. Une couleur pour les cadres qui ont un rôle : `station` pour « Station » ; `accent` pour « Carnet » et le cadre du système ; `vaisseau` pour « Nouvel ordre » et « Transférer », où le joueur prépare une action.
+**Bordures :** épaisse, en `accent`, pour le seul cadre actif ; fine, en `trait`, pour les autres. L'aide et l'analyse passent par-dessus l'écran et reçoivent alors les touches : aucun cadre n'est actif dessous. Le titre garde la couleur du rôle d'un cadre inactif : `station` pour « Station », `vaisseau` pour « Nouvel ordre » et « Transférer ».
 
 ### La carte
 
@@ -164,7 +184,7 @@ Les cadres « En cours », « Vaisseau » et « Historique » existent, mais ne 
 - **Les liens :** en Braille, pleins en `trait_fort` à portée, pointillés en `trait_faible` au loin. La route du vaisseau est en `vaisseau`, seulement ce qui reste à parcourir.
 - **En-tête :** le nombre de systèmes, combien sont à portée, le zoom, et les gestes de la souris. **Légende :** les trois états d'un système et le vaisseau.
 - **Zoom :** cinq niveaux, de ×1 à ×4.
-- **Disposition :** par forces, calculée une fois par partie (`src/fourx/clients/force_layout.py`). Chaque système occupe une boîte réservée (`LARGEUR_BOITE`, `HAUTEUR_BOITE`) ; deux boîtes ne se recouvrent pas. `tests/clients/test_force_layout.py` et les tests de propriétés le vérifient. Tant que le scénario « La disposition de la carte… » de `tests/scenarios/ecrans.feature` existe, il fixe aussi la taille de la boîte : une pull request de scénarios le retire (ADR 0018, transition).
+- **Disposition :** par forces, calculée une fois par partie (`src/fourx/clients/force_layout.py`). Chaque système occupe une boîte réservée (`LARGEUR_BOITE`, `HAUTEUR_BOITE`) ; deux boîtes ne se recouvrent pas. `tests/clients/test_force_layout.py` et les tests de propriétés le vérifient.
 
 ### Les textes
 
@@ -175,7 +195,9 @@ Les cadres « En cours », « Vaisseau » et « Historique » existent, mais ne 
 
 ### Les captures
 
-Chaque écran aura une capture de référence en SVG, dans `docs/interface/captures/`. Un test de `tests/clients/` les produit : il lance l'application sur une partie préparée et enregistre l'écran (`save_screenshot` de Textual). Elles arriveront avec la première pull request d'interface qui change un écran.
+Chaque écran a une capture de référence en SVG, avec les symboles simples, sur une partie fabriquée : [carte](captures/carte.svg), [marché de loin](captures/marche.svg), [service Marché](captures/station-marche.svg), [service Hangar et soute](captures/station-hangar.svg).
+
+`tests/clients/test_captures.py` échoue si un écran ne correspond plus à sa capture. Après un changement voulu, les régénérer : `FOURX_CAPTURES=1 uv run pytest tests/clients/test_captures.py`.
 
 ## 6. Les situations d'essai
 
@@ -189,13 +211,6 @@ Les situations d'essai sont dans `src/fourx/tools/essai.py`, et se lancent avec 
 
 Ce que l'interface de `main` ne respecte pas encore. La session de test du 2026-12-19 et l'essai du 2026-12-20 les ont relevés. Chacun se corrige par un changement d'interface, qui le retire de cette liste.
 
-- **Une touche, plusieurs sens (principe 4) :**
-  - Tab : station suivante sur la carte ; acheter, vendre, « Tes ordres ici » au marché ; charger ou décharger au hangar ;
-  - `h` : l'aide hors quai, le service Hangar à quai ; l'aide à quai est alors `?` ;
-  - `m` : miner sur la carte, le service Marché à quai ;
-  - `c` : recentrer la carte, charger une livraison au marché ;
-  - `x` : zoom arrière sur la carte, annuler un ordre au marché ;
-  - `o` : la durée d'un ordre au marché, les outils dans l'analyse.
-- **La zone active (principe 5) :** au service Marché, rien ne montre clairement quel cadre reçoit ↑ ↓ (« Objets » ou « Tes ordres ici ») ; on ne choisit pas le cadre directement.
+- **Une touche, plusieurs sens (principe 4) :** `a` : le minerai `ore_a` quand on mine loin d'un gisement, accélérer en mode développement ; `q` : quitter le quai, ou le jeu.
 - **Des textes longs (principes 1 et 2) :** la barre des actions et certains cadres du marché écrivent en mots ce qu'une icône dirait.
 - **La taille des cadres :** « Nouvel ordre » prend beaucoup de place ; les ordres placés sur le marché sont à l'étroit.

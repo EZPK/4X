@@ -66,10 +66,10 @@ def test_la_station_ses_services_son_hangar_et_tes_ordres() -> None:
     assert texte_station(etat).plain.splitlines() == [
         "system_1 · à quai",
         "",
-        "Services",
-        "  m Marché",
+        "Services  s suivant",
+        "  Marché",
         "    acheter, vendre",
-        "▸ h Hangar et soute",
+        "▸ Hangar et soute",
         "    ranger, charger",
         "",
         "  d'autres services",
@@ -132,7 +132,12 @@ def test_transferer_dit_le_maximum_et_ce_qui_restera() -> None:
 
 
 def test_la_soute_et_sa_barre() -> None:
-    etat = etat_de(marche(amarre=1, cargo=(25, 0), capacite=100))
+    etat = etat_de(
+        marche(amarre=1, cargo=(25, 0), capacite=100),
+        onglet="station",
+        service="hangar",
+        zone="soute",
+    )
     assert texte_soute(etat).plain.splitlines() == [
         "  objet   quantité volume",
         "▸ ore_a         25     25",
