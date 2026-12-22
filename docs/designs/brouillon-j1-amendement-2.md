@@ -47,7 +47,7 @@ Le propriétaire a essayé le prototype `essai-monde-riche` le 2026-12-20, avec 
 | :-- | :-- |
 | Trop de stations : l'ébauche d'ADR du 2026-12-10 en prévoyait 11 à 13. | 4 à 6 stations (question posée le 2026-12-20, réponse du propriétaire). |
 | Les PNJ minent tous les minerais. | Les PNJ mineurs sont équipés selon leur rôle et ne minent que ce que leur module permet (lot C). |
-| On ne voit pas le volume de la soute. Le propriétaire ne veut pas une animation de soute qui se remplit, mais un aperçu du volume. | Une jauge de la soute, par le circuit allégé de l'ADR 0018 : le volume et la capacité de la soute sont déjà dans l'observation. Hors de cet amendement. |
+| On ne voit pas le volume de la soute. Le propriétaire ne veut pas une animation de soute qui se remplit, mais un aperçu du volume. | Une jauge de la soute, avec le lot C (décision du propriétaire du 2026-12-22) : les modules ont un volume, et la jauge les montre avec le reste de la soute. |
 | Les modules ne sont pas clairs. | Le service Équipement dit, pour chaque module, ce qu'il permet de miner et à quel rythme, et ce que porte le vaisseau (lot C). |
 | Un futur onglet Vaisseau, et l'interface de construction du vaisseau. | Plus tard, hors de cet amendement. |
 | La carte trop serrée, l'icône du vaisseau, les stations peu visibles sur la carte, la recherche d'objets, les colonnes du hangar, le minuteur des ordres, les touches. | Changements d'interface, faits ou à faire par le circuit allégé (pull requests 108 à 111). Hors de cet amendement. |
@@ -64,7 +64,7 @@ Le propriétaire a essayé le prototype `essai-monde-riche` le 2026-12-20, avec 
     *Vérification :* scénarios du lot C.
 26. **(amendement 2) Les modules sont des objets comme les autres (lot C).** Ils viennent d'un stock créé avec le monde, se vendent et s'achètent dans les files, et entrent dans la conservation des biens, montés ou non.
     *Vérification :* les invariants de conservation (ADR 0015) restent vrais sur la partie de référence.
-27. **(amendement 2) Le joueur comprend ses modules (lot C).** À quai, le service Équipement montre ce que porte le vaisseau, les modules de son hangar, et pour chacun ce qu'il permet de miner et à quel rythme.
+27. **(amendement 2) Le joueur comprend ses modules et sa soute (lot C).** À quai, le service Équipement montre ce que porte le vaisseau, les modules de son hangar, et pour chacun ce qu'il permet de miner et à quel rythme. Partout, une jauge montre le volume occupé de la soute et sa capacité.
     *Vérification :* essai du propriétaire.
 28. **(amendement 2) Chaque mécanique nouvelle a son PNJ (ADR 0014, lots A à C).** Les mineurs sont équipés selon leur rôle (minerai, gaz ou plasma) et ne minent que ce que leur module permet. Les transporteurs échangent les nouvelles ressources. Au moins un PNJ monte et démonte un module.
     *Vérification :* scénario d'une partie sans écran où ne jouent que des PNJ ; chaque ordre nouveau y est envoyé et accepté au moins une fois.
@@ -83,7 +83,7 @@ Le propriétaire a essayé le prototype `essai-monde-riche` le 2026-12-20, avec 
 *   **La fabrication des modules** (J2). Une fois vendus, les modules du stock de départ ne reviennent pas, sauf revente par un acteur.
 *   **D'autres modules que ceux d'extraction.** Un module de soute ou de vitesse attendra un jalon qui en a besoin.
 *   **L'onglet Vaisseau et la construction du vaisseau.** Le service Équipement à quai suffit à monter et démonter un module.
-*   **La jauge de la soute,** et les autres changements d'interface relevés à l'essai : ils passent par le circuit allégé (ADR 0018).
+*   **Les autres changements d'interface relevés à l'essai** (carte, recherche, hangar, touches) : ils passent par le circuit allégé (ADR 0018).
 *   **Plusieurs stations dans un même système.**
 *   **Les noms des ressources et des modules** (U1). Les clés restent neutres.
 
@@ -203,6 +203,7 @@ L'écran suit la charte de l'interface (`docs/interface/charte.md`). Ce point ne
   - pour le module choisi : ce qu'il extrait, son rythme (une unité tous les N ticks, et en durée), son volume.
 
   Il propose de monter un module du hangar, ou de démonter un module monté. Une ressource qu'aucun module monté n'extrait est signalée quand le joueur veut la miner, avec la raison du refus.
+- **Lot C, la jauge de la soute (décidée le 2026-12-22).** Le cadre du vaisseau et le service Hangar et soute montrent une jauge : le volume occupé de la soute sur sa capacité, en une barre et en nombres. Le propriétaire veut un aperçu du volume, pas une animation de remplissage.
 
 ### 8. Les versions et les fourchettes (amendement 2, précisé)
 
@@ -325,9 +326,10 @@ Aucune règle ne change : ni `rules_version`, ni les empreintes de référence. 
 - `tests/scenarios/en_attente.txt` (Modify) : S10 retiré.
 - `docs/interface/charte.md` (Modify) : la carte à 65 systèmes, et la capture régénérée.
 
-#### 8 quindecies (amendement 2). Action : les bornes de l'économie, si la mesure les change (pull request protégée)
+#### 8 quindecies (amendement 2). Action : les bornes de l'économie, et le découpage de `panneau`, si la mesure les demande (pull request protégée)
 
 - `tests/economie/bornes.py`, `tests/observabilite/test_bornes_m1.py` (Modify) : les bornes recalculées sur la nouvelle partie de référence, avec la mesure de stabilité sur trois graines en description.
+- `.github/workflows/` (Modify), seulement si la durée de `panneau` mesurée au point 8 quaterdecies dépasse la limite d'une tâche de CI : ses deux parties (branche et `main`) jouées dans deux tâches parallèles, puis comparées dans une troisième (décision du 2026-12-10, confirmée le 2026-12-22). Cette pull request passe alors avant celle du point 8 quaterdecies.
 
 ### Palier 3 septies (amendement 2) : lot A, les ressources
 
@@ -390,12 +392,13 @@ Aucune règle ne change : ni `rules_version`, ni les empreintes de référence. 
 - `src/fourx/clients/npc_host.py` (Modify) : lance le changeur.
 - `src/fourx/clients/equipment_view.py` (Create) : les cadres du service Équipement.
 - `src/fourx/clients/station_view.py`, `layout.py`, `textual_app.py`, `texts.py`, `current.py` (Modify) : le troisième service, ses touches selon la charte, le refus d'un minage sans module.
+- `src/fourx/clients/frames.py`, `hangar_view.py` (Modify) : la jauge de la soute, dans le cadre du vaisseau et le service Hangar et soute.
 - `src/fourx/clients/model.py` (Modify) : l'envoi de `FitModule` et `UnfitModule` (circuit complet, puisqu'il compose des ordres).
 - `src/fourx/tools/essai.py` (Modify) : la situation `equipement`.
 - `tests/core/test_step.py`, `tests/core/test_market_hangar.py`, `tests/schema/test_schema.py`, `tests/policies/test_scripted_miner.py`, `tests/policies/test_switcher.py` (Create), `tests/clients/test_equipment_view.py` (Create), `tests/clients/test_textual_app.py`, `tests/tools/test_invariants.py`, `tests/tools/test_essai.py` (Modify) : les tests de chaque changement.
 - `tests/references/rules-<n>/` (Create) : empreintes régénérées ; `rules_version` + 1.
 - `tests/scenarios/en_attente.txt` (Modify) : S14 à S16 retirés.
-- `docs/interface/charte.md` (Modify) : le service Équipement ; sa capture.
+- `docs/interface/charte.md` (Modify) : le service Équipement et la jauge de la soute ; leurs captures.
 
 ### Verification Plan (amendement 2)
 
