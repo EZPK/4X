@@ -73,7 +73,7 @@ Le propriétaire a essayé le prototype `essai-monde-riche` le 2026-12-20, avec 
 30. **(amendement 2) Chaque lot est essayé avant le suivant.** Le propriétaire essaie chaque lot avec `make essai` et une situation d'essai du lot ; ses retours se corrigent dans le lot (ADR 0017).
     *Vérification :* la description de chaque pull request de fonctionnalité donne la commande `make essai` du lot.
 
-**(amendement 2)** Le critère de sortie de J1 (objectif 11) ne change pas : il se juge sur le monde du lot C.
+**(amendement 2)** Le critère de sortie de J1 (objectif 10) ne change pas : il se juge sur le monde du lot C.
 
 ## Non-Goals
 
@@ -95,6 +95,18 @@ Trois questions ont été tranchées par le propriétaire le 2026-12-22 :
 3. **Le temps du rejeu :** l'observation se construit en deux parties (Technical Plan, point 5).
 
 Reste à mesurer, à chaque lot : **la stabilité de l'économie avec 4 à 6 stations.** La simulation du 2026-12-10 portait sur 12 stations. Avec moins de stations, chaque file reçoit plus de vendeurs : la règle « une file n'est pas pleine plus de 25 % du temps » (objectif 9) est à remesurer (Technical Plan, point 8).
+
+## Critical User Journeys (amendement 2)
+
+### CUJ C (amendement 2, précisé) : ajouter un objet
+
+L'entrée donne aussi la sorte de l'objet et ses réglages (Technical Plan, point 1). Une station ne place son échelle que pour les objets qu'elle échange : pour qu'on puisse l'acheter partout dès le départ, l'objet ajouté est échangé par toutes les stations (`stations_trading`).
+
+### CUJ E (amendement 2) : s'équiper pour miner du gaz
+
+*   **Given :** le joueur est amarré à une station qui vend `module_mine_gas`. Son vaisseau porte le `module_mine_ore` de départ, et il a assez d'argent.
+*   **When :** il achète le module par un ordre de marché ; l'achat arrive dans son hangar. Dans le service Équipement, il démonte le module de minerai et monte celui de gaz ; il se désamarre et va miner un gisement de gaz.
+*   **Then :** le minage démarre, à une unité tous les deux ticks. Le module de minerai attend dans son hangar ; il peut le revendre, ou le remonter plus tard dans l'emplacement libre. S'il avait voulu miner du gaz sans le module, le refus lui en aurait donné la raison.
 
 ## Technical Plan (Architecture)
 
@@ -217,6 +229,19 @@ L'écran suit la charte de l'interface (`docs/interface/charte.md`). Ce point ne
 - **ADR 0019, la taille du monde, les ressources et les modules** (acceptée avant le lot B) : elle remplace les fourchettes de l'ADR 0004, et modifie l'invariant 3 de conservation des biens du niveau 1 (ADR 0015), qui ne compte encore ni les modules montés ni les objets donnés à la création. Elle reprend l'ébauche du 2026-12-10, avec 4 à 6 stations au lieu de 11 à 13, et 22 à 26 PNJ. Elle modifie le CUJ 1 du niveau 1, les deux premières puces de « Given ». Condition de révision : la carte devient illisible sur un terminal de 120 × 36, ou la partie de référence dépasse la limite d'une tâche de CI.
 - Aucune autre ADR. Le changeur applique l'ADR 0014.
 
+## Risks & Mitigations (amendement 2)
+
+**Risques ajoutés par l'amendement 2 :**
+
+| Risque | Effet | Mesure |
+| :-- | :-- | :-- |
+| 4 à 6 stations pour 55 à 65 systèmes | Une file reste pleine plus de 25 % du temps ; des trajets si longs que le transport mange tout le gain | Mesure de stabilité sur trois graines à chaque lot ; `consumption_bp` et stocks de départ réglés avant la fusion (Technical Plan, point 8) |
+| Le rejeu s'allonge avec le monde plus grand | `rejeu` ou `panneau` dépasse la limite d'une tâche de CI | Observation en deux parties d'abord (point 8 duodecies) ; durée mesurée au lot B ; découpage de `panneau` si besoin (point 8 quindecies) |
+| Le stock de modules s'épuise | Plus aucun module à vendre avant J2 | Accepté (décision du 2026-12-10) ; un module se revend ; la mesure de chaque lot dit quand le stock s'épuise dans la partie de référence |
+| Le changeur oscille d'un module à l'autre | Des allers-retours à quai sans fin, et une partie de référence qui ne mine plus | Seuil `switch_threshold_bp` ; test de politique où les prix se croisent plusieurs fois |
+| Le renommage `ore_a` → `ore_1` touche 101 lignes de scénarios | Une pull request de scénarios longue à relire | Renommage seul, sans autre changement de sens, signalé en tête de la description (point 8 sexdecies) |
+| Trois lots, trois régénérations des références | Plus de travail de version qu'un seul bloc | Accepté par le propriétaire le 2026-12-22 (alternative AA) |
+
 ## Alternatives Considered
 
 Les lettres suivent celles de l'amendement 1 (J à Z).
@@ -307,6 +332,13 @@ Aucune règle ne change : ni `rules_version`, ni les empreintes de référence. 
 - `src/fourx/server/game.py` (Modify) : construit la partie publique une fois par tick, puis l'observation de chaque acteur.
 - `tests/core/test_observe.py` (Modify) : pour plusieurs états construits à la main et pour chaque acteur, l'observation est égale, encodée, à celle qu'on obtient en construisant la partie publique pour cet acteur seul ; un test vérifie qu'`observe_public` ne lit aucun champ privé.
 
+#### 8 duodecies bis (amendement 2). Action : retirer `compat_j1.py` (une pull request protégée, puis la pull request de scénarios du point 8 terdecies)
+
+Le point 9 de J1 le prévoit pour les premières pull requests de tests du prochain amendement.
+- `tests/economie/bornes.py`, `tests/economie/test_bornes.py` (Modify, pull request protégée) : ils emploient directement les noms de l'amendement 1, sans passer par `compat_j1.py`.
+- `tests/scenarios/steps/steps_ecrans.py`, `steps_observabilite.py`, `steps_partie.py`, `steps_marche.py`, `steps_noyau.py` (Modify, avec le point 8 terdecies) : même chose.
+- `tests/scenarios/steps/compat_j1.py` (Delete, avec le point 8 terdecies).
+
 #### 8 terdecies (amendement 2). Action : les scénarios du lot B, en attente (pull request de scénarios)
 
 - `tests/scenarios/partie.feature` (Modify) : S10 : pour les graines 1 à 20, le monde a 55 à 65 systèmes reliés, 4 à 6 stations, une au plus par système, et 22 à 26 PNJ dont 4 transporteurs.
@@ -339,7 +371,8 @@ Aucune règle ne change : ni `rules_version`, ni les empreintes de référence. 
   - S11 : sur le monde de la graine 1, chaque minerai et chaque gaz est échangé par au moins une station, le plasma par deux, et chaque station en échange au moins `traded_per_station` ;
   - S12 : le prix de base d'un objet dans une station est son prix de base multiplié par le coefficient de la station ; une station ne place aucune échelle pour un objet qu'elle n'échange pas, mais un acteur peut y placer un ordre ;
   - S13 : une station ne consomme pas le plasma ; un gisement de plasma se reconstitue selon ses propres réglages ;
-  - S8 (précisé) : dans la partie jouée par les seuls PNJ, au moins deux sortes de ressources sont vendues.
+  - S8 (précisé) : dans la partie jouée par les seuls PNJ, au moins deux sortes de ressources sont vendues ;
+  - S9 (précisé) : l'objet ajouté aux seuls réglages a `stations_trading` égal à `stations_min` : toutes les stations l'échangent, et le reste du scénario ne change pas.
 - `tests/scenarios/*.feature` (Modify) : les clés `ore_a` et `ore_b` deviennent `ore_1` et `ore_2` (101 occurrences, qui ne changent pas le sens des scénarios).
 - `tests/scenarios/steps/steps_marche.py`, `steps_ecrans.py`, `steps_partie.py`, `steps_noyau.py`, `steps_observabilite.py` (Modify) : les étapes, et les fonctions qui tirent un numéro d'objet de sa clé (elles lisent la liste des objets au lieu de calculer `ord(lettre)`).
 - `tests/scenarios/en_attente.txt` (Modify) : S11 à S13 en attente.
@@ -405,4 +438,4 @@ Aucune règle ne change : ni `rules_version`, ni les empreintes de référence. 
 - **À chaque pull request :** les contrôles obligatoires, dont `rejeu` (deux valeurs de `PYTHONHASHSEED`), `panneau`, `mutation` et `termes-interdits`. Le lien du contrôle est cité dans la description.
 - **Point 8 duodecies :** aucune empreinte de référence ne change ; c'est la preuve que l'observation en deux parties ne change rien.
 - **À chaque lot :** la mesure de stabilité (aucune file pleine plus de 25 % du temps) sur trois graines, et la durée des contrôles `rejeu` et `panneau`, données dans la description ; l'essai du propriétaire avec `make essai NOM=<situation du lot>`, avant le lot suivant.
-- **À la fin du lot C :** le critère de sortie de J1 (objectif 11), par une partie du propriétaire.
+- **À la fin du lot C :** le critère de sortie de J1 (objectif 10), par une partie du propriétaire.
