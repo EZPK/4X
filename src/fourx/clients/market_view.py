@@ -134,7 +134,11 @@ def texte_objets(etat: Etat) -> Text:
     ordre = etat.ordre
     texte = Text("/ ", f"bold {couleur('accent')}")
     if etat.saisie == "recherche":
-        texte.append(ordre.text + "▏", couleur("texte"))
+        curseur = min(etat.curseur, len(ordre.text))
+        sous = ordre.text[curseur : curseur + 1] or " "
+        texte.append(ordre.text[:curseur], couleur("texte"))
+        texte.append(sous, f"{couleur('fond')} on {couleur('accent')}")
+        texte.append(ordre.text[curseur + 1 :], couleur("texte"))
     else:
         texte.append(ordre.text or "chercher", couleur("texte_attenue"))
     texte.append(f"\n{'':10}{'achat':>7}{'vente':>7}", couleur("texte_attenue"))
@@ -272,8 +276,8 @@ def ordres_ici(etat: Etat) -> tuple[OwnOrderView, ...]:
 
 
 def texte_ordres_ici(etat: Etat) -> Text:
-    """Tes ordres dans cette station (le choisi marqué quand ce cadre est actif), puis
-    le nombre de tes ordres ailleurs, et comment annuler."""
+    """Tes ordres dans cette station, une ligne chacun (le choisi marqué quand ce cadre est
+    actif), puis tes ordres ailleurs, et comment annuler."""
     obs = etat.model.observation
     ici = a_quai(etat.model)
     if obs is None or ici is None:
@@ -285,11 +289,11 @@ def texte_ordres_ici(etat: Etat) -> Text:
         choisi = actif and rang == etat.ordre_choisi % len(ici_ordres)
         sens = "achat" if o.side is Side.BUY else "vente"
         texte.append(*marque(etat, "ordres-ici", choisi))
-        texte.append(f"{sens} ", couleur("succes" if o.side is Side.BUY else "alerte"))
-        _nom_objet(texte, obs, o.item_id)
-        texte.append(f" {nombre(o.remaining)} à {prix_exact(o.limit_price)}", couleur("texte"))
+        texte.append(f"{sens:<6}", couleur("succes" if o.side is Side.BUY else "alerte"))
+        _nom_objet(texte, obs, o.item_id, 8)
+        texte.append(f"{nombre(o.remaining):>8} à {prix_exact(o.limit_price):>8}", couleur("texte"))
         reste = max(o.expiry_tick - obs.tick, 0)
-        texte.append(f"\n    expire dans {duration_text(reste)}\n", couleur("texte_attenue"))
+        texte.append(f"   expire dans {duration_text(reste)}\n", couleur("texte_attenue"))
     if not ici_ordres:
         texte.append("aucun ordre ici\n", couleur("texte_attenue"))
     ailleurs = [o for o in obs.own_orders if o.station_id != ici.id]
@@ -300,19 +304,21 @@ def texte_ordres_ici(etat: Etat) -> Text:
         )
         for o in ailleurs[:3]:
             sens = "achat" if o.side is Side.BUY else "vente"
-            texte.append(f"\n  {sens} {objet(obs, o.item_id)} · ", couleur("texte"))
+            texte.append(f" · {sens} {objet(obs, o.item_id)} à ", couleur("texte"))
             texte.append(nom_de_station(o.station_id), couleur("station"))
+        texte.append(" …" if len(ailleurs) > 3 else "", couleur("texte_attenue"))
         texte.append("\n")
     if ici_ordres and actif:
-        texte.append("\nSuppr : annuler (frais perdus)", couleur("accent"))
+        texte.append("\nSuppr : annuler l'ordre choisi (frais perdus)", couleur("accent"))
     return texte
 
 
 def texte_nouvel_ordre(etat: Etat) -> Text:
-    """Acheter ou vendre, l'objet, la quantité, le prix limite et la meilleure offre d'en face, la
-    durée ; dans le cadre actif, « ▸ » marque la valeur que ← → règlent. Puis « Ce qui va se
-    passer » : exécuté tout de suite et à quel prix moyen, mis en file, frais, montant payé ou
-    reçu, solde après, et où arrivent les objets."""
+    """Acheter ou vendre, l'objet, puis une ligne par valeur : la quantité (et son maximum pour
+    une vente), le prix limite (et la meilleure offre d'en face), la durée ; dans le cadre actif,
+    « ▸ » marque la valeur que ← → règlent. Puis « Ce qui va se passer » : exécuté tout de suite
+    et à quel prix moyen, mis en file, frais, montant payé ou reçu, solde après, et où arrivent
+    les objets."""
     obs = etat.model.observation
     ici = a_quai(etat.model)
     if obs is None or ici is None:
@@ -321,58 +327,58 @@ def texte_nouvel_ordre(etat: Etat) -> Text:
     achat = ordre.side is Side.BUY
     actif = zone_active(etat) == "nouvel-ordre"
 
-    def champ(nom: str) -> tuple[str, str]:
-        return marque(etat, "nouvel-ordre", actif and CHAMPS[etat.champ] == nom)
+    def champ(nom: str, libelle: str, valeur: str, role: str) -> None:
+        texte.append("\n").append(
+            *marque(etat, "nouvel-ordre", actif and CHAMPS[etat.champ] == nom)
+        )
+        texte.append(f"{libelle:<9}", couleur("texte_attenue"))
+        texte.append(f"◂ {valeur} ▸", f"bold {couleur(role)}")
 
-    texte = Text().append(*champ("sens"))
+    def detail(ligne: str) -> None:
+        texte.append(f"\n  {ligne}", couleur("texte_attenue"))
+
+    texte = Text().append(*marque(etat, "nouvel-ordre", actif and CHAMPS[etat.champ] == "sens"))
     for side, libelle in ((Side.BUY, "acheter"), (Side.SELL, "vendre")):
         choisi = side is ordre.side
         style = f"{couleur('fond')} on {couleur('accent')}" if choisi else couleur("texte_attenue")
         texte.append(f" {libelle} ", style).append(" ")
-    texte.append("\n\n")
+    texte.append("\n  ")
     _nom_objet(texte, obs, ordre.item_id)
-    texte.append("\n\nquantité\n", couleur("texte_attenue"))
-    texte.append(*champ("quantité"))
-    texte.append(f"◂ {nombre(ordre.quantity)} ▸", f"bold {couleur('texte')}")
+    texte.append("\n")
+    champ("quantité", "quantité", nombre(ordre.quantity), "texte")
     plafond = ordre.available(obs)
     if plafond is not None:
         depuis = "soute" if ordre.source(obs) is Source.CARGO else "hangar"
-        texte.append(f"\n  au plus {nombre(plafond)} ({depuis})", couleur("texte_attenue"))
-    texte.append("\n\nprix maximum\n" if achat else "\n\nprix minimum\n", couleur("texte_attenue"))
-    texte.append(*champ("prix"))
-    texte.append(f"◂ {prix_exact(ordre.price(obs))} ▸", f"bold {couleur('vaisseau')}")
+        detail(f"au plus {nombre(plafond)} ({depuis})")
+    champ("prix", "prix max" if achat else "prix min", prix_exact(ordre.price(obs)), "vaisseau")
     meilleur_achat, meilleure_vente = _meilleures(obs, ordre.item_id, ici.id)
     if achat:
-        texte.append(f"\n  meilleure vente {_ou_tiret(meilleure_vente)}", couleur("texte_attenue"))
+        detail(f"meilleure vente {_ou_tiret(meilleure_vente)}")
     else:
-        texte.append(f"\n  meilleur achat {_ou_tiret(meilleur_achat)}", couleur("texte_attenue"))
-    texte.append("\n\ndurée\n", couleur("texte_attenue"))
-    texte.append(*champ("durée"))
-    texte.append(f"◂ {jours(ordre.duration(obs))} ▸", f"bold {couleur('texte')}")
+        detail(f"meilleur achat {_ou_tiret(meilleur_achat)}")
+    champ("durée", "durée", jours(ordre.duration(obs)), "texte")
     texte.append("\n\nCe qui va se passer", couleur("texte_attenue"))
     projet = ordre.draft(obs)
     if projet is None or ordre.quantity == 0:
         return texte.append("\nchoisis une quantité : ← →", couleur("accent"))
-    texte.append("\ntout de suite : ", couleur("texte"))
+    texte.append(f"\n{'tout de suite':<14}", couleur("texte"))
     if projet.filled_now and projet.average_price is not None:
         texte.append(nombre(projet.filled_now), couleur("succes"))
-        texte.append(f" à {prix_exact(projet.average_price)} en moyenne", couleur("texte"))
+        texte.append(f"\n  à {prix_exact(projet.average_price)} en moyenne", couleur("texte"))
     else:
         texte.append("rien", couleur("texte_attenue"))
-    texte.append("\nen file : ", couleur("texte"))
+    texte.append(f"\n{'en file':<14}", couleur("texte"))
     texte.append(nombre(projet.queued) if projet.queued else "rien", couleur("texte"))
-    texte.append(f"\n\nfrais    {nombre(projet.fee)}", couleur("texte"))
-    texte.append(f"\n{'payé' if achat else 'reçu'}     {nombre(projet.amount)}", couleur("texte"))
+    texte.append(f"\n{'frais':<14}{nombre(projet.fee)}", couleur("texte"))
+    texte.append(f"\n{'payé' if achat else 'reçu':<14}{nombre(projet.amount)}", couleur("texte"))
     manque = funds_short(obs, ordre.side, projet)
     solde_role = "alerte" if manque else "texte"
-    texte.append(f"\nsolde    {nombre(projet.wallet_after)}", couleur(solde_role))
+    texte.append(f"\n{'solde':<14}{nombre(projet.wallet_after)}", couleur(solde_role))
     if manque:
-        quoi = "" if achat else " pour les frais"
-        texte.append(f"\npas assez d'argent{quoi}", couleur("alerte"))
+        quoi = "d'argent" if achat else "pour les frais"
+        texte.append(f"\npas assez {quoi}", couleur("alerte"))
     if achat:
-        texte.append(
-            f"\n\n→ arrive dans ton hangar\n  de {nom_de_station(ici.id)}", couleur("texte_attenue")
-        )
+        texte.append(f"\n→ ton hangar de {nom_de_station(ici.id)}", couleur("texte_attenue"))
     return texte
 
 

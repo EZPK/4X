@@ -449,7 +449,12 @@ class FourxApp(App[None]):
             "quitter": (("Entrée", "confirmer"), ("Échap", "annuler")),
             "minerai": (("a b", "minerai"), ("Échap", "annuler")),
             "analyse": (("↑↓", "station"), ("←→", "période"), ("o", "outils"), ("Échap", "fermer")),
-            "recherche": (("lettres", "chercher"), ("↑↓", "objet"), ("Entrée Échap", "fermer")),
+            "recherche": (
+                ("lettres", "chercher"),
+                ("←→", "curseur"),
+                ("↑↓", "objet"),
+                ("Entrée Échap", "fermer"),
+            ),
         }
         if self.saisie in saisies:
             return saisies[self.saisie]
@@ -765,20 +770,31 @@ class FourxApp(App[None]):
     def ouvrir_la_recherche(self) -> None:
         self.activer("objets")
         self.saisie = "recherche"
+        self.etat.curseur = len(self.etat.ordre.text)
 
     def dans_la_recherche(self, event: events.Key) -> None:
-        """Les caractères vont à la recherche ; ↑ ↓ choisissent l'objet ; Entrée ou Échap la
-        ferme."""
+        """Les caractères s'insèrent au curseur ; ← → Début Fin le déplacent ; Retour arrière et
+        Suppr effacent avant et sous lui ; ↑ ↓ choisissent l'objet ; Entrée ou Échap la ferme."""
         obs = self.model.observation
         ordre = self.etat.ordre
         if event.key in ("enter", "escape") or obs is None:
             self.saisie = None
-        elif event.key in ("up", "down"):
+            return
+        texte, curseur = ordre.text, min(self.etat.curseur, len(ordre.text))
+        deplacements = {"left": curseur - 1, "right": curseur + 1, "home": 0, "end": len(texte)}
+        if event.key in ("up", "down"):
             ordre.select(obs, 1 if event.key == "down" else -1)
-        elif event.key == "backspace":
-            ordre.search(obs, ordre.text[:-1])
+        elif event.key in deplacements:
+            curseur = deplacements[event.key]
+        elif event.key == "backspace" and curseur:
+            texte, curseur = texte[: curseur - 1] + texte[curseur:], curseur - 1
+        elif event.key == "delete":
+            texte = texte[:curseur] + texte[curseur + 1 :]
         elif event.is_printable and event.character is not None:
-            ordre.search(obs, ordre.text + event.character)
+            texte, curseur = texte[:curseur] + event.character + texte[curseur:], curseur + 1
+        if texte != ordre.text:
+            ordre.search(obs, texte)
+        self.etat.curseur = min(max(curseur, 0), len(texte))
 
     # --- La station
 

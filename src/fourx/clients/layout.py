@@ -43,9 +43,9 @@ SCREENS: dict[str, tuple[Frame, ...]] = {
         Frame("station", 0, 0, 24, 0),
         Frame("titre", 25, 0, 0, 1),
         Frame("objets", 25, 1, 28, 0),
-        Frame("carnet", 54, 1, 34, 18),
-        Frame("ordres-ici", 54, 19, 34, 0),
-        Frame("nouvel-ordre", 89, 1, 0, 0),
+        Frame("carnet", 54, 1, 34, 20),
+        Frame("nouvel-ordre", 89, 1, 0, 20),
+        Frame("ordres-ici", 54, 21, 0, 0),
     ),
     "station-hangar": (
         Frame("station", 0, 0, 24, 0),
