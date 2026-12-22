@@ -407,9 +407,9 @@ def test_disposition_de_la_station() -> None:
             "station": (0, 2, 24, 32),
             "titre": (25, 2, 95, 1),
             "objets": (25, 3, 28, 31),
-            "carnet": (54, 3, 34, 18),
-            "ordres-ici": (54, 21, 34, 13),
-            "nouvel-ordre": (89, 3, 31, 31),
+            "carnet": (54, 3, 34, 20),
+            "nouvel-ordre": (89, 3, 31, 20),
+            "ordres-ici": (54, 23, 66, 11),
         }
         await pilot.press("s")
         assert places(app, "station-hangar") == {
@@ -608,7 +608,20 @@ def test_dans_la_recherche_les_lettres_ne_commandent_rien() -> None:
         assert app.etat.ordre.text == "ore_bq1" and app.onglet == "marche"
         await pilot.press("backspace", "backspace", "home")
         assert app.etat.ordre.text == "ore_b" and app.etat.ordre.item_id == 2
-        assert lire(app, "#objets").startswith("/ ore_b▏")
+        assert app.etat.curseur == 0 and lire(app, "#objets").startswith("/ ore_b\n")
+        await pilot.press("end")
+        assert lire(app, "#objets").startswith("/ ore_b \n")  # le curseur, après le texte
+        await pilot.press("home")
+        await pilot.press("end", "left", "left", "left")  # or|e_b
+        assert app.etat.curseur == 2
+        await pilot.press("backspace", "x")  # ox|e_b
+        assert (app.etat.ordre.text, app.etat.curseur) == ("oxe_b", 2)
+        await pilot.press("delete", "end", "q")  # ox_bq|
+        assert (app.etat.ordre.text, app.etat.curseur) == ("ox_bq", 5)
+        await pilot.press("home", *["delete"] * 5, *"ore_b")
+        assert (app.etat.ordre.text, app.etat.curseur) == ("ore_b", 5)
+        assert app.etat.ordre.item_id == 2
+        assert ("←→", "curseur") in app.actions()
         await pilot.press("enter")
         assert app.saisie is None
         assert lire(app, "#objets").startswith("/ ore_b\n")
@@ -672,7 +685,7 @@ def test_acheter_puis_vendre_a_quai() -> None:
         assert "Fin sert à tout vendre" in lire(app, "#barre")
         await pilot.press("shift+right", "right", "left", "down", "right")
         assert (app.etat.ordre.item_id, app.etat.ordre.quantity) == (2, 100)
-        assert "▸ ◂ 15,57 ▸" in lire(app, "#nouvel-ordre").splitlines()
+        assert "▸ prix max ◂ 15,57 ▸" in lire(app, "#nouvel-ordre").splitlines()
         await pilot.press("enter")
         assert app.etat.ordre.quantity == 0  # le panneau s'efface après l'envoi
         await pilot.press("shift+tab", "up", "enter", "up", "right", "down", "end")
@@ -737,7 +750,7 @@ def test_suppr_annule_l_ordre_choisi_dans_son_cadre() -> None:
         assert lire(app, "#ordres-ici").startswith("▸ achat ore_a")
         assert ("Suppr", "annuler l'ordre choisi") in app.actions()
         await pilot.press("down")
-        assert lire(app, "#ordres-ici").splitlines()[2].startswith("▸ vente ore_b")
+        assert lire(app, "#ordres-ici").splitlines()[1].startswith("▸ vente ore_b")
         await pilot.press("delete", "tab")
         assert actifs(app) == ["objets"]
 

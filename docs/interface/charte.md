@@ -6,7 +6,7 @@
 - **Comment elle change :** chaque changement d'interface la met à jour dans sa pull request, par le circuit allégé. Une pull request du circuit complet qui la modifie le dit en tête de sa description.
 - **Où est le détail :** le code du client et ses tests, cités dans chaque section : les cotes des cadres, les valeurs des couleurs, l'algorithme de la disposition de la carte. Cette charte dit ce que chaque élément signifie, et où il sert.
 
-Première version du 2026-12-21. Le même jour, un langage commun des touches et la zone active (sections 4 et 5). Les écarts aux principes sont listés à la fin. Les changements d'interface qui suivent les corrigeront.
+Première version du 2026-12-21. Le même jour, un langage commun des touches et la zone active (sections 4 et 5). Le 2026-12-22, le curseur de la recherche et la disposition du service Marché (sections 4 et 5). Les écarts aux principes sont listés à la fin. Les changements d'interface qui suivent les corrigeront.
 
 ## 1. Les principes
 
@@ -133,7 +133,7 @@ Les cadres qui reçoivent les touches, dans l'ordre de Tab, sont dans `layout.ZO
 | Liste des destinations | ↑ ↓ choisir ; Entrée y aller ; Échap annuler |
 | Minage | Entrée confirmer ; sans gisement ici : `a` `b` choisir le minerai ; Échap annuler |
 | Marché de loin | ↑ ↓ objet, ou station ; `/` chercher un objet ; `d` aller à la station choisie ; `g` analyse |
-| Recherche d'un objet | lettres ; Retour arrière effacer ; ↑ ↓ objet ; Entrée, Échap fermer |
+| Recherche d'un objet | lettres, insérées au curseur (surligné en `accent`) ; ← → Début Fin déplacer le curseur ; Retour arrière effacer avant lui, Suppr sous lui ; ↑ ↓ objet ; Entrée, Échap fermer |
 | Station | `s` service suivant ; `l` (au service Marché) charger la livraison d'un achat |
 | Service Marché | `/` chercher ; `g` analyse. Dans « Objets ici » : ↑ ↓ objet ; Entrée préparer l'ordre. Dans « Nouvel ordre » : ↑ ↓ sens, quantité, prix, durée ; ← → régler (avec Majuscule : quantité par 100, prix par 1,00 au lieu de 0,10) ; Fin tout vendre ; Entrée placer l'ordre ; Échap effacer et revenir aux objets. Dans « Tes ordres ici » : ↑ ↓ ordre ; Suppr l'annuler |
 | Service Hangar et soute | ↑ ↓ objet du cadre actif ; ← → quantité (1 ; 100 avec Majuscule) ; Fin tout ; Entrée charger ou décharger, selon le cadre actif |
@@ -169,7 +169,7 @@ Chaque écran est une liste de cadres. Leurs places sont dans `layout.SCREENS` (
 | :-- | :-- |
 | Carte (onglet 1) | la carte (« Carte » : en-tête, canevas, légende) ; le cadre du système (ce que contient le système du vaisseau, une ligne et une icône par chose, avec ce qu'on peut y faire) ; « Stations, de la plus proche » (qui devient « Destinations » quand la liste est ouverte) |
 | Marché de loin (onglet 2) | le titre de l'écran ; « Objets » ; « Les stations » qui échangent l'objet choisi ; « Carnet » de la station choisie ; « Si tu y vas » |
-| Station, service Marché (onglet 3) | « Station » (services, résumé du hangar et des ordres) ; le titre de l'écran ; « Objets » ; « Carnet » ; « Tes ordres ici » ; « Nouvel ordre » |
+| Station, service Marché (onglet 3) | « Station » (services, résumé du hangar et des ordres) ; le titre de l'écran ; « Objets » ; « Carnet » et « Nouvel ordre » côte à côte ; dessous, sur toute la largeur, « Tes ordres ici », une ligne par ordre |
 | Station, service Hangar et soute (onglet 3) | « Station » ; le titre de l'écran ; « Ton hangar à … » ; « Transférer » ; « Ta soute » |
 | Fenêtre d'analyse | par-dessus le marché : les courbes des prix et les quantités, par station |
 
@@ -193,6 +193,8 @@ Les cadres « En cours », « Vaisseau » et « Historique » existent, mais ne 
 - **Tutoiement :** le jeu s'adresse au joueur par « tu ».
 - **Langue :** le vocabulaire du [glossaire](../glossaire.md). Les noms des systèmes, des stations et des objets viennent de l'observation.
 
+**« Nouvel ordre » :** acheter ou vendre, l'objet, puis une ligne par valeur réglable (quantité, prix, durée), chacune avec son libellé ; sous la quantité, son maximum pour une vente ; sous le prix, la meilleure offre d'en face. Puis « Ce qui va se passer ». Le texte tient en 27 colonnes et 18 lignes ; `tests/clients/test_market_view.py` le vérifie.
+
 ### Les captures
 
 Chaque écran a une capture de référence en SVG, avec les symboles simples, sur une partie fabriquée : [carte](captures/carte.svg), [marché de loin](captures/marche.svg), [service Marché](captures/station-marche.svg), [service Hangar et soute](captures/station-hangar.svg).
@@ -213,4 +215,3 @@ Ce que l'interface de `main` ne respecte pas encore. La session de test du 2026-
 
 - **Une touche, plusieurs sens (principe 4) :** `a` : le minerai `ore_a` quand on mine loin d'un gisement, accélérer en mode développement ; `q` : quitter le quai, ou le jeu.
 - **Des textes longs (principes 1 et 2) :** la barre des actions et certains cadres du marché écrivent en mots ce qu'une icône dirait.
-- **La taille des cadres :** « Nouvel ordre » prend beaucoup de place ; les ordres placés sur le marché sont à l'étroit.

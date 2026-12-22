@@ -128,7 +128,11 @@ def test_les_objets_a_quai_les_prix_de_la_station() -> None:
 def test_la_recherche_dans_les_objets() -> None:
     etat = etat_de(marche(), onglet="marche", saisie="recherche")
     etat.ordre = NouvelOrdre(text="b", item_id=2)
-    assert lignes(etat, texte_objets(etat))[0] == "/ b▏"
+    etat.curseur = 1
+    assert lignes(etat, texte_objets(etat))[0] == "/ b "  # le curseur, après le texte
+    etat.curseur = 0
+    surlignes = [(s.start, s.end) for s in texte_objets(etat).spans if " on " in str(s.style)]
+    assert surlignes == [(2, 3)]  # le curseur, sous le b
     assert len(lignes(etat, texte_objets(etat))) == 3
     etat.ordre.text = "zzz"
     assert lignes(etat, texte_objets(etat))[2] == "aucun objet trouvé"
@@ -205,15 +209,12 @@ def test_tes_ordres_ici_et_ailleurs() -> None:
     assert [o.id for o in ordres_ici(etat)] == [4, 6]
     # 1200 ticks de 3 s : une heure.
     assert lignes(etat, texte_ordres_ici(etat)) == [
-        "  achat ore_a 40 à 14,06",
-        "    expire dans 1 h",
-        "▸ vente ore_b 40 à 16,00",
-        "    expire dans 1 h",
+        "  achat ore_a         40 à    14,06   expire dans 1 h",
+        "▸ vente ore_b         40 à    16,00   expire dans 1 h",
         "",
-        "Ailleurs : 1 ordre",
-        "  vente ore_b · station_2",
+        "Ailleurs : 1 ordre · vente ore_b à station_2",
         "",
-        "Suppr : annuler (frais perdus)",
+        "Suppr : annuler l'ordre choisi (frais perdus)",
     ]
     etat.zone = "objets"  # hors du cadre actif : ni ordre choisi, ni touche
     assert "▸" not in texte_ordres_ici(etat).plain and "Suppr" not in texte_ordres_ici(etat).plain
@@ -226,30 +227,33 @@ def test_nouvel_ordre_d_achat_ce_qui_va_se_passer() -> None:
     etat = etat_de(marche(solde=100_000, amarre=1), onglet="station")
     etat.ordre = NouvelOrdre(item_id=2, quantity=2500, limit_price=1641)
     texte = lignes(etat, texte_nouvel_ordre(etat))
-    assert texte[0] == "   acheter   vendre  "
-    assert texte[2] == "ore_b"
-    assert texte[4:6] == ["quantité", "  ◂ 2 500 ▸"]
-    assert texte[7:10] == ["prix maximum", "  ◂ 16,41 ▸", "  meilleure vente 15,47"]
-    assert texte[11:13] == ["durée", "  ◂ 5 min ▸"]
-    assert texte[14:] == [
+    assert texte == [
+        "   acheter   vendre  ",
+        "  ore_b",
+        "",
+        "  quantité ◂ 2 500 ▸",
+        "  prix max ◂ 16,41 ▸",
+        "  meilleure vente 15,47",
+        "  durée    ◂ 5 min ▸",
+        "",
         "Ce qui va se passer",
-        "tout de suite : 2 000 à 15,94 en moyenne",
-        "en file : 500",
-        "",
-        "frais    165",
-        "payé     31 880",
-        "solde    59 750",
-        "",
-        "→ arrive dans ton hangar",
-        "  de station_1",
+        "tout de suite 2 000",
+        "  à 15,94 en moyenne",
+        "en file       500",
+        "frais         165",
+        "payé          31 880",
+        "solde         59 750",
+        "→ ton hangar de station_1",
     ]
+    # Le cadre fait 31 colonnes, 27 pour le texte, et 20 lignes, 18 pour le texte.
+    assert max(map(len, texte)) <= 27 and len(texte) <= 18
 
 
 def test_nouvel_ordre_marque_le_champ_a_regler_dans_le_cadre_actif() -> None:
     etat = etat_de(marche(amarre=1), onglet="station")
     assert not any(ligne.startswith("▸") for ligne in lignes(etat, texte_nouvel_ordre(etat)))
     etat.zone = "nouvel-ordre"
-    for champ, debut in enumerate(("▸  acheter", "▸ ◂ 0 ▸", "▸ ◂ 10,00 ▸", "▸ ◂ 5 min")):
+    for champ, debut in enumerate(("▸  acheter", "▸ quantité", "▸ prix max", "▸ durée")):
         etat.champ = champ
         marquees = [x for x in lignes(etat, texte_nouvel_ordre(etat)) if x.startswith("▸")]
         assert len(marquees) == 1 and marquees[0].startswith(debut), marquees
@@ -260,8 +264,9 @@ def test_nouvel_ordre_de_vente_depuis_la_soute() -> None:
     etat.ordre = NouvelOrdre(side=Side.SELL, quantity=10, limit_price=1500)
     texte = lignes(etat, texte_nouvel_ordre(etat))
     assert "  au plus 30 (soute)" in texte
-    assert "prix minimum" in texte and "  meilleur achat 14,68" in texte
-    assert "tout de suite : rien" in texte and "reçu     0" in texte
+    assert "  prix min ◂ 15,00 ▸" in texte and "  meilleur achat 14,68" in texte
+    assert "tout de suite rien" in texte and "reçu          0" in texte
+    assert max(map(len, texte)) <= 27 and len(texte) <= 18
     assert not any("hangar" in ligne for ligne in texte)
 
 
@@ -270,7 +275,7 @@ def test_une_vente_sans_argent_pour_les_frais() -> None:
     # (3) se paient avant la vente, et le solde est nul.
     etat = etat_de(marche(cargo=(30, 0), amarre=1), onglet="station")
     etat.ordre = NouvelOrdre(side=Side.SELL, quantity=10, limit_price=1500)
-    assert lignes(etat, texte_nouvel_ordre(etat))[-1] == "pas assez d'argent pour les frais"
+    assert lignes(etat, texte_nouvel_ordre(etat))[-1] == "pas assez pour les frais"
 
 
 def test_nouvel_ordre_sans_quantite_ou_sans_argent() -> None:
