@@ -215,3 +215,55 @@ L'écran suit la charte de l'interface (`docs/interface/charte.md`). Ce point ne
 
 - **ADR 0019, la taille du monde et les ressources** (lot B) : elle remplace les fourchettes de l'ADR 0004. Elle reprend l'ébauche du 2026-12-10, avec 4 à 6 stations au lieu de 11 à 13, et 22 à 26 PNJ. Elle modifie le CUJ 1 du niveau 1, les deux premières puces de « Given ». Condition de révision : la carte devient illisible sur un terminal de 120 × 36, ou la partie de référence dépasse la limite d'une tâche de CI.
 - Aucune autre ADR. Le module de départ et la dotation des PNJ suivent l'ADR 0015 (motif d'émission) ; le changeur applique l'ADR 0014.
+
+## Alternatives Considered
+
+Les lettres suivent celles de l'amendement 1 (J à Z).
+
+### Alternative AA (amendement 2) : tout l'amendement en un seul bloc
+
+Une seule pull request de fonctionnalité, une seule version des règles, une seule régénération des références et une seule partie d'essai, comme l'avait choisi l'amendement 1 avant son découpage. Moins de travail de version et de références. Écartée par le propriétaire le 2026-12-22 : le périmètre est large, et un seul essai à la fin ne dirait pas laquelle des mécaniques pose problème. Trois lots coûtent trois régénérations des références.
+
+### Alternative AB (amendement 2) : les ressources d'abord, sur le monde actuel
+
+Le lot A avant le lot B, en autorisant plusieurs gisements par système. L'essai du premier lot montrerait déjà les 14 ressources. Écartée le 2026-12-22 : il faudrait écrire dans `core` une règle temporaire, à retirer au lot suivant, et la carte de 8 à 12 systèmes porterait 37 gisements pendant un lot.
+
+### Alternative AC (amendement 2) : la taille du monde et les ressources dans un même lot
+
+Deux lots au lieu de trois : un lot « monde », puis les modules. Un essai et une régénération de moins. Écartée le 2026-12-22 : le premier lot serait gros (génération, ADR 0019, réglages, observation en deux parties), et un essai raté y mêlerait deux causes.
+
+### Alternative AD (amendement 2) : des PNJ qui achètent leur module
+
+Tout vaisseau part avec le module de minerai ; un mineur de gaz ou de plasma achète son module dans une station qui en vend, et le monte. Toute la boucle est jouée, marché des modules compris. Écartée le 2026-12-22 : le stock de modules est fini (3 à 6 par station) ; s'il s'épuise, un PNJ reste mineur de minerai sans que rien ne le montre, et chaque mineur doit d'abord gagner le prix de son module (16 000 à 60 000), ce qui retarde le gaz et le plasma dans la partie de référence.
+
+### Alternative AE (amendement 2) : des PNJ équipés, sans montage
+
+Les mineurs partent équipés, et aucun PNJ ne monte ni ne démonte ; seuls les scénarios éprouvent `FitModule` et `UnfitModule`. Moins de code. Écartée le 2026-12-22 : c'est une exception à l'ADR 0014, et la mécanique ne serait jamais jouée dans la partie de référence.
+
+### Alternative AF (amendement 2) : des caches par valeur dans `observe`
+
+Le prototype garde, dans des dictionnaires du module `observe`, les vues et les carnets déjà calculés, par la valeur de ce dont ils dépendent. Peu de code. Écartée le 2026-12-22 : c'est un état global modifiable dans `core`, vidé à 100 000 entrées ; sa justesse dépend de clés complètes, et une clé incomplète rend une observation fausse sans aucune erreur.
+
+### Alternative AG (amendement 2) : une partie de référence plus courte
+
+Garder `observe` tel quel, et ramener la partie de référence à moins de ticks (par exemple 30 000). Aucun code de plus. Écartée le 2026-12-22 : la stabilité de l'économie (objectif 9) se mesurerait sur moins de temps, et le plasma, reconstitué tous les 50 000 ticks, n'y ferait jamais un cycle.
+
+### Alternative AH (amendement 2) : 11 à 13 stations
+
+L'ébauche d'ADR du 2026-12-10, et la simulation du même jour : plus de stations, chacune moins chargée, des trajets plus courts. Écartée après l'essai du 2026-12-20 : le propriétaire a trouvé qu'il y avait trop de stations, et a retenu 4 à 6.
+
+### Alternative AI (amendement 2) : un monde plus grand, mais fixe
+
+Un seul monde, écrit dans les réglages : une seule carte à régler et à mesurer. Écartée (ébauche d'ADR du 2026-12-10, option c) : les scénarios et les mesures ne couvriraient qu'une carte, alors que l'ADR 0004 a choisi des mondes tirés par la graine.
+
+### Alternative AJ (amendement 2) : choisir ses modules à la création
+
+Le prototype laisse `CreateCharacter` choisir les modules du vaisseau de départ, ce qui équipe les PNJ simplement. Écartée : tout client passe par la même porte (niveau 1, principe 4), et pourrait donc se donner un module de plasma (60 000) sans le payer ; les modules ainsi créés n'auraient pas d'émission dans la conservation.
+
+### Alternative AK (amendement 2) : un seul emplacement de module
+
+La décision du 2026-12-10 parlait d'un module par vaisseau. Plus simple à afficher et à expliquer. Écartée par le propriétaire avec le prototype : deux emplacements permettent de doubler le rythme avec deux modules de la même sorte, ou de miner deux sortes sans repasser à quai, et donnent un premier choix d'équipement.
+
+### Alternative AL (amendement 2) : le loyer du hangar et le « retrait seulement » dans cet amendement
+
+Décidés le 2026-12-10, et renvoyés par l'amendement 1 à un amendement suivant. Ils donneraient un coût au stockage. Écartée le 2026-12-22 : le périmètre est déjà large, et le propriétaire ne les a pas demandés pour cet amendement. Le hangar reste gratuit et sans limite.
