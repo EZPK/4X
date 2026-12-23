@@ -13,12 +13,12 @@
 **Amendements.** Un amendement ne renumérote jamais les passages existants. Un point inséré entre deux points existants prend le numéro du point qui le précède, suivi de « bis », « ter »… (2 bis ; 8 bis à 8 nonies) ; une alternative nouvelle prend une lettre, à la suite des lettres existantes (J à Z pour l'amendement 1, AA à AO pour l'amendement 2). Un palier inséré suit la même règle (paliers 3 bis à 3 quater, puis 3 quinquies à 3 octies). L'en-tête et ce paragraphe sont modifiés sans marque, et figurent dans le tableau des amendements. La convention est celle du [niveau 2 de M2](./niveau-2-m2-observabilite.md) :
 - **Préséance.** En cas de conflit dans ce document, un passage ajouté ou précisé par l'amendement N l'emporte sur le texte d'origine, et un amendement plus récent l'emporte sur un plus ancien.
 - **Marques :** « (amendement N) » : passage ajouté ; « (amendement N, précisé) » : le passage d'origine reste vrai, sauf ce que l'amendement remplace explicitement, et l'amendement le complète à la suite ; « **Ajoutés par l'amendement N :** » : éléments ajoutés à la suite d'une liste ou d'un tableau d'origine ; « **Risques ajoutés par l'amendement N :** » : tableau de risques ajouté à la suite du tableau d'origine. Une marque placée en tête d'un paragraphe, d'une puce, d'un objectif ou d'une section couvre tout ce qu'elle ouvre.
-- **Scénarios.** L'amendement 1 réécrit `marche.feature` : ses scénarios S1 à S9 remplacent S1 à S7 de J1. Un renvoi à S1 à S7 dans le texte d'origine vise l'ancienne version. L'amendement 2 ajoute S10 à S16, et précise S8 et S9 : S10 au lot B ; S11 à S13 et S8 précisé (deux sortes vendues) au lot A ; S14 à S16 et S8 précisé (montage et démontage) au lot C.
+- **Scénarios.** L'amendement 1 réécrit `marche.feature` : ses scénarios S1 à S9 remplacent S1 à S7 de J1. Un renvoi à S1 à S7 dans le texte d'origine vise l'ancienne version. L'amendement 2 ajoute S10 à S16, et précise S8 et S9 : S10 au lot B ; S11 à S13, S8 précisé (deux sortes vendues) et S9 précisé au lot A ; S14 à S16 et S8 précisé (montage et démontage) au lot C.
 
 | N | Date | Objet | Passages touchés | Revue |
 | :-- | :-- | :-- | :-- | :-- |
 | 1 | 2026-12-10 ; approuvé le même jour | un marché à files d'ordres, à la suite de la partie d'essai du 2026-12-09 (critère de sortie non atteint) ; périmètre réduit après la revue EGM du même jour | en-tête ; Overview ; The Problem ; objectifs 1 à 3, 5 à 10 et 12 à 21 ; Non-Goals ; Open Questions ; CUJ A à D ; Technical Plan, points 1 à 9 ; Risks & Mitigations ; alternatives J à Z ; plan détaillé, préface, interfaces, paliers 3 bis à 3 quater (points 8 bis à 8 nonies), point 9 | [revue EGM du 2026-12-10](../revues/2026-12-10-niveau-2-j1-commerce-amendement-1/consolidated_review_report.md), sur le périmètre complet (non prêt) ; [seconde passe de l'étape 9](../revues/2026-12-10-niveau-2-j1-commerce-amendement-1/implementation_readiness_report_passe_2.md) sur le périmètre réduit, [résolue](../revues/2026-12-10-niveau-2-j1-commerce-amendement-1/goldfish_review_report.md) |
-| 2 | 2026-12-22 | un monde plus grand, des ressources et des modules, d'après le prototype `essai-monde-riche` essayé le 2026-12-20 ; livré en trois lots | en-tête ; Overview ; The Problem ; objectifs 22 à 30 ; Non-Goals ; Open Questions ; CUJ C, CUJ E ; Technical Plan, points 1 à 9 ; Risks & Mitigations ; alternatives AA à AL ; plan détaillé, préface, interfaces, paliers 3 quinquies à 3 octies (points 8 decies à 8 novodecies), point 9 | à venir |
+| 2 | 2026-12-22 | un monde plus grand, des ressources et des modules, d'après le prototype `essai-monde-riche` essayé le 2026-12-20 ; livré en trois lots | en-tête ; Overview ; The Problem ; objectifs 22 à 30 ; Non-Goals ; Open Questions ; CUJ C, CUJ E ; Technical Plan, points 1 à 9 ; Risks & Mitigations ; alternatives AA à AO ; plan détaillé, préface, interfaces, paliers 3 quinquies à 3 octies (points 8 decies à 8 novodecies), point 9 | à venir |
 
 --------------------------------------------------------------------------------
 
@@ -297,7 +297,7 @@ Reste à mesurer, à chaque lot : **la stabilité de l'économie avec 4 à 6 sta
 
 **(amendement 1, précisé)** L'objet ajouté a un carnet dans chaque station. Dès qu'une station en a, par son stock de départ ou par une livraison, on peut l'acheter par un ordre de marché, le charger, le transporter et le revendre (scénario S9).
 
-**(amendement 2, précisé)** La liste contient les 14 ressources et les 3 modules. L'entrée donne aussi la sorte de l'objet et ses réglages (Technical Plan, point 1). Une station ne présente son échelle que pour les objets qu'elle échange. Seuls les minerais et les gaz sont donnés d'office à une station : un objet d'une autre sorte a donc un `stations_trading` positif, au plus `stations_min` (le bas de la fourchette des stations, ADR 0019), pour qu'au moins ce nombre de stations l'échange, quelle que soit la graine. Les files de l'objet restent ouvertes dans chaque station (scénario S11).
+**(amendement 2, précisé)** La liste contient les 14 ressources et les 3 modules. L'entrée donne aussi la sorte de l'objet et ses réglages (Technical Plan, point 1). Une station ne présente son échelle que pour les objets qu'elle échange. Seuls les minerais et les gaz sont donnés d'office à une station : un objet d'une autre sorte a donc un `stations_trading` positif, au plus `stations_min` (le bas de la fourchette des stations, ADR 0019), pour qu'au moins ce nombre de stations l'échange, quelle que soit la graine. Les files de l'objet restent ouvertes dans chaque station (scénarios S11 et S12).
 
 ### CUJ D (amendement 1) : placer un ordre, le suivre, l'annuler
 
@@ -392,7 +392,9 @@ réglages (objets et leur sorte, modules, fourchettes) ──► world.generate 
   | `stations_trading` | nombre fixe de stations qui échangent l'objet ; 0 : tiré comme les autres | (nouveau) |
 
   Les valeurs du prototype, tirées de la simulation du 2026-12-10 : 10 minerais (`ore_1` à `ore_10`, prix de base 10 à 15), 3 gaz (`gas_1` à `gas_3`, 24 à 32), `plasma_1` (400, un gisement de 1 500 unités, reconstitué tous les 50 000 ticks, échangé par 2 stations, non consommé). 3 gisements par minerai, 2 par gaz, 1 de plasma : 37 gisements au lot C, 36 au lot A. Le plan détaillé (point 8 septdecies) donne les valeurs de `tunables.toml`.
-- **Lot C.** Trois modules : `module_mine_ore`, `module_mine_gas` et `module_mine_plasma`. Chacun a un volume de 50, un prix de base (8 000, 16 000, 60 000), la sorte qu'il extrait (`extracts`), sa période de minage (`mining_period` : 1, 2 et 20 ticks par unité), et le nombre de stations qui le vendent (4, 2 et 1), avec un stock de départ de 3 à 5, toujours sous son `full_stock` (6) : la règle de l'objectif 9 vaut ainsi pour les modules comme pour les autres objets (décision du propriétaire du 2026-12-23). Au lot C, `mining_rate` (1 unité par tick à l'amendement 1) disparaît : la période de chaque module la remplace, et celle du module de minerai, 1 tick par unité, garde ce rythme. Le réglage nouveau `module_slots` (2) fixe le nombre d'emplacements d'un vaisseau. `stations_min`, le bas de la fourchette des stations (4), borne `stations_trading`. Au lot A, sans module, les minerais et les gaz se minent à `mining_rate`. Le gisement de plasma n'est créé qu'au lot C (`deposits` 0 au lot A, puis 1), pour que les mineurs ne le vident pas à une unité par tick (décision du propriétaire du 2026-12-23) ; le plasma est dans la liste et dans les marchés dès le lot A, avec son stock de départ.
+
+  Au lot A, sans module, les minerais et les gaz se minent à `mining_rate`. Le gisement de plasma n'est créé qu'au lot C (`deposits` 0 au lot A, puis 1), pour que les mineurs ne le vident pas à une unité par tick (décision du propriétaire du 2026-12-23) ; le plasma est dans la liste et dans les marchés dès le lot A, avec son stock de départ. `stations_min`, le bas de la fourchette des stations (4), borne `stations_trading`.
+- **Lot C.** Trois modules : `module_mine_ore`, `module_mine_gas` et `module_mine_plasma`. Chacun a un volume de 50, un prix de base (8 000, 16 000, 60 000), la sorte qu'il extrait (`extracts`), sa période de minage (`mining_period` : 1, 2 et 20 ticks par unité), et le nombre de stations qui le vendent (4, 2 et 1), avec un stock de départ de 3 à 5, toujours sous son `full_stock` (6) : la règle de l'objectif 9 vaut ainsi pour les modules comme pour les autres objets (décision du propriétaire du 2026-12-23). Au lot C, `mining_rate` (1 unité par tick à l'amendement 1) disparaît : la période de chaque module la remplace, et celle du module de minerai, 1 tick par unité, garde ce rythme. Le réglage nouveau `module_slots` (2) fixe le nombre d'emplacements d'un vaisseau. Le plan détaillé (point 8 novodecies) donne les valeurs de `tunables.toml`.
 
 ### 2. Le prix
 
@@ -429,8 +431,8 @@ La courbe de J1 ne change pas : le prix d'un objet dans une station dépend de s
   - Une station qui échange un module le vend et le rachète, comme tout objet : ses deux échelles sont tirées de la même courbe.
   - Deux réglages deviennent propres à chaque objet, avec pour défaut leur valeur de l'amendement 1 : `full_stock` (6 pour un module) et `ladder_block` (1 pour un module). La courbe et les offres ont ainsi un sens avec un stock de quelques modules (point 2 bis).
   - Un module n'est pas consommé. Un rachat par la station paie l'acteur, comme pour tout objet.
-  - Revendre à une station un module qu'on lui a acheté ne crée pas d'argent : elle le vend plus cher qu'elle ne le rachète. Revendre un module donné (`ItemGranted`) crée de l'argent, une fois.
-  - **La borne d'émission** d'une fenêtre ajoute donc la valeur de rachat la plus haute (150 % du prix de base, au coefficient le plus haut) de toutes les dotations d'objets faites depuis le début de la partie : la revente d'un module donné peut tomber dans n'importe quelle fenêtre, et la borne reste juste sans hypothèse sur les politiques.
+  - Revendre à une station un module qu'on lui a acheté ne crée pas d'argent : elle le vend plus cher qu'elle ne le rachète. D'une station à l'autre, le rachat peut en créer, comme pour tout objet ; aucun PNJ ne le fait (point 6). Revendre un module donné (`ItemGranted`) crée de l'argent, une fois.
+  - **La borne d'émission** d'une fenêtre ajoute donc la valeur de rachat la plus haute (150 % du prix de base, au coefficient le plus haut) de toutes les dotations d'objets faites depuis le début de la partie : la revente d'un module donné peut tomber dans n'importe quelle fenêtre. La borne garde les hypothèses de l'amendement 1 (seuls des PNJ jouent), et en ajoute une : aucun PNJ ne vend de module (point 6).
   - **La part du minage** de la borne d'émission prend, au lot A, le plus haut prix des minerais et des gaz au rythme de `mining_rate`. Au lot C, elle prend, pour chaque sorte, son rythme le plus haut (au lot C, `module_slots` unités par période du module de la sorte) et le plus haut prix des ressources de cette sorte, puis le maximum sur les sortes. Avec les valeurs du prototype : minerai 2 × 15 = 30, gaz 1 × 32 = 32, plasma 0,1 × 400 = 40 par tick, au lieu de 400 si le plasma se minait à une unité par tick.
   - Les bornes protégées sont recalculées à chaque lot (points 8 quindecies, 8 septdecies bis et 8 novodecies bis).
   - Les modules ne comptent pas dans `traded_per_station`, qui ne vaut que pour les minerais et les gaz.
@@ -602,7 +604,7 @@ Deux politiques, chacune dans `policies`. Chaque PNJ suit l'une d'elles. Le nomb
 #### Amendement 2, précisé
 
 - **Lot B.** 22 à 26 PNJ, dont 4 transporteurs (`hauler_count`), au lieu de 3 à 5 et 1.
-- **Lot A.** Les transporteurs échangent toutes les ressources : ils choisissent un objet et deux stations d'après les carnets, comme à l'amendement 1, parmi plus d'objets. Les mineurs minent les minerais et les gaz, faute de modules.
+- **Lot A.** Les transporteurs échangent toutes les ressources, et seulement elles : ils choisissent un objet et deux stations d'après les carnets, comme à l'amendement 1, parmi les objets d'une sorte de ressource. Les modules, qui arrivent au lot C, sont donc exclus de leur choix : aucun PNJ ne fait d'achat-revente de modules. Les mineurs minent les minerais et les gaz, faute de modules.
 - **Lot C, mineurs équipés selon leur métier.**
   - **La règle des métiers.** Le métier d'un PNJ suit sa position d'identifiant, par une seule règle, sans tirage. C'est une fonction pure de `schema/roles.py`, le seul paquet que `core` et `policies` importent tous deux (contrats d'imports) : `core` la lit pour la dotation d'objets, `policies/roles.py` pour choisir la politique. Elle prend la position du PNJ parmi les PNJ (0 pour le premier créé), le nombre de PNJ du monde (`npc_count`, tiré par `world.generate` avec la graine) et les comptes de métiers.
   - **Ce que `core` et `policies` en lisent.** `core` connaît la position à la création, puisque les PNJ sont créés un à un par identifiant croissant : c'est le nombre de PNJ déjà créés. `decide_for(npc_ids, tunables, npc_count)` range les identifiants et appelle la même fonction pour chacun, si bien que la politique et la dotation ne divergent jamais. Les métiers se répartissent sur les `npc_count` premiers PNJ ; un PNJ créé au-delà (développement) mine le minerai. Le client ne choisit aucun métier.
@@ -611,13 +613,14 @@ Deux politiques, chacune dans `policies`. Chaque PNJ suit l'une d'elles. Le nomb
   - **Son comportement.** Un mineur ne vise que les gisements que son module extrait, et vend dans les stations qui les échangent.
 - **Lot C, le changeur (décidé le 2026-12-22).**
   - **Sa dotation d'objets.** Il porte toujours deux modules de la même sorte, pour miner deux fois plus vite. Il reçoit un second `module_mine_ore` monté, avec celui de départ : c'est sa seule dotation d'objets. Il achète ses modules de gaz (décision du propriétaire du 2026-12-23) : il joue ainsi le marché des modules (ADR 0014). Les modules en soute comptent « en soute » dans la conservation.
-  - **Ce qu'il mine.** Il mine la sorte qui paie le mieux. Le meilleur prix d'une sorte est la meilleure offre d'achat des stations dans les carnets de son observation. Il compare ce prix, ramené au rythme de ses modules, pour les deux sortes. Le critère ne tient pas compte de la distance aux gisements : c'est une simplification de la politique, que la mesure de chaque lot surveille.
-  - **Quand il change.** Quand l'autre sorte rapporte plus que la sienne d'un seuil, la constante de politique `SWITCH_THRESHOLD_BP` (2 000, soit 20 %), il change. Le seuil évite qu'il change à chaque tick.
+  - **Ce qu'il mine.** Il mine la sorte qui paie le mieux. Pour chacun des deux équipements (deux modules de minerai, ou deux de gaz), il estime le meilleur gain par tick avec `policies/gain.py`, comme le mineur scripté : le gisement au plus grand montant net par tick, trajets et minage compris, au rythme de cet équipement (décision du propriétaire du 2026-12-23). Le coût du changement (le trajet jusqu'à la station, et l'achat la première fois) n'entre pas dans le calcul : le seuil le couvre.
+  - **Quand il change.** Quand l'autre équipement rapporte plus que le sien d'un seuil, la constante de politique `SWITCH_THRESHOLD_BP` (2 000, soit 20 %), il change. Le seuil évite qu'il change à chaque tick.
     - **La première fois,** il n'a pas de module de gaz. Il va à la station la plus proche qui présente au moins deux `module_mine_gas` à la vente (à égalité, la plus petite par identifiant), s'amarre, et les achète par un ordre de marché, au prix de la meilleure offre ; ils arrivent dans son hangar. S'il ne peut pas payer les deux, frais compris, ou si aucune station n'en présente deux, il continue de miner sa sorte. Sa dotation d'argent (`npc_start_money`, 60 000) couvre deux modules de gaz au prix le plus haut (2 × 28 800 = 57 600 ; un ordre exécuté aussitôt ne paie pas de frais de mise en file).
     - **Ensuite,** ses modules de rechange sont en soute. Il va à la station la plus proche (à égalité, la plus petite par identifiant), s'amarre et décharge les deux modules voulus de sa soute vers le hangar (`Transfer`).
     - **À quai,** il démonte ses deux modules, monte les deux autres, puis recharge les deux démontés en soute, un ordre par tick.
   - **Ce qu'il vend.** Il ne met en vente que des ressources : ses modules, montés ou en soute, ne sont jamais vendus. Un test de politique le vérifie.
-  - Il est le PNJ qui joue `FitModule` et `UnfitModule` (ADR 0014). C'est une variante du mineur scripté (`policies/scripted_miner.py`), qui réutilise l'estimation des gains de `policies/gain.py`.
+  - Il est le PNJ qui joue `FitModule` et `UnfitModule`, et l'achat de modules (ADR 0014). C'est une variante du mineur scripté : une seconde fonction de décision de `policies/scripted_miner.py`, sous le même `POLICY_ID` et la même `POLICY_VERSION`, qui réutilise l'estimation des gains de `policies/gain.py`.
+  - **S'il ne change jamais** dans la partie de référence du lot C, S8 échoue : l'agent de code s'arrête et le signale au propriétaire, avec la mesure.
 - Le scénario S8, précisé au lot C, vérifie que `FitModule` et `UnfitModule` sont envoyés et acceptés au moins une fois dans la partie sans écran.
 
 ### 7. L'écran
@@ -717,8 +720,9 @@ Les règles, l'instantané, le journal des ordres, les événements, le protocol
 - **Ce qui change de version, par lot.** Une politique monte d'une version dès que son code change.
   - Lot B : les règles seules.
   - Lot A : les règles, l'instantané (sortes, objets échangés et coefficients des stations) et le protocole (l'observation gagne la sorte et les objets échangés).
-  - Lot C : les règles ; l'instantané (`Ship.module_ids`) ; le journal des ordres et le protocole (`FitModule`, `UnfitModule`) ; les événements (`ModuleFitted`, `ModuleUnfitted`, `ItemGranted`, privés) ; `scripted_miner` (le mineur lit son équipement). Le changeur est une variante de `scripted_miner` ; son identifiant de politique et sa version sont fixés au plan détaillé.
+  - Lot C : les règles ; l'instantané (`Ship.module_ids`) ; le journal des ordres et le protocole (`FitModule`, `UnfitModule`) ; les événements (`ModuleFitted`, `ModuleUnfitted`, `ItemGranted`, privés) ; `scripted_miner` (le mineur lit son équipement, et la fonction du changeur s'ajoute ; le changeur partage son `POLICY_ID` et sa `POLICY_VERSION`, point 6). `.github/scripts/versions.py` suit toujours cinq versions.
 - Les fourchettes et l'indice de prix de la page d'accueil (M2) sont recalculés sur la partie de référence de chaque lot.
+- **Le plafond de vitesse (lot C).** Ses hypothèses supposent que seuls les transporteurs achètent. Le changeur achète aussi, une fois dans la partie, ses deux modules de gaz : B gagne ce montant, au plus 57 600 (2 × 28 800, au prix le plus haut), et l'hypothèse « un mineur ne descend pas sous sa dotation » ne vaut pas pour lui.
 - La règle de stabilité (objectif 9 : aucun stock plein plus de 25 % du temps) est remesurée à chaque lot, sur trois graines. La simulation du 2026-12-10 portait sur 12 stations : avec 4 à 6, chaque station reçoit plus de vendeurs. Le test (`tests/economie/test_prix.py`) part du stock de départ tiré de chaque station, et lit le `full_stock` de chaque objet. Elle vaut pour tous les objets, modules et plasma compris : le stock de départ d'un module reste sous son `full_stock`. Si la règle n'est plus tenue, le lot règle `consumption_bp` et les stocks de départ avant sa fusion.
 - Chaque lot ajoute sa situation d'essai, au format du point 9 bis :
 
@@ -770,7 +774,7 @@ Les règles, l'instantané, le journal des ordres, les événements, le protocol
 | Risque | Effet | Mesure |
 | :-- | :-- | :-- |
 | 4 à 6 stations pour 55 à 65 systèmes | Un stock reste plein plus de 25 % du temps ; des trajets si longs que le transport mange tout le gain | À remesurer à chaque lot (Technical Plan, point 8) |
-| Le rejeu s'allonge avec le monde plus grand | `rejeu` ou `panneau` dépasse la limite d'une tâche de CI | Mesure d'abord, en CI, puis partie publique partagée si `panneau` dépasse 8 minutes et qu'`observe` prend le plus de temps (point 8 duodecies) ; sinon, arrêt et signalement au propriétaire, qui peut décider de découper `panneau` (Technical Plan, point 5) |
+| Le rejeu s'allonge avec le monde plus grand | `rejeu` ou `panneau` dépasse la limite d'une tâche de CI | Mesure d'abord, en CI, puis partie publique partagée si `panneau` dépasse 8 minutes et qu'`observe` prend le plus de temps (point 8 duodecies) ; sinon, arrêt et signalement au propriétaire, qui peut décider de découper `panneau` (Technical Plan, point 5 ; plan détaillé, point 8 duodecies) |
 | Le stock de modules s'épuise | Plus aucun module à vendre avant J2 | Accepté (décision du 2026-12-10) ; un module se revend ; le changeur achète deux modules de gaz, et la mesure de chaque lot dit ce qu'il reste du stock à la fin de la partie de référence |
 | Le plasma n'est pas minable avant le lot C | L'essai du lot A ne montre pas le plasma miné ; ses carnets ne vivent que de leur stock de départ | Accepté par le propriétaire le 2026-12-23 : le plasma, miné à une unité par tick sans module, viderait son gisement ; il se mine au lot C, au rythme de son module |
 | Le changeur oscille d'un module à l'autre | Des allers-retours à quai sans fin, et une partie de référence qui ne mine plus | Seuil `SWITCH_THRESHOLD_BP` ; test de politique où les prix se croisent plusieurs fois |
@@ -1012,12 +1016,6 @@ Les règles, l'instantané, le journal des ordres, les événements, le protocol
 *   **Inconvénient :** le périmètre est déjà large, et aucun PNJ ne les jouerait encore.
 *   **Raison du rejet :** rejet à la rédaction du 2026-12-22, dans le brouillon approuvé par le propriétaire : il ne les a pas demandés pour cet amendement. Le hangar reste gratuit et sans limite.
 
-### Alternative AO (amendement 2) : une période de minage par sorte dès le lot A
-
-*   **Avantage :** dès le lot A, chaque sorte a sa période sans module (minerai 1, gaz 2, plasma 20) ; l'économie du lot A ressemble déjà à celle du lot C, plasma compris.
-*   **Inconvénient :** un réglage de plus au lot A, que le lot C déplace vers les modules.
-*   **Raison du rejet :** décision du propriétaire du 2026-12-23 : le gisement de plasma n'arrive qu'au lot C.
-
 ### Alternative AM (amendement 2) : un module monté qui occupe la soute
 
 *   **Avantage :** une seule mesure du volume, sans emplacement à part ; un module monté se compte comme un objet en soute.
@@ -1029,6 +1027,12 @@ Les règles, l'instantané, le journal des ordres, les événements, le protocol
 *   **Avantage :** le tirage des objets échangés disparaît ; tout objet se vend partout.
 *   **Inconvénient :** avec 14 ressources, les stations ne se distinguent que par leurs coefficients de prix ; le transporteur et le joueur ont moins de raisons de choisir une station éloignée.
 *   **Raison du rejet :** demande du propriétaire pour l'amendement 2, reprise du prototype : chaque station échange une partie des objets, avec un coefficient de prix par objet (objectif 24).
+
+### Alternative AO (amendement 2) : une période de minage par sorte dès le lot A
+
+*   **Avantage :** dès le lot A, chaque sorte a sa période sans module (minerai 1, gaz 2, plasma 20) ; l'économie du lot A ressemble déjà à celle du lot C, plasma compris.
+*   **Inconvénient :** un réglage de plus au lot A, que le lot C déplace vers les modules.
+*   **Raison du rejet :** décision du propriétaire du 2026-12-23 : le gisement de plasma n'arrive qu'au lot C. Il n'y a ainsi aucun réglage de minage à ajouter au lot A puis à déplacer vers les modules au lot C, au prix d'un plasma qui n'est miné qu'à partir du lot C.
 
 ## Detailed Implementation Plan
 
@@ -1695,10 +1699,11 @@ Ouverte dès la fusion du point 8 sexies, quand `hauler.py` existe sur `main` : 
 
 ### Palier 3 sexies (amendement 2) : lot B, la taille du monde
 
-#### 8 duodecies (amendement 2). Action : mesurer, puis alléger l'observation si la durée de `panneau` l'exige (pull request de fonctionnalité, sans scénario)
+#### 8 duodecies (amendement 2). Action : mesurer, puis alléger l'observation si la durée de `panneau` l'exige (dans la pull request de fonctionnalité du point 8 quaterdecies)
 
-Aucune règle ne change : ni `rules_version`, ni les empreintes de référence. Les contrôles `rejeu` et `panneau` le prouvent, sans référence régénérée.
-- Mesure d'abord (Technical Plan, point 5), en local, sur une branche qui contient le code du point 8 quaterdecies : la durée de `panneau`, et `tests/mesure/test_indicateur_avance.py` réglé à 65 systèmes et 26 PNJ (`step` et `observe` à part) ; les chiffres vont dans la description. Si `panneau` tient en 8 minutes au plus, ce point n'a pas de pull request. Si `step` coûte plus qu'`observe`, l'agent de code s'arrête et le signale au propriétaire, avec la mesure. Ce point passe donc après la mesure du point 8 quaterdecies, et sa pull request avant celle-ci.
+L'arbre de décision est celui du Technical Plan, point 5, qui fait foi. Aucune règle ne change : ni `rules_version`, ni les empreintes de référence. Les contrôles `rejeu` et `panneau` le prouvent.
+- **La mesure.** Le chiffre qui décide est la durée de la tâche `panneau` en CI, sur la pull request du point 8 quaterdecies : il n'existe que là. Si elle tient en 8 minutes au plus, ce point ne fait rien. Sinon, l'agent de code mesure en local la répartition du temps avec `tests/mesure/test_indicateur_avance.py`, réglé à 65 systèmes et 26 PNJ (`step`, `observe` et les politiques à part), et applique l'arbre du point 5 : soit les fichiers ci-dessous, soit l'arrêt et le signalement au propriétaire. Les chiffres vont dans la description.
+- **Pourquoi dans la même pull request.** Une seule pull request de fonctionnalité est ouverte à la fois : l'allègement s'ajoute donc, en commits séparés, à la pull request du point 8 quaterdecies, avant sa fusion, et `panneau` y est mesuré de nouveau.
 - `src/fourx/core/observe.py` (Modify) : `observe_public(state, tunables)` rend la partie publique (systèmes, stations, carnets, acteurs, vue publique des gisements) ; `observe(state, actor_id, tunables, books=None, public=None)` la reçoit en paramètre facultatif, et la construit quand il manque ; quand `public` est donné, `books` est ignoré. Les appels actuels, à trois arguments ou avec `books=`, restent valables : aucun test n'est modifié, scénarios compris.
 - `src/fourx/server/game.py` (Modify) : construit la partie publique une fois par tick, et la passe à `observe` pour chaque acteur.
 - `tests/core/test_observe.py` (Modify) : pour plusieurs états construits à la main et pour chaque acteur, l'observation avec `public` est égale, encodée, à celle sans ; un test vérifie qu'`observe_public` ne lit aucun champ privé.
@@ -1729,10 +1734,10 @@ Le point 9 de J1 le prévoit pour les premières pull requests de tests du proch
 - `tests/scenarios/en_attente.txt` (Modify) : S10 retiré.
 - `docs/interface/charte.md` (Modify) : la carte à 65 systèmes, et la capture régénérée.
 
-#### 8 quindecies (amendement 2). Action : les bornes de l'économie, et le découpage de `panneau`, si la mesure les demande (pull request protégée)
+#### 8 quindecies (amendement 2). Action : les bornes de l'économie du lot B (pull request protégée)
 
 - `tests/economie/bornes.py`, `tests/observabilite/test_bornes_m1.py` (Modify) : des bornes qui tiennent à la fois sur la partie de référence actuelle et sur celle du monde du lot B, mesurée sur une branche locale qui contient le code du point 8 quaterdecies, avec la mesure de stabilité sur trois graines en description. Cette pull request passe avant celle du point 8 quaterdecies ; l'agent de code fait passer toute la suite de tests sur la branche locale avant de demander la fusion, comme aux points 8 quater à 8 sexies.
-- `.github/workflows/` (Modify), seulement si la durée de `panneau`, mesurée sur le code du point 8 quaterdecies après l'allègement éventuel du point 8 duodecies, dépasse la limite d'une tâche de CI : ses deux parties (branche et `main`) jouées dans deux tâches parallèles, puis comparées dans une troisième (décision du 2026-12-10, confirmée le 2026-12-22).
+- Le découpage de `panneau` n'est pas dans cette pull request. Si `panneau` dépasse encore 8 minutes après l'allègement du point 8 duodecies, l'agent de code s'arrête et le signale (Technical Plan, point 5). Le propriétaire décide alors du découpage (ses deux parties, branche et `main`, jouées dans deux tâches parallèles de `.github/workflows/`, puis comparées dans une troisième ; option envisagée le 2026-12-10), qui passe par une pull request protégée à part.
 
 ### Palier 3 septies (amendement 2) : lot A, les ressources
 
@@ -1771,7 +1776,7 @@ Le point 9 de J1 le prévoit pour les premières pull requests de tests du proch
 - `src/fourx/core/step.py` (Modify) : consommation des seuls objets consommés ; reconstitution par ressource.
 - `src/fourx/core/market/ladder.py` (Modify) : l'échelle des seuls objets échangés, au prix par coefficient.
 - `src/fourx/core/observe.py`, `src/fourx/schema/observation.py` (Modify) : les objets échangés, les coefficients, la sorte des objets.
-- `src/fourx/policies/hauler.py`, `gain.py`, `geometry.py`, `scripted_miner.py`, `roles.py` (Modify) : le choix parmi les ressources, et les stations qui les échangent.
+- `src/fourx/policies/hauler.py`, `gain.py`, `geometry.py`, `scripted_miner.py`, `roles.py` (Modify) : le choix parmi les ressources seules (un objet de sorte `module` n'est jamais choisi par le transporteur), et les stations qui les échangent.
 - `src/fourx/clients/texts.py` (Modify) : `minerai()` lit la clé dans la liste des objets, au lieu de la construire.
 - `src/fourx/clients/textual_app.py` (Modify) : le choix du minerai loin d'un gisement parcourt les ressources de la liste (aujourd'hui `MINERAIS = 2`).
 - `src/fourx/clients/market_view.py`, `system_view.py`, `units.py`, `palette.py`, `price_history.py` (Modify) : le marché groupé par sorte ; l'icône de chaque sorte (un seul module contient les icônes) ; les gisements d'un système.
