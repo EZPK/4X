@@ -38,3 +38,4 @@ Fichier `docs/adr/NNNN-titre-court.md` :
 0016 — Les jalons de jeu J2 à J4 — acceptée
 0017 — Chaque fonctionnalité s'essaie dans le vrai jeu, préparé, avant sa conception et avant sa fusion — acceptée
 0018 — Un circuit allégé pour les changements d'interface, et une charte de l'interface — acceptée
+0019 — La taille du monde, les ressources et les modules — proposée
