@@ -2,8 +2,8 @@
 
 - **Numéro :** 0019
 - **Titre :** La taille du monde, les ressources et les modules
-- **Statut :** proposée
-- **Date :** 2026-12-22
+- **Statut :** acceptée
+- **Date :** 2026-12-22 ; acceptée le 2026-12-23, avec l'approbation de l'amendement 2 du niveau 2 de J1
 - **Décideur :** le propriétaire
 - **Contexte :**
   - L'[ADR 0004](0004-fourchettes-de-la-tranche-0.md) fixe le monde de la tranche 0 : 8 à 12 systèmes, 4 à 6 gisements, 2 à 3 stations, deux minerais, 3 à 5 PNJ. Le CUJ 1 du niveau 1 reprend ces fourchettes.
