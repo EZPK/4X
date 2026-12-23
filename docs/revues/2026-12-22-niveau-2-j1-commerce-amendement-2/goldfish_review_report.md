@@ -1,6 +1,6 @@
 # Rapport de résolution de l'étape 7 (revue critique)
 
-Statut : 43 corrections appliquées le 2026-12-23 (accord du propriétaire : « accepte ») ; décisions P1 à P5 en attente.
+Statut : résolu. 43 corrections appliquées le 2026-12-23 (accord du propriétaire : « accepte »). Décisions du propriétaire du 2026-12-23, appliquées : P1, stock de départ d'un module de 3 à 5 ; P2, gisement de plasma au lot C (alternative AO écartée) ; P3, le changeur achète ses modules de gaz ; P4, « métier » ; P5, ligne Statut et feuille de route à « en revue ».
 
 **Cible :** `docs/designs/niveau-2-j1-commerce.md` (lignes 1 à 951, passages de l'amendement 2) et `docs/adr/0019-taille-du-monde-ressources-et-modules.md`.
 

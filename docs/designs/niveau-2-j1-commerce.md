@@ -1,7 +1,7 @@
 # J1 : le marché des stations (document de niveau 2)
 
 *   **Auteur :** Thomas
-*   **Statut :** Approved ; amendement 1 approuvé le 2026-12-10
+*   **Statut :** Approved ; amendement 1 approuvé le 2026-12-10 ; amendement 2 en revue
 *   **Date :** 2026-12-04 ; corrigé après la revue EGM et approuvé le même jour ([rapport](../revues/2026-12-04-niveau-2-j1-commerce/consolidated_review_report.md)) ; amendement 1 rédigé le 2026-12-10, après la partie d'essai du 2026-12-09, et approuvé le même jour ; amendement 2 rédigé le 2026-12-22, après l'essai du prototype `essai-monde-riche` du 2026-12-20
 *   **Niveau 1 :** [architecture-niveau-1.md](./architecture-niveau-1.md) (§1, §2, §4, §11 ligne J1 ; amendement 1 : Goals, principe 4 ; §1, contenu de `schema` ; §4, invariant 3 et types de comptes ; §11, voie jeu ; amendement 2 : CUJ 1 ; §4, invariant 3). Il fait foi en cas d'écart.
 *   **Jalons précédents :** [M1](./niveau-2-m1-noyau.md) (le noyau et l'écran) et [M2](./niveau-2-m2-observabilite.md) (les métriques).
@@ -10,7 +10,7 @@
 *   **ADR liée à l'amendement 2, proposée :** [0019](../adr/0019-taille-du-monde-ressources-et-modules.md), la taille du monde, les ressources et les modules ; elle remplace les fourchettes de l'ADR 0004, et modifie le CUJ 1 et l'invariant 3 du niveau 1.
 *   **Amendements :** amendement 1 du 2026-12-10 (un marché à files d'ordres, des hangars, l'amarrage, un PNJ transporteur et un écran de station), voir « Amendements » ci-dessous ; amendement 2 du 2026-12-22 (un monde plus grand, 14 ressources, le marché propre à chaque station et les modules, livrés en trois lots). Maquettes validées par le propriétaire le 2026-12-10 : [carte](./maquettes/carte-j1a1.png), [marché à quai](./maquettes/station-marche-j1a1.png), [hangar et soute](./maquettes/station-hangar-j1a1.png), [marché de loin](./maquettes/marche-j1a1.png), [couleurs et icônes](./maquettes/couleurs-j1a1.png).
 
-**Amendements.** Un amendement ne renumérote jamais les passages existants. Un point inséré entre deux points existants prend le numéro du point qui le précède, suivi de « bis », « ter »… (2 bis ; 8 bis à 8 nonies) ; une alternative nouvelle prend une lettre, à la suite des lettres existantes (J à Z pour l'amendement 1, AA à AN pour l'amendement 2). Un palier inséré suit la même règle (paliers 3 bis à 3 quater, puis 3 quinquies à 3 octies). L'en-tête et ce paragraphe sont modifiés sans marque, et figurent dans le tableau des amendements. La convention est celle du [niveau 2 de M2](./niveau-2-m2-observabilite.md) :
+**Amendements.** Un amendement ne renumérote jamais les passages existants. Un point inséré entre deux points existants prend le numéro du point qui le précède, suivi de « bis », « ter »… (2 bis ; 8 bis à 8 nonies) ; une alternative nouvelle prend une lettre, à la suite des lettres existantes (J à Z pour l'amendement 1, AA à AO pour l'amendement 2). Un palier inséré suit la même règle (paliers 3 bis à 3 quater, puis 3 quinquies à 3 octies). L'en-tête et ce paragraphe sont modifiés sans marque, et figurent dans le tableau des amendements. La convention est celle du [niveau 2 de M2](./niveau-2-m2-observabilite.md) :
 - **Préséance.** En cas de conflit dans ce document, un passage ajouté ou précisé par l'amendement N l'emporte sur le texte d'origine, et un amendement plus récent l'emporte sur un plus ancien.
 - **Marques :** « (amendement N) » : passage ajouté ; « (amendement N, précisé) » : le passage d'origine reste vrai, sauf ce que l'amendement remplace explicitement, et l'amendement le complète à la suite ; « **Ajoutés par l'amendement N :** » : éléments ajoutés à la suite d'une liste ou d'un tableau d'origine ; « **Risques ajoutés par l'amendement N :** » : tableau de risques ajouté à la suite du tableau d'origine. Une marque placée en tête d'un paragraphe, d'une puce, d'un objectif ou d'une section couvre tout ce qu'elle ouvre.
 - **Scénarios.** L'amendement 1 réécrit `marche.feature` : ses scénarios S1 à S9 remplacent S1 à S7 de J1. Un renvoi à S1 à S7 dans le texte d'origine vise l'ancienne version. L'amendement 2 ajoute S10 à S16, et précise S8 et S9 : S10 au lot B ; S11 à S13 et S8 précisé (deux sortes vendues) au lot A ; S14 à S16 et S8 précisé (montage et démontage) au lot C.
@@ -64,17 +64,18 @@ L'amendement 2 donne au marché de l'amendement 1 plus d'objets à échanger, et
 - **14 ressources au lieu de 2 :** 10 minerais, 3 gaz et un plasma rare. Elles portent des clés neutres (`ore_1`…, `gas_1`…, `plasma_1`) ; leurs noms viendront de la voie univers (U1) ;
 - **un marché propre à chaque station :** chaque station échange une partie des ressources, à ses propres prix ;
 - **les modules :** un vaisseau porte des modules, qu'on monte et démonte à quai. Un module d'extraction détermine ce que le vaisseau peut miner, et à quel rythme. Les modules viennent du stock de départ des stations, et se vendent dans les files comme les autres objets ;
-- **des PNJ équipés selon leur rôle,** qui jouent chaque mécanique nouvelle (ADR 0014).
+- **des PNJ équipés selon leur métier,** qui jouent chaque mécanique nouvelle (ADR 0014).
 
 **Une livraison en petits lots.** L'amendement 1 s'est livré d'un bloc, avec une seule partie d'essai à la fin (alternative L, rejetée le 2026-12-10 ; périmètre réduit le même jour). L'amendement 2 se livre en trois lots. Chacun a sa pull request de scénarios, sa pull request de fonctionnalité, sa version des règles et son essai par le propriétaire (`make essai`), avant que le lot suivant commence. Les lots se livrent dans l'ordre B, A, C (décision du propriétaire du 2026-12-22) ; leurs lettres suivent l'ordre de rédaction, pas celui de livraison :
 1. **Lot B, la taille du monde :** 55 à 65 systèmes, 4 à 6 stations, plus de PNJ, et ce qu'il faut pour que le rejeu tienne en CI. L'ADR 0019 est acceptée avant ce lot.
-2. **Lot A, les ressources :** les 14 ressources, leurs sortes, leurs gisements, et le marché propre à chaque station, sur le monde du lot B. Sans module, tout vaisseau mine toutes les sortes.
+2. **Lot A, les ressources :** les 14 ressources, leurs sortes, leurs gisements, et le marché propre à chaque station, sur le monde du lot B. Sans module, tout vaisseau mine les minerais et les gaz ; le gisement de plasma n'arrive qu'au lot C.
 3. **Lot C, les modules :** les emplacements, le montage et le démontage à quai, le minage par module, le stock de départ de modules des stations, les PNJ équipés, et le service Équipement à quai.
 
 **Vocabulaire nouveau,** à ajouter au glossaire avec l'amendement :
 - la *sorte* d'un objet est `ore`, `gas`, `plasma` ou `module`. Une *ressource* est un objet qu'on extrait d'un gisement : un minerai, un gaz ou un plasma ; sa sorte dit quel module l'extrait ;
 - un *module* est un objet qu'un vaisseau porte dans un *emplacement* ; un vaisseau a `module_slots` emplacements. Un *module d'extraction* permet de miner une sorte de ressource ;
 - une *dotation d'objets* est un objet donné à la création d'un vaisseau ou d'un PNJ, tracé par l'événement `ItemGranted`. Elle se distingue de la *dotation des PNJ* du glossaire, qui est de l'argent (`npc_start_money`, motif `STARTING_GRANT`) ;
+- le *métier* d'un PNJ (transporteur, changeur, mineur de minerai, de gaz ou de plasma) fixe sa politique et sa dotation d'objets ; il dépend de la *position* du PNJ dans l'ordre de création. C'est le terme « métier » du glossaire (décision du propriétaire du 2026-12-23), appliqué aux PNJ ; les identifiants de code gardent le mot anglais `role` ;
 - le *changeur* est le PNJ qui change de modules selon les prix (`switcher_count`, Technical Plan, point 6) ;
 - l'*équipement* d'un vaisseau est la liste de ses modules montés ;
 - les *objets échangés* d'une station sont les objets pour lesquels elle présente une échelle. Son *coefficient de prix* multiplie, pour chacun, le prix de base de l'objet.
@@ -129,7 +130,7 @@ Le propriétaire a essayé le prototype `essai-monde-riche` le 2026-12-20, avec 
 | Retour | Décision |
 | :-- | :-- |
 | Trop de stations : l'ébauche d'ADR du 2026-12-10 en prévoyait 11 à 13. | 4 à 6 stations (question posée le 2026-12-20, réponse du propriétaire). |
-| Les PNJ minent tous les minerais. | Les PNJ mineurs sont équipés selon leur rôle et ne minent que ce que leur module permet (lot C). |
+| Les PNJ minent tous les minerais. | Les PNJ mineurs sont équipés selon leur métier et ne minent que ce que leur module permet (lot C). |
 | On ne voit pas le volume de la soute. Le propriétaire ne veut pas une animation de soute qui se remplit, mais un aperçu du volume. | La barre de la soute existe déjà (ligne « cargaison » du cadre du vaisseau, service Hangar et soute) : le retour porte sur sa lisibilité. Le lot C la rend plus visible (décision du propriétaire du 2026-12-22, Technical Plan, point 7). Un module monté n'occupe pas la soute (point 3). |
 | Les modules ne sont pas clairs. | Le service Équipement dit, pour chaque module, ce qu'il permet de miner et à quel rythme, et ce que porte le vaisseau (lot C). |
 | Un futur onglet Vaisseau, et l'interface de construction du vaisseau. | Plus tard, hors de cet amendement. |
@@ -204,7 +205,7 @@ Le propriétaire a essayé le prototype `essai-monde-riche` le 2026-12-20, avec 
 
 22. **(amendement 2) Un monde plus grand (lot B).** La graine tire 55 à 65 systèmes reliés en un graphe connexe, et 4 à 6 stations, une au plus par système.
     *Vérification :* test de propriétés sur `world.generate`, pour un grand nombre de graines ; essai du propriétaire sur la carte.
-23. **(amendement 2) 14 ressources de trois sortes (lot A).** 10 minerais, 3 gaz et un plasma. Le plasma est rare : un seul gisement, qui se reconstitue lentement, et deux stations seulement l'échangent.
+23. **(amendement 2) 14 ressources de trois sortes (lot A).** 10 minerais, 3 gaz et un plasma. Le plasma est rare : un seul gisement, qui se reconstitue lentement et n'arrive qu'au lot C, et deux stations seulement l'échangent.
     *Vérification :* test sur les réglages ; test de propriétés sur les gisements tirés.
 24. **(amendement 2) Chaque station a son marché (lot A).** Chaque station échange une partie des minerais et des gaz, tirée par la graine, avec un coefficient de prix par objet. Chaque minerai et chaque gaz est échangé par au moins une station.
     *Vérification :* test de propriétés sur `world.generate`.
@@ -214,7 +215,7 @@ Le propriétaire a essayé le prototype `essai-monde-riche` le 2026-12-20, avec 
     *Vérification :* les invariants de conservation, l'invariant 3 dans sa version de l'ADR 0019, restent vrais sur la partie de référence ; scénario S16.
 27. **(amendement 2) Le joueur comprend ses modules et sa soute (lot C).** À quai, le service Équipement montre ce que porte le vaisseau, les modules de son hangar, et pour chacun ce qu'il permet de miner et à quel rythme. La barre de la soute, qui existe déjà, se voit d'un coup d'œil, à quai comme ailleurs.
     *Vérification :* essai du propriétaire.
-28. **(amendement 2) Chaque mécanique nouvelle a son PNJ (ADR 0014, lots A à C).** Les mineurs sont équipés selon leur rôle (minerai, gaz ou plasma) et ne minent que ce que leur module permet. Les transporteurs échangent les nouvelles ressources. Au moins un PNJ monte et démonte un module.
+28. **(amendement 2) Chaque mécanique nouvelle a son PNJ (ADR 0014, lots A à C).** Les mineurs sont équipés selon leur métier (minerai, gaz ou plasma) et ne minent que ce que leur module permet. Les transporteurs échangent les nouvelles ressources. Au moins un PNJ monte et démonte un module.
     *Vérification :* scénario S8, précisé aux lots A et C : dans la partie sans écran où ne jouent que des PNJ, chaque ordre nouveau est envoyé et accepté au moins une fois, au moins deux sortes de ressources sont vendues, et aucun PNJ ne reçoit le refus `NO_MODULE_FOR_RESOURCE` ; la mesure de chaque lot compte les échanges de gaz des transporteurs.
 29. **(amendement 2) Le rejeu tient en CI (lot B).** La partie générée de référence (100 000 ticks) est rejouée dans la limite de temps d'une tâche de CI, sur le monde plus grand : 10 minutes pour `panneau`, qui la joue deux fois ; la tâche `rejeu` n'a pas de limite propre (celle de GitHub, 6 heures), et sa durée est donnée dans la description de chaque lot. Le temps de `step`, d'`observe` et des politiques est mesuré avant toute optimisation.
     *Vérification :* durée de la tâche `rejeu` et de la tâche `panneau` sur la pull request de chaque lot ; au lot B, la limite de `panneau`.
@@ -264,7 +265,7 @@ Aucune. Les points à surveiller sont dans « Risks & Mitigations ».
 
 **(amendement 2)** Quatre questions ont été tranchées par le propriétaire le 2026-12-22 :
 1. **L'ordre des lots :** le lot B, puis le lot A, puis le lot C. La génération place au plus un gisement par système (Technical Plan, point 3), et les 37 gisements ne tiennent pas sur 8 à 12 systèmes.
-2. **Les PNJ et les modules :** les mineurs partent équipés selon leur rôle, et le changeur monte et démonte ses modules (Technical Plan, point 6).
+2. **Les PNJ et les modules :** les mineurs partent équipés selon leur métier, et le changeur monte et démonte ses modules (Technical Plan, point 6).
 3. **Le temps du rejeu :** le lot B mesure d'abord la durée de la tâche `panneau` en CI, dont la limite est de 10 minutes. Si elle tient en 8 minutes au plus, rien n'est optimisé. Sinon, et si `observe` prend plus de temps que `step` et que les politiques, la partie publique de l'observation, construite une fois par tick, lui est passée en paramètre facultatif. Si c'est `step` ou les politiques, ou si `panneau` dépasse encore 8 minutes après ce changement, l'agent de code s'arrête et le signale au propriétaire (Technical Plan, point 5).
 4. **Le volume d'un module monté :** il n'occupe pas la soute (Technical Plan, point 3).
 
@@ -390,8 +391,8 @@ réglages (objets et leur sorte, modules, fourchettes) ──► world.generate 
   | `consumed` | la station consomme l'objet (point 3) ; faux pour le plasma et les modules | (nouveau) |
   | `stations_trading` | nombre fixe de stations qui échangent l'objet ; 0 : tiré comme les autres | (nouveau) |
 
-  Les valeurs du prototype, tirées de la simulation du 2026-12-10 : 10 minerais (`ore_1` à `ore_10`, prix de base 10 à 15), 3 gaz (`gas_1` à `gas_3`, 24 à 32), `plasma_1` (400, un gisement de 1 500 unités, reconstitué tous les 50 000 ticks, échangé par 2 stations, non consommé). 3 gisements par minerai, 2 par gaz, 1 de plasma : 37 gisements. Le plan détaillé (point 8 septdecies) donne les valeurs de `tunables.toml`.
-- **Lot C.** Trois modules : `module_mine_ore`, `module_mine_gas` et `module_mine_plasma`. Chacun a un volume de 50, un prix de base (8 000, 16 000, 60 000), la sorte qu'il extrait (`extracts`), sa période de minage (`mining_period` : 1, 2 et 20 ticks par unité), et le nombre de stations qui le vendent (4, 2 et 1), avec un stock de départ de 3 à 6. Au lot C, `mining_rate` (1 unité par tick à l'amendement 1) disparaît : la période de chaque module la remplace, et celle du module de minerai, 1 tick par unité, garde ce rythme. Le réglage nouveau `module_slots` (2) fixe le nombre d'emplacements d'un vaisseau. `stations_min`, le bas de la fourchette des stations (4), borne `stations_trading`. Aux lots B et A, sans module, toute sorte se mine à `mining_rate`.
+  Les valeurs du prototype, tirées de la simulation du 2026-12-10 : 10 minerais (`ore_1` à `ore_10`, prix de base 10 à 15), 3 gaz (`gas_1` à `gas_3`, 24 à 32), `plasma_1` (400, un gisement de 1 500 unités, reconstitué tous les 50 000 ticks, échangé par 2 stations, non consommé). 3 gisements par minerai, 2 par gaz, 1 de plasma : 37 gisements au lot C, 36 au lot A. Le plan détaillé (point 8 septdecies) donne les valeurs de `tunables.toml`.
+- **Lot C.** Trois modules : `module_mine_ore`, `module_mine_gas` et `module_mine_plasma`. Chacun a un volume de 50, un prix de base (8 000, 16 000, 60 000), la sorte qu'il extrait (`extracts`), sa période de minage (`mining_period` : 1, 2 et 20 ticks par unité), et le nombre de stations qui le vendent (4, 2 et 1), avec un stock de départ de 3 à 5, toujours sous son `full_stock` (6) : la règle de l'objectif 9 vaut ainsi pour les modules comme pour les autres objets (décision du propriétaire du 2026-12-23). Au lot C, `mining_rate` (1 unité par tick à l'amendement 1) disparaît : la période de chaque module la remplace, et celle du module de minerai, 1 tick par unité, garde ce rythme. Le réglage nouveau `module_slots` (2) fixe le nombre d'emplacements d'un vaisseau. `stations_min`, le bas de la fourchette des stations (4), borne `stations_trading`. Au lot A, sans module, les minerais et les gaz se minent à `mining_rate`. Le gisement de plasma n'est créé qu'au lot C (`deposits` 0 au lot A, puis 1), pour que les mineurs ne le vident pas à une unité par tick (décision du propriétaire du 2026-12-23) ; le plasma est dans la liste et dans les marchés dès le lot A, avec son stock de départ.
 
 ### 2. Le prix
 
@@ -430,7 +431,7 @@ La courbe de J1 ne change pas : le prix d'un objet dans une station dépend de s
   - Un module n'est pas consommé. Un rachat par la station paie l'acteur, comme pour tout objet.
   - Revendre à une station un module qu'on lui a acheté ne crée pas d'argent : elle le vend plus cher qu'elle ne le rachète. Revendre un module donné (`ItemGranted`) crée de l'argent, une fois.
   - **La borne d'émission** d'une fenêtre ajoute donc la valeur de rachat la plus haute (150 % du prix de base, au coefficient le plus haut) de toutes les dotations d'objets faites depuis le début de la partie : la revente d'un module donné peut tomber dans n'importe quelle fenêtre, et la borne reste juste sans hypothèse sur les politiques.
-  - **La part du minage** de la borne d'émission prend, pour chaque sorte, son rythme le plus haut (au lot C, `module_slots` unités par période du module de la sorte) et le plus haut prix des ressources de cette sorte, puis le maximum sur les sortes. Avec les valeurs du prototype : minerai 2 × 15 = 30, gaz 1 × 32 = 32, plasma 0,1 × 400 = 40 par tick, au lieu de 400 si le plasma se minait à une unité par tick.
+  - **La part du minage** de la borne d'émission prend, au lot A, le plus haut prix des minerais et des gaz au rythme de `mining_rate`. Au lot C, elle prend, pour chaque sorte, son rythme le plus haut (au lot C, `module_slots` unités par période du module de la sorte) et le plus haut prix des ressources de cette sorte, puis le maximum sur les sortes. Avec les valeurs du prototype : minerai 2 × 15 = 30, gaz 1 × 32 = 32, plasma 0,1 × 400 = 40 par tick, au lieu de 400 si le plasma se minait à une unité par tick.
   - Les bornes protégées sont recalculées à chaque lot (points 8 quindecies, 8 septdecies bis et 8 novodecies bis).
   - Les modules ne comptent pas dans `traded_per_station`, qui ne vaut que pour les minerais et les gaz.
 
@@ -601,17 +602,20 @@ Deux politiques, chacune dans `policies`. Chaque PNJ suit l'une d'elles. Le nomb
 #### Amendement 2, précisé
 
 - **Lot B.** 22 à 26 PNJ, dont 4 transporteurs (`hauler_count`), au lieu de 3 à 5 et 1.
-- **Lot A.** Les transporteurs échangent toutes les ressources : ils choisissent un objet et deux stations d'après les carnets, comme à l'amendement 1, parmi plus d'objets. Les mineurs minent toutes les sortes, faute de modules.
-- **Lot C, mineurs équipés selon leur rôle.**
-  - **La règle des rôles.** Le rôle d'un PNJ suit sa position d'identifiant, par une seule règle, sans tirage. C'est une fonction pure de `schema/roles.py`, le seul paquet que `core` et `policies` importent tous deux (contrats d'imports) : `core` la lit pour la dotation d'objets, `policies/roles.py` pour choisir la politique. Elle prend la position du PNJ parmi les PNJ (0 pour le premier créé), le nombre de PNJ du monde (`npc_count`, tiré par `world.generate` avec la graine) et les comptes de rôles.
-  - **Ce que `core` et `policies` en lisent.** `core` connaît la position à la création, puisque les PNJ sont créés un à un par identifiant croissant : c'est le nombre de PNJ déjà créés. `decide_for(npc_ids, tunables, npc_count)` range les identifiants et appelle la même fonction pour chacun, si bien que la politique et la dotation ne divergent jamais. Les rôles se répartissent sur les `npc_count` premiers PNJ ; un PNJ créé au-delà (développement) mine le minerai. Le client ne choisit aucun rôle.
+- **Lot A.** Les transporteurs échangent toutes les ressources : ils choisissent un objet et deux stations d'après les carnets, comme à l'amendement 1, parmi plus d'objets. Les mineurs minent les minerais et les gaz, faute de modules.
+- **Lot C, mineurs équipés selon leur métier.**
+  - **La règle des métiers.** Le métier d'un PNJ suit sa position d'identifiant, par une seule règle, sans tirage. C'est une fonction pure de `schema/roles.py`, le seul paquet que `core` et `policies` importent tous deux (contrats d'imports) : `core` la lit pour la dotation d'objets, `policies/roles.py` pour choisir la politique. Elle prend la position du PNJ parmi les PNJ (0 pour le premier créé), le nombre de PNJ du monde (`npc_count`, tiré par `world.generate` avec la graine) et les comptes de métiers.
+  - **Ce que `core` et `policies` en lisent.** `core` connaît la position à la création, puisque les PNJ sont créés un à un par identifiant croissant : c'est le nombre de PNJ déjà créés. `decide_for(npc_ids, tunables, npc_count)` range les identifiants et appelle la même fonction pour chacun, si bien que la politique et la dotation ne divergent jamais. Les métiers se répartissent sur les `npc_count` premiers PNJ ; un PNJ créé au-delà (développement) mine le minerai. Le client ne choisit aucun métier.
   - **La répartition.** Les `hauler_count` plus grands identifiants sont transporteurs, comme à l'amendement 1. Puis, en descendant dans les identifiants restants : `switcher_count` changeurs (1, compté dans les 22 à 26 PNJ), `plasma_miner_count` mineurs de plasma (un seul), et les mineurs de gaz, à raison de `gas_miner_bp` (2 000) des PNJ qui restent après les transporteurs, le changeur et le mineur de plasma, arrondi au-dessous. Les autres minent le minerai.
-  - **La dotation d'objets d'un mineur,** réglage de développement comme `npc_start_money` : le vaisseau d'un mineur de gaz ou de plasma reçoit le module de son rôle à la place du module de minerai, par un seul `ItemGranted`.
+  - **La dotation d'objets d'un mineur,** réglage de développement comme `npc_start_money` : le vaisseau d'un mineur de gaz ou de plasma reçoit le module de son métier à la place du module de minerai, par un seul `ItemGranted`.
   - **Son comportement.** Un mineur ne vise que les gisements que son module extrait, et vend dans les stations qui les échangent.
 - **Lot C, le changeur (décidé le 2026-12-22).**
-  - **Sa dotation d'objets.** Il porte toujours deux modules de la même sorte, pour miner deux fois plus vite. Il reçoit un second `module_mine_ore` monté, avec celui de départ, et deux `module_mine_gas` dans sa soute (100 de volume). Ses modules étant en soute, aucune station n'est nécessaire au départ. Les modules en soute comptent « en soute » dans la conservation.
+  - **Sa dotation d'objets.** Il porte toujours deux modules de la même sorte, pour miner deux fois plus vite. Il reçoit un second `module_mine_ore` monté, avec celui de départ : c'est sa seule dotation d'objets. Il achète ses modules de gaz (décision du propriétaire du 2026-12-23) : il joue ainsi le marché des modules (ADR 0014). Les modules en soute comptent « en soute » dans la conservation.
   - **Ce qu'il mine.** Il mine la sorte qui paie le mieux. Le meilleur prix d'une sorte est la meilleure offre d'achat des stations dans les carnets de son observation. Il compare ce prix, ramené au rythme de ses modules, pour les deux sortes. Le critère ne tient pas compte de la distance aux gisements : c'est une simplification de la politique, que la mesure de chaque lot surveille.
-  - **Quand il change.** Quand l'autre sorte rapporte plus que la sienne d'un seuil, la constante de politique `SWITCH_THRESHOLD_BP` (2 000, soit 20 %), il va à la station la plus proche (à égalité, la plus petite par identifiant) et s'amarre. Il décharge les deux modules voulus de sa soute vers le hangar (`Transfer`), démonte ses deux modules, monte les deux autres, puis recharge les deux démontés en soute, un ordre par tick. Le seuil évite qu'il change à chaque tick.
+  - **Quand il change.** Quand l'autre sorte rapporte plus que la sienne d'un seuil, la constante de politique `SWITCH_THRESHOLD_BP` (2 000, soit 20 %), il change. Le seuil évite qu'il change à chaque tick.
+    - **La première fois,** il n'a pas de module de gaz. Il va à la station la plus proche qui présente au moins deux `module_mine_gas` à la vente (à égalité, la plus petite par identifiant), s'amarre, et les achète par un ordre de marché, au prix de la meilleure offre ; ils arrivent dans son hangar. S'il ne peut pas payer les deux, frais compris, ou si aucune station n'en présente deux, il continue de miner sa sorte. Sa dotation d'argent (`npc_start_money`, 60 000) couvre deux modules de gaz au prix le plus haut (2 × 28 800 = 57 600 ; un ordre exécuté aussitôt ne paie pas de frais de mise en file).
+    - **Ensuite,** ses modules de rechange sont en soute. Il va à la station la plus proche (à égalité, la plus petite par identifiant), s'amarre et décharge les deux modules voulus de sa soute vers le hangar (`Transfer`).
+    - **À quai,** il démonte ses deux modules, monte les deux autres, puis recharge les deux démontés en soute, un ordre par tick.
   - **Ce qu'il vend.** Il ne met en vente que des ressources : ses modules, montés ou en soute, ne sont jamais vendus. Un test de politique le vérifie.
   - Il est le PNJ qui joue `FitModule` et `UnfitModule` (ADR 0014). C'est une variante du mineur scripté (`policies/scripted_miner.py`), qui réutilise l'estimation des gains de `policies/gain.py`.
 - Le scénario S8, précisé au lot C, vérifie que `FitModule` et `UnfitModule` sont envoyés et acceptés au moins une fois dans la partie sans écran.
@@ -715,7 +719,7 @@ Les règles, l'instantané, le journal des ordres, les événements, le protocol
   - Lot A : les règles, l'instantané (sortes, objets échangés et coefficients des stations) et le protocole (l'observation gagne la sorte et les objets échangés).
   - Lot C : les règles ; l'instantané (`Ship.module_ids`) ; le journal des ordres et le protocole (`FitModule`, `UnfitModule`) ; les événements (`ModuleFitted`, `ModuleUnfitted`, `ItemGranted`, privés) ; `scripted_miner` (le mineur lit son équipement). Le changeur est une variante de `scripted_miner` ; son identifiant de politique et sa version sont fixés au plan détaillé.
 - Les fourchettes et l'indice de prix de la page d'accueil (M2) sont recalculés sur la partie de référence de chaque lot.
-- La règle de stabilité (objectif 9 : aucun stock plein plus de 25 % du temps) est remesurée à chaque lot, sur trois graines. La simulation du 2026-12-10 portait sur 12 stations : avec 4 à 6, chaque station reçoit plus de vendeurs. Le test (`tests/economie/test_prix.py`) part du stock de départ tiré de chaque station, et lit le `full_stock` de chaque objet. Si la règle n'est plus tenue, le lot règle `consumption_bp` et les stocks de départ avant sa fusion.
+- La règle de stabilité (objectif 9 : aucun stock plein plus de 25 % du temps) est remesurée à chaque lot, sur trois graines. La simulation du 2026-12-10 portait sur 12 stations : avec 4 à 6, chaque station reçoit plus de vendeurs. Le test (`tests/economie/test_prix.py`) part du stock de départ tiré de chaque station, et lit le `full_stock` de chaque objet. Elle vaut pour tous les objets, modules et plasma compris : le stock de départ d'un module reste sous son `full_stock`. Si la règle n'est plus tenue, le lot règle `consumption_bp` et les stocks de départ avant sa fusion.
 - Chaque lot ajoute sa situation d'essai, au format du point 9 bis :
 
   | Nom | Ce que fait le pilote | Situation atteinte (`reached`) | Ce qu'il faut essayer (`try_text`) |
@@ -732,7 +736,7 @@ Les règles, l'instantané, le journal des ordres, les événements, le protocol
 
 #### Amendement 2, précisé
 
-- **[ADR 0019](../adr/0019-taille-du-monde-ressources-et-modules.md), la taille du monde, les ressources et les modules** (proposée ; à accepter avant le lot B) : elle ne fixe que ce qui modifie le niveau 1 (décision du propriétaire du 2026-12-22) : les fourchettes du CUJ 1 (systèmes, stations, PNJ), l'existence des sortes de ressources et des modules d'extraction, et le nouvel invariant 3 de conservation des biens, qui compte les dotations et les modules montés. Les comptes par ressource, par module et par rôle sont des réglages (points 1 et 6) ; les changer ne révise pas l'ADR. Elle remplace l'ADR 0004, qui passera à « remplacée par n° 0019 » à son acceptation, et modifie le CUJ 1 et l'invariant 3 du niveau 1. Condition de révision : la carte devient illisible sur un terminal de 120 × 36, la tâche `panneau` dépasse sa limite de 10 minutes sur la partie de référence, ou un jalon suivant fixe la taille du monde en ligne.
+- **[ADR 0019](../adr/0019-taille-du-monde-ressources-et-modules.md), la taille du monde, les ressources et les modules** (proposée ; à accepter avant le lot B) : elle ne fixe que ce qui modifie le niveau 1 (décision du propriétaire du 2026-12-22) : les fourchettes du CUJ 1 (systèmes, stations, PNJ), l'existence des sortes de ressources et des modules d'extraction, et le nouvel invariant 3 de conservation des biens, qui compte les dotations et les modules montés. Les comptes par ressource, par module et par métier sont des réglages (points 1 et 6) ; les changer ne révise pas l'ADR. Elle remplace l'ADR 0004, qui passera à « remplacée par n° 0019 » à son acceptation, et modifie le CUJ 1 et l'invariant 3 du niveau 1. Condition de révision : la carte devient illisible sur un terminal de 120 × 36, la tâche `panneau` dépasse sa limite de 10 minutes sur la partie de référence, ou un jalon suivant fixe la taille du monde en ligne.
 - Aucune autre ADR. Le changeur applique l'ADR 0014.
 
 ## Risks & Mitigations
@@ -767,7 +771,8 @@ Les règles, l'instantané, le journal des ordres, les événements, le protocol
 | :-- | :-- | :-- |
 | 4 à 6 stations pour 55 à 65 systèmes | Un stock reste plein plus de 25 % du temps ; des trajets si longs que le transport mange tout le gain | À remesurer à chaque lot (Technical Plan, point 8) |
 | Le rejeu s'allonge avec le monde plus grand | `rejeu` ou `panneau` dépasse la limite d'une tâche de CI | Mesure d'abord, en CI, puis partie publique partagée si `panneau` dépasse 8 minutes et qu'`observe` prend le plus de temps (point 8 duodecies) ; sinon, arrêt et signalement au propriétaire, qui peut décider de découper `panneau` (Technical Plan, point 5) |
-| Le stock de modules s'épuise | Plus aucun module à vendre avant J2 | Accepté (décision du 2026-12-10) ; un module se revend ; la mesure de chaque lot dit quand le stock s'épuise dans la partie de référence |
+| Le stock de modules s'épuise | Plus aucun module à vendre avant J2 | Accepté (décision du 2026-12-10) ; un module se revend ; le changeur achète deux modules de gaz, et la mesure de chaque lot dit ce qu'il reste du stock à la fin de la partie de référence |
+| Le plasma n'est pas minable avant le lot C | L'essai du lot A ne montre pas le plasma miné ; ses carnets ne vivent que de leur stock de départ | Accepté par le propriétaire le 2026-12-23 : le plasma, miné à une unité par tick sans module, viderait son gisement ; il se mine au lot C, au rythme de son module |
 | Le changeur oscille d'un module à l'autre | Des allers-retours à quai sans fin, et une partie de référence qui ne mine plus | Seuil `SWITCH_THRESHOLD_BP` ; test de politique où les prix se croisent plusieurs fois |
 | Le renommage `ore_a` → `ore_1` touche 101 lignes de scénarios | Une pull request de scénarios longue à relire | Renommage seul, sans autre changement de sens, signalé en tête de la description (point 8 sexdecies) |
 | Trois lots, trois régénérations des références | Plus de travail de version qu'un seul bloc | Accepté par le propriétaire le 2026-12-22 (alternative AA) |
@@ -956,8 +961,8 @@ Les règles, l'instantané, le journal des ordres, les événements, le protocol
 ### Alternative AD (amendement 2) : des PNJ qui achètent leur module
 
 *   **Avantage :** tout vaisseau part avec le module de minerai, et un mineur de gaz ou de plasma achète son module dans une station qui en vend. Toute la boucle est jouée, marché des modules compris.
-*   **Inconvénient :** le stock de modules est fini (3 à 6 par station) ; s'il s'épuise, un PNJ reste mineur de minerai sans que rien ne le montre. Chaque mineur doit d'abord gagner le prix de son module (16 000 à 60 000), ce qui retarde le gaz et le plasma dans la partie de référence.
-*   **Raison du rejet :** décision du propriétaire du 2026-12-22 : les mineurs partent équipés.
+*   **Inconvénient :** le stock de modules est fini (3 à 5 par station) ; s'il s'épuise, un PNJ reste mineur de minerai sans que rien ne le montre. Chaque mineur doit d'abord gagner le prix de son module (16 000 à 60 000), ce qui retarde le gaz et le plasma dans la partie de référence.
+*   **Raison du rejet :** décision du propriétaire du 2026-12-22 : les mineurs partent équipés. Seul le changeur achète ses modules de gaz (décision du 2026-12-23).
 
 ### Alternative AE (amendement 2) : des PNJ équipés, sans montage
 
@@ -1006,6 +1011,12 @@ Les règles, l'instantané, le journal des ordres, les événements, le protocol
 *   **Avantage :** décidés le 2026-12-10, et renvoyés par l'amendement 1 à un amendement suivant ; ils donneraient un coût au stockage.
 *   **Inconvénient :** le périmètre est déjà large, et aucun PNJ ne les jouerait encore.
 *   **Raison du rejet :** rejet à la rédaction du 2026-12-22, dans le brouillon approuvé par le propriétaire : il ne les a pas demandés pour cet amendement. Le hangar reste gratuit et sans limite.
+
+### Alternative AO (amendement 2) : une période de minage par sorte dès le lot A
+
+*   **Avantage :** dès le lot A, chaque sorte a sa période sans module (minerai 1, gaz 2, plasma 20) ; l'économie du lot A ressemble déjà à celle du lot C, plasma compris.
+*   **Inconvénient :** un réglage de plus au lot A, que le lot C déplace vers les modules.
+*   **Raison du rejet :** décision du propriétaire du 2026-12-23 : le gisement de plasma n'arrive qu'au lot C.
 
 ### Alternative AM (amendement 2) : un module monté qui occupe la soute
 
@@ -1680,7 +1691,7 @@ Ouverte dès la fusion du point 8 sexies, quand `hauler.py` existe sur `main` : 
 - `docs/designs/niveau-2-j1-commerce.md`, `docs/adr/0019-…`, `docs/adr/README.md` (Modify) : « Approved », « acceptée », sur décision du propriétaire.
 - `docs/feuille-de-route.md` (Modify) : J1 « approuvé ».
 - `docs/designs/architecture-niveau-1.md` (Modify) : le CUJ 1 et l'invariant 3 de §4, comme le dit l'ADR 0019.
-- `docs/glossaire.md` (Modify) : ajoute ressource, sorte (d'objet), module, module d'extraction, emplacement, équipement, objets échangés, coefficient de prix, dotation d'objets, changeur ; corrige objet (sa sorte), gisement (une ressource, plus seulement un minerai), invariant 3 (conservation des biens), motif (motifs ajoutés).
+- `docs/glossaire.md` (Modify) : ajoute ressource, sorte (d'objet), module, module d'extraction, emplacement, équipement, objets échangés, coefficient de prix, dotation d'objets, changeur ; corrige métier (appliqué aux PNJ) et rôle (renvoi au métier d'un PNJ) ; corrige objet (sa sorte), gisement (une ressource, plus seulement un minerai), invariant 3 (conservation des biens), motif (motifs ajoutés).
 
 ### Palier 3 sexies (amendement 2) : lot B, la taille du monde
 
@@ -1730,7 +1741,7 @@ Le point 9 de J1 le prévoit pour les premières pull requests de tests du proch
 - `tests/scenarios/marche.feature` (Modify) :
   - S11 : sur le monde de la graine 1, chaque minerai et chaque gaz est échangé par au moins une station, le plasma par deux, et chaque station en échange au moins `traded_per_station` ;
   - S12 : le prix de base d'un objet dans une station est son prix de base multiplié par le coefficient de la station ; une station ne place aucune échelle pour un objet qu'elle n'échange pas, mais un acteur peut y placer un ordre ;
-  - S13 : une station ne consomme pas le plasma ; un gisement de plasma se reconstitue selon ses propres réglages ;
+  - S13 : une station ne consomme pas le plasma ; un gisement de gaz se reconstitue selon les réglages de sa ressource ; aucun gisement de plasma au lot A ;
   - S8 (précisé) : dans la partie jouée par les seuls PNJ, au moins deux sortes de ressources sont vendues ;
   - S9 (précisé) : l'objet ajouté aux seuls réglages a `stations_trading` égal à 2 : on l'achète dans une station qui l'échange, et on le revend dans l'autre ; le reste du scénario ne change pas.
 - `tests/scenarios/*.feature` (Modify) : les clés `ore_a` et `ore_b` deviennent `ore_1` et `ore_2` (101 occurrences, qui ne changent pas le sens des scénarios).
@@ -1752,7 +1763,7 @@ Le point 9 de J1 le prévoit pour les premières pull requests de tests du proch
   | :-- | --: | :-- | --: | --: | --: | :-- | --: |
   | `ore_1` à `ore_10` | 10, 11, 12, 12, 13, 13, 14, 14, 15, 15 | 2 000 à 6 000 | 3 | 20 000 | 10 000 | oui | 0 (tiré) |
   | `gas_1` à `gas_3` | 24, 28, 32 | 2 000 à 6 000 | 2 | 20 000 | 10 000 | oui | 0 (tiré) |
-  | `plasma_1` | 400 | 200 à 400 | 1 | 1 500 | 50 000 | non | 2 |
+  | `plasma_1` | 400 | 200 à 400 | 0 (1 au lot C) | 1 500 | 50 000 | non | 2 |
 
   Tous ont un volume de 1. Réglages du monde : `traded_per_station` 8, `price_coefficient_min_bp` 8 000, `price_coefficient_max_bp` 12 000 ; `consumption_bp` réglé par la mesure de stabilité (70 dans le prototype).
 - `src/fourx/core/state.py` (Modify) : `Station.traded` et `Station.price_coefficients_bp`, publics.
@@ -1776,7 +1787,7 @@ Le point 9 de J1 le prévoit pour les premières pull requests de tests du proch
 
 - `tests/scenarios/noyau.feature` (Modify) :
   - S14 : à quai, `FitModule` monte un module du hangar, et `UnfitModule` l'y range ; refus : hors quai (`NOT_AT_STATION`), objet qui n'est pas un module (`NOT_A_MODULE`), aucun module au hangar (`QUANTITY_EXCEEDS_HANGAR`), deux emplacements pleins (`NO_FREE_SLOT`), module non monté (`MODULE_NOT_FITTED`) ;
-  - S15 : sans module de gaz, `Mine` sur un gisement de gaz est refusé (`NO_MODULE_FOR_RESOURCE`) ; un module de gaz extrait une unité tous les deux ticks ; deux modules de minerai en extraient deux par tick ;
+  - S15 : le gisement de plasma existe, et se reconstitue selon ses propres réglages ; sans module de gaz, `Mine` sur un gisement de gaz est refusé (`NO_MODULE_FOR_RESOURCE`) ; un module de gaz extrait une unité tous les deux ticks ; deux modules de minerai en extraient deux par tick ;
   - S16 : un vaisseau créé porte un `module_mine_ore`, émis comme dotation ; la conservation des biens tient avec les modules montés ; `CreateCharacter` ne porte aucun choix de module.
 - `tests/scenarios/marche.feature` (Modify) : S8 (précisé) : la partie jouée par les seuls PNJ contient au moins un `FitModule` et un `UnfitModule` acceptés.
 - `tests/scenarios/steps/steps_noyau.py`, `steps_marche.py` (Modify) : leurs étapes.
@@ -1792,13 +1803,13 @@ Le point 9 de J1 le prévoit pour les premières pull requests de tests du proch
 - `src/fourx/schema/orders.py` (Modify) : `FitModule`, `UnfitModule` ; `CreateCharacter` inchangé.
 - `src/fourx/schema/events.py`, `src/fourx/schema/results.py` (Modify) : `ModuleFitted`, `ModuleUnfitted`, `ItemGranted` (privés) ; les quatre refus.
 - `src/fourx/schema/market.py` (Modify) : les champs de module (`extracts`, `mining_period`) ; le nombre d'unités extraites par un équipement ; `full_stock` et `ladder_block` lus par objet.
-- `src/fourx/core/tunables.py`, `tunables.toml` (Modify) : `module_slots` (2) remplace `mining_rate` ; les 3 modules, aux valeurs du point 1 (volume 50 ; prix 8 000, 16 000, 60 000 ; stock de départ 3 à 6 ; `stations_trading` 4, 2, 1 ; `mining_period` 1, 2, 20 ; non consommés ; `full_stock` 6, `ladder_block` 1) ; `switcher_count` 1, `plasma_miner_count` 1, `gas_miner_bp` 2 000 ; la validation : `hauler_count` + `switcher_count` + `plasma_miner_count` au plus `npc_min`.
+- `src/fourx/core/tunables.py`, `tunables.toml` (Modify) : `module_slots` (2) remplace `mining_rate` ; `deposits` de `plasma_1` passe de 0 à 1 ; les 3 modules, aux valeurs du point 1 (volume 50 ; prix 8 000, 16 000, 60 000 ; stock de départ 3 à 5 ; `stations_trading` 4, 2, 1 ; `mining_period` 1, 2, 20 ; non consommés ; `full_stock` 6, `ladder_block` 1) ; `switcher_count` 1, `plasma_miner_count` 1, `gas_miner_bp` 2 000 ; la validation : `hauler_count` + `switcher_count` + `plasma_miner_count` au plus `npc_min`.
 - `src/fourx/core/state.py` (Modify) : `Ship.module_ids`, privé.
-- `src/fourx/core/step.py` (Modify) : les contrôles et l'application des montages (point 3) ; le minage par module ; à la création d'un vaisseau, le module de départ ; à la création d'un PNJ, sa dotation d'objets selon son rôle, par la règle du point 6.
+- `src/fourx/core/step.py` (Modify) : les contrôles et l'application des montages (point 3) ; le minage par module ; à la création d'un vaisseau, le module de départ ; à la création d'un PNJ, sa dotation d'objets selon son métier, par la règle du point 6.
 - `src/fourx/core/observe.py`, `src/fourx/schema/observation.py` (Modify) : les modules montés, privés ; les réglages de module, publics.
 - `src/fourx/tools/invariants.py` (Modify) : l'invariant 3 avec les dotations (somme des `ItemGranted`) et les modules montés.
-- `src/fourx/schema/roles.py` (Create) : la règle des rôles (point 6), fonction pure en entiers, lue par `core` et par `policies`.
-- `src/fourx/policies/roles.py` (Modify) : `decide_for` associe à chaque rôle donné par `schema/roles.py` sa politique, dont celle du changeur ; `NpcHost` reçoit ces fonctions et ne change pas.
+- `src/fourx/schema/roles.py` (Create) : la règle des métiers (point 6), fonction pure en entiers, lue par `core` et par `policies`.
+- `src/fourx/policies/roles.py` (Modify) : `decide_for` associe à chaque métier donné par `schema/roles.py` sa politique, dont celle du changeur ; `NpcHost` reçoit ces fonctions et ne change pas.
 - `src/fourx/policies/scripted_miner.py` (Modify) : un mineur lit son équipement et ne vise que ce qu'il extrait ; la variante du changeur (point 6).
 - `src/fourx/clients/equipment_view.py` (Create) : les cadres du service Équipement.
 - `src/fourx/clients/station_view.py`, `layout.py`, `textual_app.py`, `texts.py`, `current.py` (Modify) : le troisième service, ses touches selon la charte, le refus d'un minage sans module.

@@ -20,13 +20,13 @@
   - 4 à 6 stations, une au plus par système, chacune n'échangeant qu'une partie des objets ;
   - des ressources de plusieurs sortes (minerais, gaz, plasma), chacune avec ses gisements, aux clés neutres ; leurs noms viendront de la voie univers ;
   - des modules d'extraction, un par sorte de ressource : un vaisseau ne mine une sorte qu'avec le module qui l'extrait. Les modules sont des objets comme les autres : ils s'achètent, se vendent et se conservent ;
-  - 22 à 26 PNJ, dont des transporteurs, et des mineurs équipés selon leur rôle.
+  - 22 à 26 PNJ, dont des transporteurs, et des mineurs équipés selon leur métier.
 
-  L'invariant 3 devient : « les biens se conservent : aucune quantité n'est négative, et, pour chaque objet, stock de départ + dotations + extrait = en soute + monté sur les vaisseaux + en stock dans les stations + dans les hangars + bloqué dans les ordres de vente + consommé ». Les *dotations* (dotations d'objets) sont les objets donnés à la création : le module de minerai de tout vaisseau, et les modules donnés à un PNJ selon son rôle. Elles se distinguent de la dotation des PNJ en argent. Un module monté occupe un emplacement, pas la soute.
+  L'invariant 3 devient : « les biens se conservent : aucune quantité n'est négative, et, pour chaque objet, stock de départ + dotations + extrait = en soute + monté sur les vaisseaux + en stock dans les stations + dans les hangars + bloqué dans les ordres de vente + consommé ». Les *dotations* (dotations d'objets) sont les objets donnés à la création : le module de minerai de tout vaisseau, et les modules donnés à un PNJ selon son métier. Elles se distinguent de la dotation des PNJ en argent. Un module monté occupe un emplacement, pas la soute.
 - **Conséquences :**
   - le CUJ 1 du niveau 1 reprend ces fourchettes, à la place de celles de l'ADR 0004 ; à la place de « 4 à 6 gisements », il dit « des gisements, un au plus par système, en nombre fixé par les réglages » ;
   - à l'acceptation de cette ADR, l'ADR 0004 passe à « remplacée par n° 0019 » : toutes ses fourchettes sont reprises ici. Son autre décision reste vraie : une station et un gisement peuvent partager un système ;
-  - `world.generate` tire en plus les objets échangés de chaque station, leurs coefficients de prix et les stocks de départ ; chaque tirage a son motif ; le rôle d'un PNJ suit sa position d'identifiant, sans tirage ;
+  - `world.generate` tire en plus les objets échangés de chaque station, leurs coefficients de prix et les stocks de départ ; chaque tirage a son motif ; le métier d'un PNJ suit sa position d'identifiant, sans tirage ;
   - le temps d'une partie générée de 100 000 ticks est mesuré, pour vérifier qu'elle tient dans la tâche `panneau` (10 minutes) ;
   - les fourchettes de la page d'accueil de M2 sont recalculées sur la nouvelle partie de référence ;
   - le contrôle des invariants compte les dotations et les modules montés.
