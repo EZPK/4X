@@ -23,7 +23,7 @@ Fichier `docs/adr/NNNN-titre-court.md` :
 0001 — Écarts du niveau 2 de M0 décidés le 2026-11-01 — acceptée
 0002 — Règles `deny` et worktrees liés — acceptée
 0003 — `observe` reçoit les réglages — acceptée
-0004 — Fourchettes de la tranche 0 — acceptée
+0004 — Fourchettes de la tranche 0 — remplacée par n° 0019
 0005 — Visibilité par proximité — acceptée
 0006 — Un client en mode texte au style rétro 8 bits, plutôt qu'un client ASCII — acceptée
 0007 — Les liens de la carte en caractères Braille — acceptée
@@ -38,4 +38,4 @@ Fichier `docs/adr/NNNN-titre-court.md` :
 0016 — Les jalons de jeu J2 à J4 — acceptée
 0017 — Chaque fonctionnalité s'essaie dans le vrai jeu, préparé, avant sa conception et avant sa fusion — acceptée
 0018 — Un circuit allégé pour les changements d'interface, et une charte de l'interface — acceptée
-0019 — La taille du monde, les ressources et les modules — proposée
+0019 — La taille du monde, les ressources et les modules — acceptée

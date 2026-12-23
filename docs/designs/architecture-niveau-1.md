@@ -96,11 +96,11 @@ Chaque objectif est vérifiable par un contrôle automatique, ou validé explici
 
 ### CUJ 1 : le propriétaire joue la tranche 0 (jalon M1)
 
-La *tranche 0* est la première version jouable : un petit monde hors ligne avec juste assez de règles pour miner, transporter et vendre.
+La *tranche 0* est la première version jouable : un monde hors ligne avec juste assez de règles pour miner, transporter et vendre. Ses fourchettes sont celles du monde de J1 depuis l'amendement 2 de J1 ([ADR 0019](../adr/0019-taille-du-monde-ressources-et-modules.md)) ; M1 a été livré avec celles de l'ADR 0004.
 
 *   **Given** :
-    - un monde hors ligne généré à partir d'une graine, avec 8 à 12 systèmes reliés en graphe et 4 à 6 gisements ([ADR 0004](../adr/0004-fourchettes-de-la-tranche-0.md)) ;
-    - deux minerais, et 2 à 3 stations PNJ, chacune rachetant chaque minerai à son propre prix fixe ;
+    - un monde hors ligne généré à partir d'une graine, avec 55 à 65 systèmes reliés en graphe, et des gisements, un au plus par système, en nombre fixé par les réglages ([ADR 0019](../adr/0019-taille-du-monde-ressources-et-modules.md), qui remplace l'[ADR 0004](../adr/0004-fourchettes-de-la-tranche-0.md)) ;
+    - des ressources de plusieurs sortes (minerais, gaz, plasma), un module d'extraction par sorte, et 4 à 6 stations PNJ, une au plus par système, chacune n'échangeant qu'une partie des objets, à son propre prix, et 22 à 26 PNJ, dont des transporteurs, et des mineurs équipés selon leur métier ;
     - le client Textual relié au serveur par le protocole en mémoire.
 *   **When** : le propriétaire choisit quel minerai extraire, envoie un mineur le chercher, le ramène à une station et vend sa cargaison.
 *   **Then** :
@@ -297,7 +297,7 @@ Si le serveur ne termine pas un tick dans sa période, le temps du jeu ralentit.
 Trois invariants, vérifiés à chaque tick :
 1. la somme de tous les comptes vaut zéro (partie double) ;
 2. la masse monétaire = sa valeur au tick précédent + l'émission du tick − la destruction du tick ;
-3. les biens se conservent : aucune quantité n'est négative, et, pour chaque objet, stock de départ + extrait = en soute + en stock dans les stations + dans les hangars + bloqué dans les ordres de vente + consommé ([ADR 0011](../adr/0011-conservation-des-biens.md), [ADR 0015](../adr/0015-conservation-des-ordres-et-calculs-du-marche.md)).
+3. les biens se conservent : aucune quantité n'est négative, et, pour chaque objet, stock de départ + dotations + extrait = en soute + monté sur les vaisseaux + en stock dans les stations + dans les hangars + bloqué dans les ordres de vente + consommé ([ADR 0011](../adr/0011-conservation-des-biens.md), [ADR 0015](../adr/0015-conservation-des-ordres-et-calculs-du-marche.md), [ADR 0019](../adr/0019-taille-du-monde-ressources-et-modules.md)). Les dotations sont les objets donnés à la création d'un vaisseau ou d'un PNJ ; un module monté occupe un emplacement, pas la soute.
 
 Le registre fournit aussi le journal public de chaque corporation.
 
