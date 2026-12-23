@@ -726,3 +726,65 @@ def ordres_non_refuses(serveur: Serveur, a: str, b: str, code: str) -> None:
 def vente_du_pnj(serveur: Serveur) -> None:
     pnj = serveur.acteurs["PNJ"]
     assert any(compat_j1.est_vente(e.payload) and e.actor_id == pnj for e in serveur.evenements())
+
+
+# --- S10 (amendement 2 de J1, lot B ; docs/designs/niveau-2-j1-commerce.md, point 8 terdecies)
+#
+# Les mondes sont tirés par `world.generate(graine, réglages)` et le nombre de PNJ par
+# `world.npc_count(graine, réglages)`, sur les réglages de la partie (ceux de tunables.toml) : le
+# serveur en mémoire ne crée pas les PNJ, c'est `__main__.py` qui crée ce nombre de PNJ au tick 1.
+# Les transporteurs sont les `hauler_count` PNJ de plus grands identifiants (amendement 1) :
+# leur nombre est le réglage `hauler_count`.
+
+GRAINES_S10 = r"pour chaque graine de (?P<de>\d+) à (?P<a>\d+), "
+
+
+def graines(de: str, a: str) -> range:
+    return range(int(de), int(a) + 1)
+
+
+@then(
+    parsers.re(
+        GRAINES_S10 + r"le monde généré a de (?P<mini>\d+) à (?P<maxi>\d+) systèmes, "
+        r"reliés en un graphe connexe"
+    )
+)
+def systemes_par_graine(serveur: Serveur, de: str, a: str, mini: str, maxi: str) -> None:
+    world = importer("fourx.core.world")
+    for graine in graines(de, a):
+        etat = world.generate(graine, serveur.tunables)
+        nombre = len(etat.systems)
+        assert int(mini) <= nombre <= int(maxi), (graine, nombre)
+        atteints = distances(etat.systems, etat.systems[0].id)
+        assert len(atteints) == nombre, (graine, "graphe non connexe")
+
+
+@then(
+    parsers.re(
+        GRAINES_S10 + r"le monde généré a de (?P<mini>\d+) à (?P<maxi>\d+) stations, "
+        r"une au plus par système"
+    )
+)
+def stations_par_graine(serveur: Serveur, de: str, a: str, mini: str, maxi: str) -> None:
+    world = importer("fourx.core.world")
+    for graine in graines(de, a):
+        etat = world.generate(graine, serveur.tunables)
+        lieux = [s.system_id for s in etat.stations]
+        assert int(mini) <= len(lieux) <= int(maxi), (graine, len(lieux))
+        assert len(set(lieux)) == len(lieux), (graine, "deux stations dans un même système")
+
+
+@then(
+    parsers.re(
+        GRAINES_S10 + r"la partie a de (?P<mini>\d+) à (?P<maxi>\d+) PNJ, "
+        r"dont (?P<transporteurs>\d+) transporteurs"
+    )
+)
+def pnj_par_graine(
+    serveur: Serveur, de: str, a: str, mini: str, maxi: str, transporteurs: str
+) -> None:
+    world = importer("fourx.core.world")
+    assert serveur.tunables.hauler_count == int(transporteurs), serveur.tunables.hauler_count
+    for graine in graines(de, a):
+        nombre = world.npc_count(graine, serveur.tunables)
+        assert int(mini) <= nombre <= int(maxi), (graine, nombre)
