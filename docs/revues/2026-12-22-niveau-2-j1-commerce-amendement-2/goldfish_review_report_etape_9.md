@@ -129,5 +129,32 @@ Ce qui suit diffère de la table ci-dessus. Le document fait foi.
   - `tests/core/test_monde_version_empreintes.py` (non protégé), aux lots B et A. Il fige la taille du monde de la graine 1 et deux gisements par minerai ;
   - un palier 3 octies bis pour la table des versions ;
   - un point 8 novodecies ter pour la pull request protégée des n° 14 et 15.
-- **N° 13, S9 :** la station 2 reçoit le coefficient qui redonne le prix de base actuel du scénario. Ce rapport n'est peut-être pas un nombre entier de points de base. Si ce n'est pas le cas, la pull request de scénarios du lot A ajuste les montants, et le dit.
+- **N° 13, S9 :** le coefficient de la station 2 vaut 15 000 (30 × 10 000 ÷ 20). La réserve est retirée à la seconde passe.
 - **N° 20 :** « Technical Plan, point N » n'est corrigé que dans les lignes réécrites. Les autres renvois du plan restent tels quels.
+
+## Seconde passe (2026-12-23)
+
+Rapport : `implementation_readiness_report_passe_2.md`. Il compte 3 bloquants (J1 à J3), 17 majeurs (K1 à K17) et une vingtaine de détails. Le propriétaire a choisi « Corriger avec l'agent ».
+
+### Décisions du propriétaire
+
+- **J2, le minage des scénarios :** on réécrit les nombres, sans réglage nouveau.
+  - Sur un état construit à la main, un vaisseau mine 2 unités par tick : `mining_rate` = 2 avec l'ancien code, deux modules avec le nouveau.
+  - Dans une partie jouée par le serveur, il mine 1 unité par tick, avec une soute de 20.
+- **J1 et K10, les couleurs :** le plan fixe seulement la règle qui évite le plantage.
+  - Aux lots B et A, la couleur d'une station est prise au rang modulo le nombre de couleurs, et un objet prend par défaut la couleur de sa sorte.
+  - L'agent de code propose la palette, et les essais `monde` et `ressources` la tranchent.
+
+### Ce qui est appliqué
+
+- **J1 à J3 :** corrigés.
+- **K1 à K17 :** corrigés. Pour K12, les six prix de base par minerai sont les trois prix actuels répétés : le prix le plus haut ne change pas, ni les bornes.
+
+### Ce qui n'est pas corrigé (compromis acceptés)
+
+- Les doublons de fichiers du point 8 novodecies (`tunables.py`, `step.py`, `texts.py`, `model.py`).
+- « `rules_version` + 1 », au lieu de « `RULES_REVISION` + 1 ».
+- Les renvois « point N » de la ligne 1813 et ceux qui restent aux points 8 novodecies et 8 novodecies bis.
+- La découpe des lignes 1945 et 1975.
+
+La limite d'une seule seconde passe est atteinte : ces corrections n'ont pas été relues.
