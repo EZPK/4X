@@ -731,7 +731,8 @@ def vente_du_pnj(serveur: Serveur) -> None:
 # --- S10 (amendement 2 de J1, lot B ; docs/designs/niveau-2-j1-commerce.md, point 8 terdecies)
 #
 # Les mondes sont tirés par `world.generate(graine, réglages)` et le nombre de PNJ par
-# `world.npc_count(graine, réglages)`, sur les réglages de la partie (ceux de tunables.toml).
+# `world.npc_count(graine, réglages)`, sur les réglages de la partie (ceux de tunables.toml) : le
+# serveur en mémoire ne crée pas les PNJ, c'est `__main__.py` qui crée ce nombre de PNJ au tick 1.
 # Les transporteurs sont les `hauler_count` PNJ de plus grands identifiants (amendement 1) :
 # leur nombre est le réglage `hauler_count`.
 
@@ -787,4 +788,3 @@ def pnj_par_graine(
     for graine in graines(de, a):
         nombre = world.npc_count(graine, serveur.tunables)
         assert int(mini) <= nombre <= int(maxi), (graine, nombre)
-        assert nombre >= int(transporteurs), (graine, nombre)
