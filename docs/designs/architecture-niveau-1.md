@@ -96,11 +96,11 @@ Chaque objectif est vérifiable par un contrôle automatique, ou validé explici
 
 ### CUJ 1 : le propriétaire joue la tranche 0 (jalon M1)
 
-La *tranche 0* est la première version jouable : un petit monde hors ligne avec juste assez de règles pour miner, transporter et vendre.
+La *tranche 0* est la première version jouable : un monde hors ligne avec juste assez de règles pour miner, transporter et vendre. Ses fourchettes sont celles du monde de J1 depuis l'amendement 2 de J1 ([ADR 0019](../adr/0019-taille-du-monde-ressources-et-modules.md)) ; M1 a été livré avec celles de l'ADR 0004.
 
 *   **Given** :
     - un monde hors ligne généré à partir d'une graine, avec 55 à 65 systèmes reliés en graphe, et des gisements, un au plus par système, en nombre fixé par les réglages ([ADR 0019](../adr/0019-taille-du-monde-ressources-et-modules.md), qui remplace l'[ADR 0004](../adr/0004-fourchettes-de-la-tranche-0.md)) ;
-    - des ressources de plusieurs sortes (minerais, gaz, plasma), un module d'extraction par sorte, et 4 à 6 stations PNJ, une au plus par système, chacune n'échangeant qu'une partie des objets, à son propre prix ;
+    - des ressources de plusieurs sortes (minerais, gaz, plasma), un module d'extraction par sorte, et 4 à 6 stations PNJ, une au plus par système, chacune n'échangeant qu'une partie des objets, à son propre prix, et 22 à 26 PNJ, dont des transporteurs, et des mineurs équipés selon leur métier ;
     - le client Textual relié au serveur par le protocole en mémoire.
 *   **When** : le propriétaire choisit quel minerai extraire, envoie un mineur le chercher, le ramène à une station et vend sa cargaison.
 *   **Then** :
