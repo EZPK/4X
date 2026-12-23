@@ -607,7 +607,7 @@ Deux politiques, chacune dans `policies`. Chaque PNJ suit l'une d'elles. Le nomb
 - **Lot A.** Les transporteurs échangent toutes les ressources, et seulement elles : ils choisissent un objet et deux stations d'après les carnets, comme à l'amendement 1, parmi les objets d'une sorte de ressource. Les modules, qui arrivent au lot C, sont donc exclus de leur choix : aucun PNJ ne fait d'achat-revente de modules. Les mineurs minent les minerais et les gaz, faute de modules.
 - **Lot C, mineurs équipés selon leur métier.**
   - **La règle des métiers.** Le métier d'un PNJ suit sa position d'identifiant, par une seule règle, sans tirage. C'est une fonction pure de `schema/roles.py`, le seul paquet que `core` et `policies` importent tous deux (contrats d'imports) : `core` la lit pour la dotation d'objets, `policies/roles.py` pour choisir la politique. Elle prend la position du PNJ parmi les PNJ (0 pour le premier créé), le nombre de PNJ du monde (`npc_count`, tiré par `world.generate` avec la graine) et les comptes de métiers.
-  - **Ce que `core` et `policies` en lisent.** `core` connaît la position à la création, puisque les PNJ sont créés un à un par identifiant croissant : c'est le nombre de PNJ déjà créés. `decide_for(npc_ids, tunables, npc_count)` range les identifiants et appelle la même fonction pour chacun, si bien que la politique et la dotation ne divergent jamais. Les métiers se répartissent sur les `npc_count` premiers PNJ ; un PNJ créé au-delà (développement) mine le minerai. Le client ne choisit aucun métier.
+  - **Ce que `core` et `policies` en lisent.** `core` connaît la position à la création, puisque les PNJ sont créés un à un par identifiant croissant : c'est le nombre de PNJ déjà créés. `decide_for(npc_ids, counts)` reçoit les comptes de métiers en entiers (`schema/roles.RoleCounts`), que `__main__.py` et `tools/generated_game.py` lisent dans les réglages et dans `world.npc_count` : `policies` n'importe pas `core`. Elle range les identifiants et appelle la même fonction pour chacun, si bien que la politique et la dotation ne divergent jamais. Les métiers se répartissent sur les `npc_count` premiers PNJ ; un PNJ créé au-delà (développement) mine le minerai. Le client ne choisit aucun métier.
   - **La répartition.** Les `hauler_count` plus grands identifiants sont transporteurs, comme à l'amendement 1. Puis, en descendant dans les identifiants restants : `switcher_count` changeurs (1, compté dans les 22 à 26 PNJ), `plasma_miner_count` mineurs de plasma (un seul), et les mineurs de gaz, à raison de `gas_miner_bp` (2 000) des PNJ qui restent après les transporteurs, le changeur et le mineur de plasma, arrondi au-dessous. Les autres minent le minerai.
   - **La dotation d'objets d'un mineur,** réglage de développement comme `npc_start_money` : le vaisseau d'un mineur de gaz ou de plasma reçoit le module de son métier à la place du module de minerai, par un seul `ItemGranted`.
   - **Son comportement.** Un mineur ne vise que les gisements que son module extrait, et vend dans les stations qui les échangent.
@@ -1050,7 +1050,7 @@ Le plan suit le circuit des pull requests de `CLAUDE.md`. Les contrôles obligat
 
 L'agent de code fait passer toute la suite de tests sur une branche locale qui contient le code du point 8 sexies, avant de demander la fusion des points 8 quater et 8 quinquies.
 
-**(amendement 2)** Les paliers suivent ceux de l'amendement 1 : 3 quinquies (documents), puis un palier par lot, chacun avec sa pull request de scénarios, ses pull requests de fonctionnalité et, si besoin, une pull request protégée pour les tests d'outillage. Les points prennent la suite de 8 nonies. Une seule pull request de chaque type est ouverte à la fois. Chaque pull request de fonctionnalité qui change ce que voit ou fait le joueur ajoute sa situation d'essai, et sa description donne la commande `make essai` (ADR 0017). Le lot suivant ne commence qu'après l'essai du précédent par le propriétaire.
+**(amendement 2)** Les paliers suivent ceux de l'amendement 1 : 3 quinquies (documents), puis un palier par lot, chacun avec sa pull request de scénarios, ses pull requests de fonctionnalité et, si besoin, une pull request protégée pour les tests d'outillage. Les points prennent la suite de 8 nonies, mais ne s'exécutent pas dans l'ordre des numéros : l'ordre d'exécution est donné sous le tableau des lots. Une seule pull request de chaque type est ouverte à la fois. Chaque pull request de fonctionnalité qui change ce que voit ou fait le joueur ajoute sa situation d'essai, et sa description donne la commande `make essai` (ADR 0017). Le lot suivant ne commence qu'après l'essai du précédent par le propriétaire.
 
 Décidé par le propriétaire le 2026-12-22 : le lot B, puis le lot A, puis le lot C. Chaque lot laisse le jeu jouable, change `rules_version` et régénère les références (outil du niveau 2 de M1).
 
@@ -1059,6 +1059,26 @@ Décidé par le propriétaire le 2026-12-22 : le lot B, puis le lot A, puis le l
 | B, la taille du monde | 55 à 65 systèmes, 4 à 6 stations, 22 à 26 PNJ dont 4 transporteurs ; la mesure du rejeu, et la partie publique de l'observation partagée si `panneau` dépasse 8 minutes | 1, 3, 5, 6, 7, 8, 9 | ADR 0019 acceptée |
 | A, les ressources | 14 ressources et leur sorte ; un gisement au plus par système ; objets échangés et coefficients de prix par station ; stock de départ tiré par station | 1, 2, 3, 4, 5, 6, 7, 8 | lot B fusionné |
 | C, les modules | emplacements, `FitModule` et `UnfitModule`, minage par module, stock de modules, PNJ équipés et changeur, service Équipement | 1, 2, 3, 4, 5, 6, 7, 8 | lot A fusionné |
+
+**Ordre d'exécution :**
+1. Documents : 8 decies, puis 8 undecies.
+2. Lot B : 8 terdecies (scénarios), 8 quindecies (bornes, protégée), puis 8 quaterdecies (code), qui contient 8 duodecies.
+3. Lot A : 8 sexdecies (scénarios), 8 septdecies bis (bornes, protégée), puis 8 septdecies (code).
+4. Lot C : 8 octodecies (scénarios), 8 novodecies bis (bornes, protégée), 8 novodecies ter (outillage, protégée), puis 8 novodecies (code).
+
+Deux pull requests protégées ne sont jamais ouvertes ensemble : 8 novodecies ter suit la fusion de 8 novodecies bis.
+
+**Difficulté principale de l'amendement 2.** Des tests protégés (étapes des scénarios, `tests/economie/`, `tests/rejeu/`) :
+- construisent `Tunables`, `Item`, `Station` et `Ship` champ par champ ;
+- emploient les clés `ore_a` et `ore_b` ;
+- lisent des réglages que le lot A retire ou déplace (`base_prices`, `start_stock`, `deposit_stock`, `regen_ticks`), puis le lot C (`mining_rate`, `full_stock`, `ladder_block`).
+
+Une pull request de fonctionnalité ne peut pas les modifier, et la pull request de scénarios d'un lot est fusionnée avant son code. Trois moyens les gardent valables avant et après chaque lot (décision du propriétaire du 2026-12-23) :
+- `tests/scenarios/steps/compat_j1.py` reste jusqu'à la fin du lot C. Chaque pull request de scénarios l'étend : il lit et construit chaque objet sous ses deux formes, selon les noms que le code déclare, comme à l'amendement 1. Les étapes, `tests/economie/` et `tests/rejeu/` ne touchent ces noms que par lui. Il est retiré par la première pull request de tests qui suit le lot C (point 9 de J1) ;
+- les champs nouveaux de l'état, des objets et des réglages ont une valeur par défaut qui garde le comportement de l'amendement 1 (« Interfaces (amendement 2) ») : un état ou des réglages construits sans eux restent valables ;
+- chaque fichier protégé qu'un lot casse est modifié dans la pull request protégée ou de scénarios de ce lot, listée ci-dessous.
+
+L'agent de code fait passer toute la suite de tests sur une branche locale qui contient le code du lot, avant de demander la fusion de chaque pull request protégée ou de scénarios de ce lot.
 
 ### Interfaces
 
@@ -1273,20 +1293,108 @@ La constante du transporteur a un nom distinct, parce que `.github/scripts/versi
 
 ### Interfaces (amendement 2)
 
-**Clés et motifs nouveaux,** à reprendre tels quels :
-- sortes d'objet : `ore`, `gas`, `plasma`, `module` (`ItemKind`) ;
-- ordres : `FitModule`, `UnfitModule` ; événements : `ModuleFitted`, `ModuleUnfitted`, `ItemGranted` (privés) ;
-- refus : `NO_MODULE_FOR_RESOURCE`, `NOT_A_MODULE`, `NO_FREE_SLOT`, `MODULE_NOT_FITTED` ;
-- contrôles des ordres nouveaux, dans l'ordre, au format de l'amendement 1 (les contrôles marqués « au passage » sont refaits à la phase des échanges, sur l'état de ce moment) :
+Les noms à reprendre tels quels, avec leur lot. Le lot B ne change aucune interface, sauf `observe_public`. Les noms existants sont ceux du code (`core/state.py`, `schema/market.py`, `schema/orders.py`, `schema/events.py`, `schema/observation.py`). Chaque champ nouveau a une valeur par défaut qui garde le comportement de l'amendement 1 (Difficulté principale de l'amendement 2).
 
-  | Ordre | Contrôles, dans l'ordre |
-  | :-- | :-- |
-  | `FitModule` | `NOT_AT_STATION`, `UNKNOWN_ITEM`, `NOT_A_MODULE`, `NO_ACTION_LEFT` ; puis au passage `QUANTITY_EXCEEDS_HANGAR` (aucun dans le hangar) et `NO_FREE_SLOT` |
-  | `UnfitModule` | `NOT_AT_STATION`, `UNKNOWN_ITEM`, `NOT_A_MODULE`, `NO_ACTION_LEFT` ; puis au passage `MODULE_NOT_FITTED` |
-  | `Mine` | ceux de l'amendement 1, puis `NO_MODULE_FOR_RESOURCE` |
+**Objets (`schema/market.py`).**
 
-- motifs de tirage : `traded_cover`, `traded`, `item_stations`, `price_coefficients`, `start_stocks` ;
-- réglages : `traded_per_station`, `price_coefficient_min_bp`, `price_coefficient_max_bp`, `module_slots`, `gas_miner_bp`, `plasma_miner_count`, `switcher_count` ; constante de politique : `SWITCH_THRESHOLD_BP` ; par objet : `kind`, `base_price`, `start_stock_min`, `start_stock_max`, `deposits`, `deposit_stock`, `regen_ticks`, `consumed`, `stations_trading`, `extracts`, `mining_period`, `full_stock`, `ladder_block`.
+| Nom | Lot | Type | Défaut | Sens |
+| :-- | :-- | :-- | :-- | :-- |
+| `ItemKind` | A | `enum.Enum` : `ORE = "ore"`, `GAS = "gas"`, `PLASMA = "plasma"`, `MODULE = "module"` | | la sorte d'un objet |
+| `Item.kind` | A | `ItemKind` | `ItemKind.ORE` | |
+| `Item.base_price` | A | `Positif` | aucun | prix de base avant coefficient ; remplace `base_prices` |
+| `Item.start_stock_min`, `start_stock_max` | A | `Naturel` | 0, 0 | remplacent `start_stock` |
+| `Item.deposits` | A | `Naturel` | 0 | gisements de la ressource |
+| `Item.deposit_stock`, `Item.regen_ticks` | A | `Naturel \| None`, `Positif \| None` | `None` : la valeur de `Tunables` | |
+| `Item.consumed` | A | `bool` | `True` | |
+| `Item.stations_trading` | A | `Naturel` | 0 : tiré par `traded_per_station` | |
+| `Item.extracts` | C | `ItemKind \| None` | `None` : pas un module d'extraction | la sorte extraite |
+| `Item.mining_period` | C | `Positif \| None` | `None` | ticks par unité extraite |
+| `Item.full_stock`, `Item.ladder_block` | C | `Positif \| None` | `None` : la valeur de `Tunables` | |
+| `station_base_price(item, coefficient_bp)` | A | `-> int` | | `base_price × coefficient_bp ÷ 10 000`, arrondi au-dessous, au moins 1 (ADR 0013 : le calcul reste ici) |
+
+**Réglages (`core/tunables.py`).**
+
+| Nom | Lot | Défaut | Sens |
+| :-- | :-- | :-- | :-- |
+| `traded_per_station` | A | 0 : chaque station échange tous les objets | |
+| `price_coefficient_min_bp`, `price_coefficient_max_bp` | A | 10 000, 10 000 | |
+| `deposits_min`, `deposits_max`, `GISEMENTS_PAR_MINERAI` | A | retirés | le nombre de gisements est la somme des `Item.deposits` |
+| `deposit_stock`, `regen_ticks` | A | gardés | valeur d'un objet sans valeur propre |
+| `module_slots` | C | 2 | |
+| `switcher_count`, `plasma_miner_count`, `gas_miner_bp` | C | 0, 0, 0 | |
+| `mining_rate` | C | retiré | la période de chaque module le remplace |
+| `full_stock`, `ladder_block` | C | gardés | valeur d'un objet sans valeur propre |
+
+Constante de politique : `SWITCH_THRESHOLD_BP` (`policies/scripted_miner.py`, lot C).
+
+**État (`core/state.py`).**
+
+| Nom | Lot | Type | Visibilité | Défaut |
+| :-- | :-- | :-- | :-- | :-- |
+| `Station.traded_items` | A | `tuple[Id, ...] \| None`, triés | publique | `None` : tous les objets |
+| `Station.price_coefficients_bp` | A | `tuple[Int64, ...] \| None`, par identifiant d'objet moins un | publique | `None` : 10 000 pour chacun |
+| `Ship.module_ids` | C | `tuple[Id, ...]` : les identifiants d'objet des modules montés, triés, au plus `module_slots` | privée | `()` |
+
+`world.generate` remplit toujours `traded_items` et `price_coefficients_bp`, et `step` monte le module de départ à la création d'un vaisseau. Les défauts ne servent qu'aux états construits à la main par les tests. Un vaisseau sans module ne mine pas : `compat_j1.py` monte un `module_mine_ore` sur les vaisseaux que les étapes construisent.
+
+**Ordres (`schema/orders.py`, lot C).** Catégorie `PLAYER`, comme `Transfer`.
+
+| Ordre | Étiquette msgspec | Champs |
+| :-- | :-- | :-- |
+| `FitModule` | `fit_module` | `ship_id: Id`, `item_id: Id` |
+| `UnfitModule` | `unfit_module` | `ship_id: Id`, `item_id: Id` |
+
+`CreateCharacter` ne change pas.
+
+**Contrôles,** dans l'ordre, au format de l'amendement 1. Les contrôles marqués « au passage » sont refaits à la phase des échanges, sur l'état de ce moment.
+
+| Ordre | Contrôles, dans l'ordre |
+| :-- | :-- |
+| `FitModule` | `NOT_AT_STATION`, `UNKNOWN_ITEM`, `NOT_A_MODULE`, `NO_ACTION_LEFT` ; puis au passage `QUANTITY_EXCEEDS_HANGAR` (aucun dans le hangar) et `NO_FREE_SLOT` |
+| `UnfitModule` | `NOT_AT_STATION`, `UNKNOWN_ITEM`, `NOT_A_MODULE`, `NO_ACTION_LEFT` ; puis au passage `MODULE_NOT_FITTED` |
+| `Mine` | ceux de l'amendement 1, puis `NO_MODULE_FOR_RESOURCE` |
+
+**Refus (`schema/results.py`, lot C) :** `NO_MODULE_FOR_RESOURCE`, `NOT_A_MODULE`, `NO_FREE_SLOT`, `MODULE_NOT_FITTED`.
+
+**Événements (`schema/events.py`, lot C), tous privés.**
+
+| Événement | Étiquette | Champs |
+| :-- | :-- | :-- |
+| `ModuleFitted` | `module_fitted` | `ship_id: Id`, `station_id: Id`, `item_id: Id` |
+| `ModuleUnfitted` | `module_unfitted` | `ship_id: Id`, `station_id: Id`, `item_id: Id` |
+| `ItemGranted` | `item_granted` | `actor_id: Id`, `ship_id: Id \| None`, `station_id: Id \| None`, `place: GrantPlace`, `item_id: Id`, `quantity: Int64` |
+| `MiningStarted` (Modify) | `mining_started` | `ship_id`, `ore_id`, `rate` : le nombre de modules montés qui extraient la ressource ; `period: Int64` (nouveau) : leur `mining_period` |
+
+`GrantPlace` : `FITTED = "fitted"`, `CARGO = "cargo"`, `HANGAR = "hangar"`. `ship_id` est donné pour `FITTED` et `CARGO`, `station_id` pour `HANGAR`.
+
+Le nom `ore_id` de `Mine`, `Deposit`, `DepositView`, `MiningStarted` et `mining_ore_id` reste (décision du propriétaire du 2026-12-23) : il vient de J1, et désigne désormais toute ressource, gaz et plasma compris.
+
+**Observation (`schema/observation.py`).**
+
+| Nom | Lot | Type |
+| :-- | :-- | :-- |
+| `PublicView` | B | `systems`, `stations`, `books`, `actors`, `deposits` : la partie publique, rendue par `observe_public(state, tunables)`. Elle n'est pas encodée dans le protocole. |
+| `StationView.traded_items`, `StationView.price_coefficients_bp` | A | `tuple[Id, ...]`, `tuple[Int64, ...]` ; toujours remplis par `observe` |
+| `OwnShipView.module_ids` | C | `tuple[Id, ...]` |
+| `PublicTunablesView.module_slots` | C | `Int64` |
+| `PublicTunablesView.mining_rate` | C | retiré |
+
+`PublicTunablesView.items` porte déjà les objets : leurs champs nouveaux y passent. `price_rules` et `ladder_block` y restent, comme valeurs d'un objet sans valeur propre.
+
+**Métiers (`schema/roles.py`, lot C).**
+
+| Nom | Type |
+| :-- | :-- |
+| `Role` | `enum.Enum` : `ORE_MINER = "ore_miner"`, `GAS_MINER = "gas_miner"`, `PLASMA_MINER = "plasma_miner"`, `SWITCHER = "switcher"`, `HAULER = "hauler"` |
+| `RoleCounts` | `msgspec.Struct`, entiers : `npc_count`, `hauler_count`, `switcher_count`, `plasma_miner_count`, `gas_miner_bp` |
+| `role_of(position: int, counts: RoleCounts) -> Role` | la règle du Technical Plan, point 6 ; `ORE_MINER` pour une position au moins égale à `npc_count` |
+| `policies.roles.decide_for(npc_ids, counts: RoleCounts) -> dict[int, Politique]` | remplace `decide_for(npc_ids, hauler_count)` |
+
+`core` construit `RoleCounts` à la création d'un PNJ, avec `world.npc_count(world_seed, tunables)`.
+
+**Client (lot C).** `ClientModel.fit_module(ship_id, item_id)` et `ClientModel.unfit_module(ship_id, item_id)` envoient l'ordre par `send`.
+
+**Motifs de tirage (lot A, `core/world.py`) :** `traded_cover`, `traded_items`, `item_stations`, `price_coefficients`, `start_stocks` (table du point 8 septdecies). Le motif `deposit_count` est retiré.
 
 ### Palier 1 : documents (pull requests protégées)
 
@@ -1684,8 +1792,7 @@ Ouverte dès la fusion du point 8 sexies, quand `hauler.py` existe sur `main` : 
 #### 8 decies (amendement 2). Action : l'amendement, l'ADR 0019 et la revue
 
 - `docs/designs/niveau-2-j1-commerce.md` (Modify) : le texte de l'amendement 2, intégré selon la convention des amendements ; une ligne 2 dans le tableau des amendements.
-- `docs/designs/brouillon-j1-amendement-2.md` (Delete) : le brouillon, une fois intégré.
-- `docs/adr/0019-taille-du-monde-ressources-et-modules.md` (Create) : « proposée ». Elle reprend une ébauche locale du 2026-12-10, non versée au dépôt, avec 4 à 6 stations et 22 à 26 PNJ. Elle modifie deux passages du niveau 1 : le CUJ 1 (les fourchettes du monde) et l'invariant 3 de §4, qui devient : « pour chaque objet, stock de départ + dotations + extrait = en soute + monté sur les vaisseaux + en stock dans les stations + dans les hangars + bloqué dans les ordres de vente + consommé ».
+- `docs/adr/0019-taille-du-monde-ressources-et-modules.md` (Create) : « proposée ». Elle reprend une ébauche locale du 2026-12-10, non versée au dépôt, en ramenant les stations de 11 à 13 à 4 à 6 (retour de l'essai), et en gardant 22 à 26 PNJ. Elle modifie deux passages du niveau 1 : le CUJ 1 (les fourchettes du monde) et l'invariant 3 de §4, qui devient : « pour chaque objet, stock de départ + dotations + extrait = en soute + monté sur les vaisseaux + en stock dans les stations + dans les hangars + bloqué dans les ordres de vente + consommé ».
 - `docs/adr/README.md` (Modify) : sa ligne.
 - `docs/feuille-de-route.md` (Modify) : J1 « en revue ».
 - `docs/revues/<date>-niveau-2-j1-commerce-amendement-2/` (Create) : les rapports de la revue EGM.
@@ -1693,28 +1800,27 @@ Ouverte dès la fusion du point 8 sexies, quand `hauler.py` existe sur `main` : 
 #### 8 undecies (amendement 2). Action : approbation, dans une pull request protégée distincte
 
 - `docs/designs/niveau-2-j1-commerce.md`, `docs/adr/0019-…`, `docs/adr/README.md` (Modify) : « Approved », « acceptée », sur décision du propriétaire.
+- `docs/adr/0004-fourchettes-de-la-tranche-0.md`, `docs/adr/README.md` (Modify) : l'ADR 0004 « remplacée par n° 0019 », sur la même décision.
 - `docs/feuille-de-route.md` (Modify) : J1 « approuvé ».
 - `docs/designs/architecture-niveau-1.md` (Modify) : le CUJ 1 et l'invariant 3 de §4, comme le dit l'ADR 0019.
-- `docs/glossaire.md` (Modify) : ajoute ressource, sorte (d'objet), module, module d'extraction, emplacement, équipement, objets échangés, coefficient de prix, dotation d'objets, changeur ; corrige métier (appliqué aux PNJ) et rôle (renvoi au métier d'un PNJ) ; corrige objet (sa sorte), gisement (une ressource, plus seulement un minerai), invariant 3 (conservation des biens), motif (motifs ajoutés).
+- `docs/glossaire.md` (Modify) : ajoute ressource, sorte (d'objet), module, module d'extraction, emplacement, équipement, objets échangés, coefficient de prix, dotation d'objets, changeur ; corrige métier (appliqué aux PNJ) et rôle (renvoi au métier d'un PNJ) ; corrige objet (sa sorte), gisement (une ressource, plus seulement un minerai), conservation des biens (dotations et modules montés), motif (motifs de tirage ajoutés, `deposit_count` retiré), PNJ (cinq métiers).
 
 ### Palier 3 sexies (amendement 2) : lot B, la taille du monde
 
 #### 8 duodecies (amendement 2). Action : mesurer, puis alléger l'observation si la durée de `panneau` l'exige (dans la pull request de fonctionnalité du point 8 quaterdecies)
 
-Ce point s'exécute pendant le point 8 quaterdecies, avant sa fusion, et non dans l'ordre des numéros. L'arbre de décision est celui du Technical Plan, point 5, qui fait foi. Aucune règle ne change : ni `rules_version`, ni les empreintes de référence. Les contrôles `rejeu` et `panneau` le prouvent.
+Ce point s'exécute pendant le point 8 quaterdecies, avant sa fusion, et non dans l'ordre des numéros. L'arbre de décision est celui du Technical Plan, point 5, qui fait foi. L'allègement ne change aucune règle. Les références du lot B sont régénérées dans des commits qui précèdent ceux de l'allègement. Les commits d'allègement ne changent ni les empreintes, ni la partie générée de `panneau`, rejouée octet pour octet sur la branche, avant et après eux. La preuve que l'observation ne change pas est le test d'égalité de `tests/core/test_observe.py` ci-dessous : `rejeu`, qui rejoue le journal des ordres sans les politiques, ne la voit pas.
 - **La mesure.** Le chiffre qui décide est la durée de la tâche `panneau` en CI, sur la pull request du point 8 quaterdecies : il n'existe que là. Si elle tient en 8 minutes au plus, ce point ne fait rien. Sinon, l'agent de code mesure en local la répartition du temps avec `tests/mesure/test_indicateur_avance.py`, réglé à 65 systèmes et 26 PNJ (`step`, `observe` et les politiques à part), et applique l'arbre du point 5 : soit les fichiers ci-dessous, soit l'arrêt et le signalement au propriétaire. Les chiffres vont dans la description.
 - `tests/mesure/test_indicateur_avance.py` (Modify, hors des chemins protégés), avant la mesure : 65 systèmes et 26 PNJ, répartis par `decide_for`, transporteurs compris ; le temps des politiques mesuré à part ; les carnets construits une fois par tick et passés à `observe`, comme le fait `game.py`.
 - **Pourquoi dans la même pull request.** Une seule pull request de fonctionnalité est ouverte à la fois : l'allègement s'ajoute donc, en commits séparés, à la pull request du point 8 quaterdecies, avant sa fusion, et `panneau` y est mesuré de nouveau.
-- `src/fourx/core/observe.py` (Modify) : `observe_public(state, tunables)` rend la partie publique (systèmes, stations, carnets, acteurs, vue publique des gisements) ; `observe(state, actor_id, tunables, books=None, public=None)` la reçoit en paramètre facultatif, et la construit quand il manque ; quand `public` est donné, `books` est ignoré. Les appels actuels, à trois arguments ou avec `books=`, restent valables : aucun autre test n'est modifié, scénarios compris.
+- `src/fourx/schema/observation.py` (Modify) : `PublicView`.
+- `src/fourx/core/observe.py` (Modify) : `observe_public(state, tunables) -> PublicView` rend la partie publique (systèmes, stations, carnets, acteurs, vue publique des gisements) ; `observe(state, actor_id, tunables, books=None, public=None)` la reçoit en paramètre facultatif, et la construit quand il manque ; quand `public` est donné, `books` est ignoré. Les appels actuels, à trois arguments ou avec `books=`, restent valables : aucun autre test n'est modifié, scénarios compris.
 - `src/fourx/server/game.py` (Modify) : construit la partie publique une fois par tick, et la passe à `observe` pour chaque acteur.
 - `tests/core/test_observe.py` (Modify) : pour plusieurs états construits à la main et pour chaque acteur, l'observation avec `public` est égale, encodée, à celle sans ; un test vérifie qu'`observe_public` ne lit aucun champ privé.
 
-#### 8 duodecies bis (amendement 2). Action : retirer `compat_j1.py` (une pull request protégée, puis la pull request de scénarios du point 8 terdecies)
+#### 8 duodecies bis (amendement 2). Retiré : `compat_j1.py` est gardé
 
-Le point 9 de J1 le prévoit pour les premières pull requests de tests du prochain amendement.
-- `tests/economie/bornes.py`, `tests/economie/test_bornes.py` (Modify, pull request protégée) : ils emploient directement les noms de l'amendement 1, sans passer par `compat_j1.py`.
-- `tests/scenarios/steps/steps_ecrans.py`, `steps_observabilite.py`, `steps_partie.py`, `steps_marche.py`, `steps_noyau.py` (Modify, avec le point 8 terdecies) : même chose.
-- `tests/scenarios/steps/compat_j1.py` (Delete, avec le point 8 terdecies).
+Le point 9 de J1 prévoyait de retirer `compat_j1.py` dans les premières pull requests de tests du prochain amendement. Le propriétaire a décidé le 2026-12-23 de le garder jusqu'à la fin du lot C, et de l'étendre à chaque lot (Difficulté principale de l'amendement 2). Le lot B ne retire aucun nom, et ne le modifie pas.
 
 #### 8 terdecies (amendement 2). Action : les scénarios du lot B, en attente (pull request de scénarios)
 
@@ -1724,19 +1830,30 @@ Le point 9 de J1 le prévoit pour les premières pull requests de tests du proch
 
 #### 8 quaterdecies (amendement 2). Action : le monde plus grand (pull request de fonctionnalité)
 
-- `src/fourx/core/tunables.toml` (Modify) : `systems_min` 55, `systems_max` 65, `stations_min` 4, `stations_max` 6, `npc_min` 22, `npc_max` 26, `hauler_count` 4, `extra_links_max` 18 (le nombre de liens tirés en plus de l'arbre qui relie les systèmes, 3 aujourd'hui) ; six prix de base par minerai ; `consumption_bp` réglé par la mesure de stabilité (point 8 du Technical Plan). Le commentaire de tête cite l'ADR 0019 au lieu de l'ADR 0004.
+- `src/fourx/core/tunables.toml` (Modify) : `systems_min` 55, `systems_max` 65, `stations_min` 4, `stations_max` 6, `npc_min` 22, `npc_max` 26, `hauler_count` 4, `extra_links_max` 18 (le nombre de liens tirés en plus de l'arbre qui relie les systèmes, 3 aujourd'hui) ; six prix de base par minerai ; `consumption_bp` réglé par la procédure de réglage ci-dessous. Le commentaire de tête cite l'ADR 0019 au lieu de l'ADR 0004.
 - `src/fourx/core/tunables.py` (Modify) : la validation accepte ces fourchettes ; rien d'autre.
 - `src/fourx/clients/force_layout.py`, `src/fourx/clients/map_view.py` (Modify) : la disposition de la carte tient à 65 systèmes, selon la charte.
 - `src/fourx/tools/essai.py` (Modify) : la situation `monde`.
-- `src/fourx/tools/ranges.py` (Modify) : si la formule des fourchettes dépend du nombre de stations ou de PNJ.
+- `src/fourx/tools/ranges.py` : ne change pas. Ses formules lisent le monde tiré, pas les fourchettes de génération.
+- `tests/tools/test_ranges.py` (Modify) : les valeurs attendues sur le monde de la graine 1 (`velocity`), remesurées.
+- `tests/core/test_monde_version_empreintes.py` (Modify) : la taille du monde de la graine 1 et `npc_count(1, …)`, remesurées.
+- `src/fourx/core/version.py`, `tests/core/test_versions.py` (Modify) : `RULES_REVISION` (table des versions du palier 3 octies bis).
 - `tests/proprietes/test_proprietes.py` (Modify) : les fourchettes de génération, et `test_disposition_et_grille_de_la_carte` à 65 systèmes.
-- `tests/tools/test_essai.py` (Modify) : la situation `monde`.
+- `tests/tools/test_essai.py` (Modify) : la situation `monde` ; les plafonds de durée des situations existantes, remesurés sur le monde du lot B.
 - `tests/references/rules-<n>/` (Create, par l'outil de M1) : les empreintes régénérées ; `rules_version` augmenté de un ; le rapport de différences en tête de la description.
+- `tests/references/rules-<n-1>/` (Delete, par le même outil) : les références remplacées.
 - `tests/scenarios/en_attente.txt` (Modify) : S10 retiré.
 - `docs/interface/charte.md` (Modify) : la carte à 65 systèmes, et la capture régénérée.
 
+**Procédure de réglage de `consumption_bp`** (lots B et A ; décision du propriétaire du 2026-12-23) :
+1. Sur la branche locale du lot, l'agent de code joue les graines 1 à 3 pendant 100 000 ticks, avec `tools/generated_game.py`, pour chaque valeur de la liste 30, 50, 70, 90, 110, 130 et 150.
+2. Il retient la plus petite valeur qui tient la règle des 25 % (Technical Plan, point 8) sur les trois graines.
+3. Il propose cette valeur au propriétaire, avec le tableau des mesures, avant de demander la fusion. Le propriétaire la valide ou en choisit une autre (J1, « proposer de nouveaux réglages »).
+4. Si aucune valeur ne tient la règle, l'agent de code s'arrête et le signale.
+
 #### 8 quindecies (amendement 2). Action : les bornes de l'économie du lot B (pull request protégée)
 
+- `tests/economie/test_bornes.py` (Modify) : le monde figé de la graine 1 (`emission_max` et les valeurs voisines) est remesuré sur le monde du lot B, et accepte les deux mondes jusqu'à la fusion du point 8 quaterdecies.
 - `tests/economie/bornes.py`, `tests/observabilite/test_bornes_m1.py` (Modify) : des bornes qui tiennent à la fois sur la partie de référence actuelle et sur celle du monde du lot B, mesurée sur une branche locale qui contient le code du point 8 quaterdecies, avec la mesure de stabilité sur trois graines en description. Cette pull request passe avant celle du point 8 quaterdecies ; l'agent de code fait passer toute la suite de tests sur la branche locale avant de demander la fusion, comme aux points 8 quater à 8 sexies.
 - Le découpage de `panneau` n'est pas dans cette pull request. Si `panneau` dépasse encore 8 minutes après l'allègement du point 8 duodecies, l'agent de code s'arrête et le signale (Technical Plan, point 5). Le propriétaire décide alors du découpage (ses deux parties, branche et `main`, jouées dans deux tâches parallèles de `.github/workflows/`, puis comparées dans une troisième ; option envisagée le 2026-12-10), qui passe par une pull request protégée à part.
 
@@ -1745,18 +1862,22 @@ Le point 9 de J1 le prévoit pour les premières pull requests de tests du proch
 #### 8 sexdecies (amendement 2). Action : les scénarios du lot A, en attente (pull request de scénarios)
 
 - `tests/scenarios/marche.feature` (Modify) :
-  - S11 : sur le monde de la graine 1, chaque minerai et chaque gaz est échangé par au moins une station, le plasma par deux, et chaque station en échange au moins `traded_per_station` ;
-  - S12 : le prix de base d'un objet dans une station est son prix de base multiplié par le coefficient de la station ; une station ne place aucune échelle pour un objet qu'elle n'échange pas, mais un acteur peut y placer un ordre ;
-  - S13 : une station ne consomme pas le plasma ; un gisement de gaz se reconstitue selon les réglages de sa ressource ; aucun gisement de plasma au lot A ;
-  - S8 (précisé) : dans la partie jouée par les seuls PNJ, au moins deux sortes de ressources sont vendues ;
-  - S9 (précisé) : l'objet ajouté aux seuls réglages a `stations_trading` égal à 2 : on l'achète dans une station qui l'échange, et on le revend dans l'autre ; le reste du scénario ne change pas.
-- `tests/scenarios/*.feature` (Modify) : les clés `ore_a` et `ore_b` deviennent `ore_1` et `ore_2` (101 occurrences, qui ne changent pas le sens des scénarios).
+  - S11 : sur le monde de la graine 1, chaque minerai et chaque gaz est échangé par au moins une station. Le plasma est échangé par exactement deux stations. Chaque station échange au moins `traded_per_station` minerais et gaz, plasma non compté ;
+  - S12 : dans une station, le prix de base d'un objet est `station_base_price` : le `base_price` de l'objet multiplié par le coefficient de prix de la station pour cet objet. Une station ne présente aucune offre d'échelle pour un objet qu'elle n'échange pas, mais un acteur peut y placer un ordre ;
+  - S13 : une station ne consomme pas le plasma ; un gisement de gaz se reconstitue selon les `deposit_stock` et `regen_ticks` de sa ressource ; le monde du lot A n'a aucun gisement de plasma ;
+  - S8 (précisé) : dans la partie jouée par les seuls PNJ, au moins un minerai et au moins un gaz sont vendus, et les transporteurs échangent au moins un gaz ;
+  - S9 (réécrit) : l'objet `item_c` est ajouté aux seuls réglages, avec `stations_trading` égal à 2. L'étape fixe les coefficients de prix des deux stations qui l'échangent : 10 000 dans la station 1, et le coefficient qui redonne dans la station 2 le prix de base de S9 aujourd'hui. Le joueur l'achète dans la station 1 et le revend dans la station 2. Les montants 870 et 1251 ne changent pas ; une troisième station qui ne l'échange pas ne présente aucune offre ;
+- `tests/scenarios/*.feature` (Modify) : les clés `ore_a` et `ore_b` deviennent `ore_1` et `ore_2` (101 occurrences, qui ne changent pas le sens des scénarios). Jusqu'à la fusion du point 8 septdecies, `tunables.toml` garde `ore_a` et `ore_b` : `compat_j1.py` cherche la clé `ore_1`, et à défaut `ore_a`.
+- `tests/scenarios/steps/compat_j1.py` (Modify) : les deux formes de `Item` (`base_prices` et `start_stock`, ou `base_price`, le coefficient de station et `start_stock_min` à `start_stock_max`), de `Station` (avec ou sans `traded_items` et `price_coefficients_bp`), des réglages de gisement (globaux ou par objet), et des clés d'objet.
 - `tests/scenarios/steps/steps_marche.py`, `steps_ecrans.py`, `steps_partie.py`, `steps_noyau.py`, `steps_observabilite.py` (Modify) : les étapes, et les fonctions qui tirent un numéro d'objet de sa clé (elles lisent la liste des objets au lieu de calculer `ord(lettre)`).
 - `tests/scenarios/en_attente.txt` (Modify) : S11 à S13 en attente.
 
 #### 8 septdecies bis (amendement 2). Action : les bornes du lot A (pull request protégée)
 
 - `tests/economie/bornes.py`, `tests/observabilite/test_bornes_m1.py` (Modify) : des bornes qui tiennent à la fois sur la partie de référence du lot B et sur celle du lot A (fourchettes par objet, plus haut prix de base des ressources au coefficient le plus haut), mesurée sur une branche locale qui contient le code du point 8 septdecies ; la mesure de stabilité sur trois graines en description.
+- `tests/economie/test_prix.py` (Modify) : le calcul part du stock de départ tiré de chaque station, et non plus de stocks nuls (l'assertion de la ligne 127 tombe) ; il passe par `compat_j1.py` pour lire les deux formes.
+- `tests/economie/test_bornes.py` (Modify) : les prix de base lus par `compat_j1.py` (`station_base_price` ou `base_prices`) ; le monde de la graine 1 remesuré.
+- `tests/rejeu/test_partie_reference.py` (Modify) : `deposit_stock` et `regen_ticks` réduits pour chaque objet par `compat_j1.py`, au lieu des réglages globaux.
 - Ordre : avant la pull request du point 8 septdecies ; l'agent de code fait passer toute la suite de tests sur la branche locale avant de demander la fusion.
 
 #### 8 septdecies (amendement 2). Action : les ressources (pull request de fonctionnalité)
@@ -1771,19 +1892,37 @@ Le point 9 de J1 le prévoit pour les premières pull requests de tests du proch
   | `gas_1` à `gas_3` | 24, 28, 32 | 2 000 à 6 000 | 2 | 20 000 | 10 000 | oui | 0 (tiré) |
   | `plasma_1` | 400 | 200 à 400 | 0 (1 au lot C) | 1 500 | 50 000 | non | 2 |
 
-  Tous ont un volume de 1. Réglages du monde : `traded_per_station` 8, `price_coefficient_min_bp` 8 000, `price_coefficient_max_bp` 12 000 ; `consumption_bp` réglé par la mesure de stabilité (70 dans le prototype).
-- `src/fourx/core/state.py` (Modify) : `Station.traded` et `Station.price_coefficients_bp`, publics.
-- `src/fourx/core/world.py` (Modify) : les tirages du point 3, chacun avec son motif.
+  Tous ont un volume de 1. Réglages du monde : `traded_per_station` 8, `price_coefficient_min_bp` 8 000, `price_coefficient_max_bp` 12 000 ; `consumption_bp` réglé par la procédure de réglage du point 8 quaterdecies (70 dans le prototype) ; `deposits_min` et `deposits_max` retirés.
+- `src/fourx/core/state.py` (Modify) : `Station.traded_items` et `Station.price_coefficients_bp`, publics, avec leurs défauts.
+- `src/fourx/core/world.py` (Modify) : les tirages du Technical Plan, point 3. Chaque tirage est `keyed_below` sans remise, comme `_placer`, sur des candidats triés par identifiant :
+
+  | Ordre | Motif | Entité | Candidats | Nombre tiré |
+  | :-- | :-- | :-- | :-- | :-- |
+  | 1 | `world_size`, `tree`, `extra_link_count`, `extra_links`, `station_count`, `stations`, `npc_count` | inchangées | inchangés | inchangé |
+  | 2 | `deposits` | le rang du gisement, de 1 à la somme des `deposits` | les systèmes encore libres | un par gisement, par `_placer` |
+  | 3 | `traded_cover` | l'identifiant de l'objet | les stations | une station pour chaque minerai et chaque gaz à `stations_trading` nul, dans l'ordre des objets |
+  | 4 | `traded_items` | (station − 1) × nombre d'objets + k, k = 1, 2, … | les minerais et gaz à `stations_trading` nul que la station n'échange pas encore | jusqu'à `traded_per_station` |
+  | 5 | `item_stations` | (objet − 1) × `stations_max` + k | les stations qui n'échangent pas encore l'objet | `stations_trading` stations pour chaque objet à `stations_trading` positif |
+  | 6 | `price_coefficients` | (station − 1) × nombre d'objets + objet | | un coefficient entre `price_coefficient_min_bp` et `price_coefficient_max_bp`, pour chaque objet échangé ; 10 000 sinon |
+  | 7 | `start_stocks` | la même | | un stock entre `start_stock_min` et `start_stock_max`, pour chaque objet échangé ; 0 sinon |
+
+  Les gisements sont donnés aux ressources dans l'ordre des objets : les `deposits` du premier objet d'abord. Cette règle remplace la parité de l'identifiant. Le motif `deposit_count`, `GISEMENTS_PAR_MINERAI` et `NOMBRE_DE_MINERAIS` (`schema/market.py`) sont retirés. Les ancres des canaris `taille-du-monde-par-hash` et `portefeuille-d-un-autre-acteur` dans `world.py` et `observe.py` sont gardées.
 - `src/fourx/core/step.py` (Modify) : consommation des seuls objets consommés ; reconstitution par ressource.
 - `src/fourx/core/market/ladder.py` (Modify) : l'échelle des seuls objets échangés, au prix par coefficient.
 - `src/fourx/core/observe.py`, `src/fourx/schema/observation.py` (Modify) : les objets échangés, les coefficients, la sorte des objets.
 - `src/fourx/policies/hauler.py`, `gain.py`, `geometry.py`, `scripted_miner.py`, `roles.py` (Modify) : le choix parmi les ressources seules (un objet de sorte `module` n'est jamais choisi par le transporteur), et les stations qui les échangent.
-- `src/fourx/clients/texts.py` (Modify) : `minerai()` lit la clé dans la liste des objets, au lieu de la construire.
-- `src/fourx/clients/textual_app.py` (Modify) : le choix du minerai loin d'un gisement parcourt les ressources de la liste (aujourd'hui `MINERAIS = 2`).
+- `src/fourx/clients/texts.py`, `current.py`, `frames.py`, `model.py` (Modify) : `texts.minerai(ore_id)` est retiré ; ses appelants emploient `texts.objet`, qui lit la clé dans la liste des objets.
+- `src/fourx/clients/textual_app.py` (Modify) : le choix du minerai loin d'un gisement parcourt les ressources de la liste, au lieu des lettres `("a", "b")` des lignes 1056 à 1060.
+- `src/fourx/clients/market.py` (Modify) : le prix de base lu par `station_base_price`, au lieu de `base_prices` (lignes 67 et 68).
+- `src/fourx/clients/analysis.py` (Modify) : la couleur de chaque ressource, au lieu de la seule clé `ore_a` (ligne 41).
 - `src/fourx/clients/market_view.py`, `system_view.py`, `units.py`, `palette.py`, `price_history.py` (Modify) : le marché groupé par sorte ; l'icône de chaque sorte (un seul module contient les icônes) ; les gisements d'un système.
-- `src/fourx/tools/essai.py`, `generated_game.py`, `metrics.py`, `ranges.py` (Modify) : la situation `ressources` ; les métriques et fourchettes par objet.
+- `src/fourx/tools/essai.py`, `generated_game.py`, `metrics.py`, `ranges.py` (Modify) : la situation `ressources` ; les métriques et fourchettes par objet ; les plafonds de durée des situations existantes, remesurés.
+- Versions : table du palier 3 octies bis.
+- `tests/aide_monde.py`, `tests/aide_observation.py`, `tests/aide_evenements.py` (Modify, hors des chemins protégés) : les champs nouveaux de `Station` et de `StationView`, et les clés `ore_1` et `ore_2`.
+- `tests/core/test_monde_version_empreintes.py` (Modify) : les gisements par ressource, au lieu de deux par minerai.
 - `tests/core/test_tunables.py`, `test_step.py`, `tests/schema/test_market.py`, `tests/proprietes/test_proprietes.py`, `tests/proprietes/test_marche.py`, `tests/policies/*`, `tests/clients/*`, `tests/tools/test_essai.py`, `test_generated_game.py`, `test_metrics.py`, `test_ranges.py` (Modify) : les tests de chaque changement ; les clés `ore_1` et `ore_2`.
 - `tests/references/rules-<n>/` (Create) : empreintes régénérées ; `rules_version` + 1.
+- `tests/references/rules-<n-1>/` (Delete).
 - `tests/scenarios/en_attente.txt` (Modify) : S11 à S13 retirés.
 - `docs/interface/charte.md` (Modify) : les icônes des sortes, le marché groupé ; captures régénérées.
 
@@ -1795,39 +1934,72 @@ Le point 9 de J1 le prévoit pour les premières pull requests de tests du proch
   - S14 : à quai, `FitModule` monte un module du hangar, et `UnfitModule` l'y range ; refus : hors quai (`NOT_AT_STATION`), objet qui n'est pas un module (`NOT_A_MODULE`), aucun module au hangar (`QUANTITY_EXCEEDS_HANGAR`), deux emplacements pleins (`NO_FREE_SLOT`), module non monté (`MODULE_NOT_FITTED`) ;
   - S15 : le gisement de plasma existe, et se reconstitue selon ses propres réglages ; sans module de gaz, `Mine` sur un gisement de gaz est refusé (`NO_MODULE_FOR_RESOURCE`) ; un module de gaz extrait une unité tous les deux ticks ; deux modules de minerai en extraient deux par tick ;
   - S16 : un vaisseau créé porte un `module_mine_ore`, émis comme dotation ; la conservation des biens tient avec les modules montés ; `CreateCharacter` ne porte aucun choix de module.
-- `tests/scenarios/marche.feature` (Modify) : S8 (précisé) : la partie jouée par les seuls PNJ contient au moins un `FitModule` et un `UnfitModule` acceptés.
-- `tests/scenarios/steps/steps_noyau.py`, `steps_marche.py` (Modify) : leurs étapes.
+- `tests/scenarios/marche.feature` (Modify) : S8 (précisé) : la partie jouée par les seuls PNJ contient au moins un `FitModule` et un `UnfitModule` acceptés, aucun refus `NO_MODULE_FOR_RESOURCE` pour un PNJ, et il reste des modules en stock dans au moins une station.
+- `tests/scenarios/partie.feature`, `ecrans.feature` (Modify) : `mining_rate` = 10, qui accélérait le minage, est remplacé par deux `module_mine_ore` montés et une soute réduite ; « le minage a duré `cargo_capacity` ÷ `mining_rate` ticks » devient « `cargo_capacity` × `mining_period` ÷ nombre de modules » ; le réglage public montré est `module_slots`.
+- `tests/scenarios/steps/steps_noyau.py`, `steps_marche.py`, `steps_partie.py`, `steps_observabilite.py`, `steps_ecrans.py` (Modify) : leurs étapes ; la lecture de `mining_rate` passe par `compat_j1.py`.
+- `tests/scenarios/steps/compat_j1.py` (Modify) : le rythme de minage d'un vaisseau (`mining_rate`, ou ses modules), et un `module_mine_ore` monté sur chaque vaisseau construit par une étape.
 - `tests/scenarios/en_attente.txt` (Modify) : S14 à S16 en attente.
 
 #### 8 novodecies bis (amendement 2). Action : les bornes du lot C (pull request protégée)
 
 - `tests/economie/bornes.py`, `tests/observabilite/test_bornes_m1.py` (Modify) : la borne d'émission d'une fenêtre ajoute la valeur de rachat la plus haute de toutes les dotations d'objets (`ItemGranted`) faites depuis le début de la partie, et sa part du minage prend le rythme et le prix les plus hauts de chaque sorte (point 2) ; le plafond de vitesse compte l'achat du changeur et la masse minimale sans lui (Technical Plan, point 8) ; des bornes qui tiennent sur les parties de référence des lots A et C, mesurées sur une branche locale qui contient le code du point 8 novodecies.
+- `tests/economie/test_prix.py` (Modify) : `full_stock` lu pour chaque objet, par `compat_j1.py`.
+- `tests/economie/test_bornes.py`, `tests/rejeu/test_partie_reference.py` (Modify) : le minage sans `mining_rate`, par `compat_j1.py` ; `COURTS` garde `jump_ticks` seul.
 - Ordre : avant la pull request du point 8 novodecies, comme au point 8 septdecies bis.
+
+#### 8 novodecies ter (amendement 2). Action : l'outillage du lot C (pull request protégée)
+
+- `tests/core/test_determinisme_statique.py` (Modify) : analyse aussi `schema/roles.py`, avec la division entière permise, comme `schema/market.py` (précédent : point 4 de J1).
+- `setup.cfg`, `tests/outillage/test_mutation.py` (Modify) : `src/fourx/clients/equipment_view.py` exclu des tests de mutation, comme les autres vues.
+- Ordre : après la fusion du point 8 novodecies bis, avant la pull request du point 8 novodecies.
 
 #### 8 novodecies (amendement 2). Action : les modules (pull request de fonctionnalité)
 
 - `src/fourx/schema/orders.py` (Modify) : `FitModule`, `UnfitModule` ; `CreateCharacter` inchangé.
 - `src/fourx/schema/events.py`, `src/fourx/schema/results.py` (Modify) : `ModuleFitted`, `ModuleUnfitted`, `ItemGranted` (privés) ; les quatre refus.
-- `src/fourx/schema/market.py` (Modify) : les champs de module (`extracts`, `mining_period`) ; le nombre d'unités extraites par un équipement ; `full_stock` et `ladder_block` lus par objet.
+- `src/fourx/schema/market.py` (Modify) : les champs de module (`extracts`, `mining_period`) ; le nombre d'unités extraites par un équipement ; `full_stock` et `ladder_block` lus par objet, à défaut ceux de `Tunables`.
+- `src/fourx/core/step.py` (ligne 1105), `src/fourx/core/market/ladder.py`, `src/fourx/core/tunables.py` (`price_rules`), `src/fourx/clients/market.py`, `price_history.py` (Modify) : `full_stock` et `ladder_block` lus par objet.
+- `src/fourx/clients/model.py` (lignes 302 à 310), `src/fourx/clients/texts.py` (ligne 224) (Modify) : la durée du minage lue dans l'équipement, au lieu de `mining_rate`.
 - `src/fourx/core/tunables.py`, `tunables.toml` (Modify) : `mining_rate` est retiré, la période de chaque module le remplace ; `module_slots` (2), le nombre d'emplacements ; `deposits` de `plasma_1` passe de 0 à 1 ; les 3 modules, aux valeurs du point 1 (volume 50 ; prix 8 000, 16 000, 60 000 ; stock de départ 3 à 5 ; `stations_trading` 4, 2, 1 ; `mining_period` 1, 2, 20 ; non consommés ; `full_stock` 6, `ladder_block` 1) ; `switcher_count` 1, `plasma_miner_count` 1, `gas_miner_bp` 2 000 ; la validation : `hauler_count` + `switcher_count` + `plasma_miner_count` au plus `npc_min`.
 - `src/fourx/core/state.py` (Modify) : `Ship.module_ids`, privé.
-- `src/fourx/core/step.py` (Modify) : les contrôles et l'application des montages (point 3) ; le minage par module ; à la création d'un vaisseau, le module de départ ; à la création d'un PNJ, sa dotation d'objets selon son métier, par la règle du point 6.
+- `src/fourx/core/step.py` (Modify) : les contrôles et l'application des montages (Technical Plan, point 3) ; le minage par module ; à la création d'un vaisseau, le module de départ ; à la création d'un PNJ, sa dotation d'objets selon son métier, par `role_of` (Technical Plan, point 6).
 - `src/fourx/core/observe.py`, `src/fourx/schema/observation.py` (Modify) : les modules montés, privés ; les réglages de module, publics.
 - `src/fourx/tools/invariants.py` (Modify) : l'invariant 3 avec les dotations (somme des `ItemGranted`) et les modules montés.
 - `src/fourx/tools/ranges.py` (Modify) : la part du minage de la borne d'émission par sorte, et le plafond de vitesse (Technical Plan, points 2 et 8), sans `mining_rate`.
 - `src/fourx/policies/gain.py` (Modify) : le rythme d'un équipement en paramètre, à la place de `mining_rate`, et les gisements filtrés par la sorte que l'équipement extrait.
-- `src/fourx/schema/roles.py` (Create) : la règle des métiers (point 6), fonction pure en entiers, lue par `core` et par `policies`.
-- `src/fourx/policies/roles.py` (Modify) : `decide_for` associe à chaque métier donné par `schema/roles.py` sa politique, dont celle du changeur ; `NpcHost` reçoit ces fonctions et ne change pas.
+- `src/fourx/schema/roles.py` (Create) : `Role`, `RoleCounts` et `role_of` (Technical Plan, point 6), fonction pure en entiers, lue par `core` et par `policies`.
+- `src/fourx/policies/roles.py` (Modify) : `decide_for(npc_ids, counts)` associe à chaque métier donné par `role_of` sa politique, dont celle du changeur ; `NpcHost` reçoit ces fonctions et ne change pas.
+- `src/fourx/__main__.py` (lignes 69 et 98), `src/fourx/tools/generated_game.py` (ligne 50) (Modify) : construisent `RoleCounts` avec les réglages et `world.npc_count`, et appellent `decide_for(npc_ids, counts)`.
 - `src/fourx/policies/scripted_miner.py` (Modify) : un mineur lit son équipement et ne vise que ce qu'il extrait ; la variante du changeur (point 6).
 - `src/fourx/clients/equipment_view.py` (Create) : les cadres du service Équipement.
-- `src/fourx/clients/station_view.py`, `layout.py`, `textual_app.py`, `texts.py`, `current.py` (Modify) : le troisième service, ses touches selon la charte, le refus d'un minage sans module.
-- `src/fourx/clients/frames.py`, `hangar_view.py`, `station_view.py` (Modify) : la barre de la soute rendue plus visible (point 7), à quai comme ailleurs, et les emplacements à côté.
+- `src/fourx/clients/station_view.py`, `layout.py`, `textual_app.py`, `texts.py`, `current.py`, `frames.py`, `hangar_view.py` (Modify) : le troisième service et le refus d'un minage sans module ; la barre de la soute rendue plus visible (Technical Plan, point 7), à quai comme ailleurs, et les emplacements à côté. Les icônes des sortes, les touches du service Équipement et la forme de la barre sont proposées par l'agent de code selon la charte actuelle ; l'essai du propriétaire (`make essai NOM=equipement`) les tranche, et la charte prend ce qu'il a validé (décision du propriétaire du 2026-12-23).
 - `src/fourx/clients/model.py` (Modify) : l'envoi de `FitModule` et `UnfitModule` (circuit complet, puisqu'il compose des ordres).
-- `src/fourx/tools/essai.py` (Modify) : la situation `equipement`.
-- `tests/core/test_step.py`, `tests/core/test_market_hangar.py`, `tests/schema/test_schema.py`, `tests/policies/test_scripted_miner.py`, `tests/policies/test_gain.py`, `tests/tools/test_ranges.py`, `tests/schema/test_roles.py` (Create), `tests/policies/test_roles.py`, `tests/clients/test_equipment_view.py` (Create), `tests/clients/test_textual_app.py`, `tests/tools/test_invariants.py`, `tests/tools/test_essai.py` (Modify) : les tests de chaque changement.
+- `src/fourx/tools/essai.py` (Modify) : la situation `equipement` ; dans les situations existantes, les pilotes visent le gisement le plus proche d'une sorte que l'équipement du vaisseau extrait ; les plafonds de durée remesurés.
+- Versions : table du palier 3 octies bis.
+- `tests/aide_monde.py`, `tests/aide_observation.py`, `tests/aide_evenements.py` (Modify, hors des chemins protégés) : `Ship.module_ids`, `OwnShipView.module_ids`, les événements nouveaux.
+- `tests/test_point_d_entree.py`, `tests/tools/test_generated_game.py` (Modify) : l'appel de `decide_for` avec `RoleCounts`.
+- `tests/core/test_step.py`, `tests/core/test_market_hangar.py`, `tests/schema/test_schema.py`, `tests/policies/test_scripted_miner.py`, `tests/policies/test_gain.py`, `tests/tools/test_ranges.py`, `tests/policies/test_roles.py`, `tests/clients/test_textual_app.py`, `tests/tools/test_invariants.py`, `tests/tools/test_essai.py` (Modify) : les tests de chaque changement.
+- `tests/schema/test_roles.py`, `tests/clients/test_equipment_view.py` (Create) : les tests de `role_of` et du service Équipement.
 - `tests/references/rules-<n>/` (Create) : empreintes régénérées ; `rules_version` + 1.
+- `tests/references/rules-<n-1>/` (Delete).
 - `tests/scenarios/en_attente.txt` (Modify) : S14 à S16 retirés.
 - `docs/interface/charte.md` (Modify) : le service Équipement et la barre de la soute ; leurs captures.
+
+### Palier 3 octies bis (amendement 2) : les versions de chaque lot
+
+Chaque pull request de fonctionnalité d'un lot porte ces valeurs, avec les tests qui les affirment. Une version ne change que si son format ou son comportement change.
+
+| Constante | Fichier | Aujourd'hui | Lot B | Lot A | Lot C | Tests qui l'affirment |
+| :-- | :-- | --: | --: | --: | --: | :-- |
+| `RULES_REVISION` | `core/version.py` | 3 | 4 | 5 | 6 | `tests/core/test_versions.py` |
+| `SNAPSHOT_SCHEMA_VERSION` | `core/snapshot.py` | 3 | 3 | 4 | 5 | `tests/core/test_versions.py` |
+| `PROTOCOL_VERSION` | `schema/protocol.py` | 4 | 4 | 5 | 6 | `tests/core/test_versions.py` |
+| `ORDER_LOG_SCHEMA_VERSION` | `server/order_log.py` | 3 | 3 | 3 | 4 | `tests/server/test_versions_journal.py` |
+| `EVENT_SCHEMA_VERSION` | `schema/events.py` | 2 | 2 | 2 | 3 | `tests/core/test_versions.py` |
+| `POLICY_VERSION` | `policies/scripted_miner.py` | 4 | 4 | 5 | 6 | `tests/policies/test_scripted_miner.py` |
+| `HAULER_POLICY_VERSION` | `policies/hauler.py` | 1 | 1 | 2 | 2 | `tests/policies/test_hauler.py` |
+
+`.github/scripts/versions.py` suit les cinq versions qu'il suit déjà ; il ne change pas.
 
 ### Palier 4 : fin du jalon
 
