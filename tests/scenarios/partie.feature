@@ -3,6 +3,8 @@
 # Les scénarios passent par le serveur en mémoire, en mode sans horloge, et par le protocole, sans le client Textual.
 # Ils ne supposent pas la carte : les étapes lisent la géométrie dans l'observation. Réglages de test : ceux de
 # tunables.toml, sauf jump_ticks = 5, mining_rate = 10 et des prix fixes.
+# S10 (amendement 2 de J1, lot B ; docs/designs/niveau-2-j1-commerce.md, point 8 terdecies) : la taille du
+# monde tiré par les réglages de tunables.toml.
 
 Fonctionnalité: Une partie jouée à travers le serveur en mémoire
 
@@ -108,3 +110,9 @@ Fonctionnalité: Une partie jouée à travers le serveur en mémoire
     Et le serveur joue 1 tick
     Alors les ordres 6 et 7 du propriétaire sont refusés avec le code QUOTA_EXCEEDED
     Et aucun des ordres 1 à 5 du propriétaire n'est refusé avec le code QUOTA_EXCEEDED
+
+  Scénario: Sur les réglages de tunables.toml, chaque graine de 1 à 20 tire un monde de la taille de l'amendement 2
+    Étant donné une partie du serveur en mémoire sur les réglages de tunables.toml, graine 1, sans horloge
+    Alors pour chaque graine de 1 à 20, le monde généré a de 55 à 65 systèmes, reliés en un graphe connexe
+    Et pour chaque graine de 1 à 20, le monde généré a de 4 à 6 stations, une au plus par système
+    Et pour chaque graine de 1 à 20, la partie a de 22 à 26 PNJ, dont 4 transporteurs
