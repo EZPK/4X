@@ -402,11 +402,11 @@ AIDE_ATTENDUE = (
     "tout · Entrée transférer",
     "g, au marché : l'évolution des prix (↑ ↓ station · ← → période · o outils)",
     "h ou ? : ouvrir cette aide",
-    "Entrée : confirmer, ou acquitter une alerte · Échap : annuler",
-    "q : quitter le jeu ; à quai, quitter le quai",
+    "Entrée ou e : confirmer, ou acquitter une alerte · Échap : annuler",
+    "q : quitter le jeu · à quai, le cadre Station propose de quitter le quai",
 )
 LIGNE_DEV = (
-    "Mode développement : p pause, a / r accélérer / ralentir, Espace avancer jusqu'à la "
+    "Mode développement : p pause, + / − accélérer / ralentir, Espace avancer jusqu'à la "
     "prochaine alerte"
 )
 FERMER = "Entrée, Échap ou h : fermer"

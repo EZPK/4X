@@ -75,6 +75,9 @@ def test_la_station_ses_services_son_hangar_et_tes_ordres() -> None:
         "  d'autres services",
         "  viendront",
         "",
+        "  Quitter le quai",
+        "    vers la carte",
+        "",
         "Ton hangar ici",
         "◫  12",
         "",
@@ -83,6 +86,10 @@ def test_la_station_ses_services_son_hangar_et_tes_ordres() -> None:
     ]
     rien = etat_de(marche(amarre=1), onglet="station")
     assert texte_station(rien).plain.splitlines()[-1] == "aucun"
+    # Cadre actif : la marque suit l'action choisie, et non le service ouvert.
+    etat.zone, etat.action_station = "station", 2
+    lignes = texte_station(etat).plain.splitlines()
+    assert [ligne for ligne in lignes if ligne.startswith("▸")] == ["▸ Quitter le quai"]
 
 
 def test_le_hangar_ici_et_ce_qu_un_achat_vient_d_y_livrer() -> None:

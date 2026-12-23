@@ -61,8 +61,8 @@ station où le vaisseau est à quai (onglet 3), avec son service Marché ou Hang
 ZONES: dict[str, tuple[str, ...]] = {
     "carte": ("carte", "stations"),
     "marche": ("objets", "stations-objet"),
-    "station-marche": ("objets", "nouvel-ordre", "ordres-ici"),
-    "station-hangar": ("hangar", "soute"),
+    "station-marche": ("objets", "nouvel-ordre", "ordres-ici", "station"),
+    "station-hangar": ("hangar", "soute", "station"),
 }
 """Les cadres de chaque écran qui reçoivent les touches, dans l'ordre où Tab les parcourt ; le
 premier est actif à l'ouverture de l'écran (docs/interface/charte.md, section 4)."""
