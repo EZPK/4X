@@ -1,5 +1,5 @@
 """Tests des bornes de l'économie (docs/designs/niveau-2-m1-noyau.md, plan détaillé, point 27 ;
-docs/designs/niveau-2-j1-commerce.md, plan détaillé, point 8 quinquies)."""
+docs/designs/niveau-2-j1-commerce.md, plan détaillé, points 8 quinquies et 8 quindecies)."""
 
 import dataclasses
 import enum
@@ -87,12 +87,38 @@ def test_distances_en_sauts() -> None:
             assert abs(dist[s.id] - dist[v]) <= 1
 
 
+def monde_du_lot_b(tunables: Any) -> bool:
+    """Vrai sur les réglages du lot B de l'amendement 2 de J1 (55 à 65 systèmes) : jusqu'à la
+    fusion du point 8 quaterdecies, ces tests acceptent les deux mondes (plan détaillé,
+    point 8 quindecies)."""
+    return bool(tunables.systems_min >= 55)
+
+
 def test_bornes_de_la_graine_1() -> None:
     """Graine 1 : une station et un gisement partagent un système (d_min = 0), p_max = 15, ou 23
     à J1 (150 % de 15, arrondi au-dessus) ; C_min = 2 × 0 × 400 + 2000 ÷ 1 = 2 000 ;
-    b' = ⌈10 000 ÷ 2 000⌉ + 1 = 6 ; émission max = 5 × 6 × 2 000 × p_max pour 5 PNJ."""
+    b' = ⌈10 000 ÷ 2 000⌉ + 1 = 6 ; émission max = 5 × 6 × 2 000 × p_max pour 5 PNJ.
+
+    Monde du lot B : la station la plus proche d'un gisement en est à un saut (d_min = 1) ;
+    p_max = 27 (150 % de 18) ; C_min = 2 × 1 × 400 + 2 000 = 2 800 ; b' = ⌈10 000 ÷ 2 800⌉ + 1
+    = 5 ; quatre transporteurs, deux stations au plus près à 3 sauts : C_h = 1 200,
+    b'_h = ⌈10 000 ÷ 1 200⌉ + 1 = 10 ; 1 × 5 × 2 000 × 27 + 4 × 10 × 2 000 × 27 = 2 430 000."""
     tunables = load_tunables()
     assert (tunables.jump_ticks, tunables.cargo_capacity, tunables.mining_rate) == (400, 2000, 1)
+    if monde_du_lot_b(tunables):
+        assert bornes(generate(1, tunables), 5, tunables) == Bornes(
+            fenetre=10_000,
+            n_pnj=5,
+            p_max=27,
+            d_min=1,
+            duree_minimale_d_un_cycle=2800,
+            cycles_max_par_fenetre=5,
+            emission_max=2_430_000,
+            n_transporteurs=4,
+            cycles_max_d_un_transporteur=10,
+            dotation_d_un_pnj=60_000,
+        )
+        return
     p_max, emission_max = (23, 1_380_000) if hasattr(tunables, "items") else (15, 900_000)
     transporteurs = {}
     if hasattr(tunables, "hauler_count"):
@@ -132,51 +158,59 @@ class AvecTransporteurs:
 def test_la_borne_d_emission_compte_le_transporteur() -> None:
     """Graine 1 : les deux stations sont à 2 sauts l'une de l'autre, C_h = 2 × 400 = 800,
     b'_h = ⌈10 000 ÷ 800⌉ + 1 = 14 ; b' = 6. La borne est (5 − H) × 6 × 2 000 × p_max
-    + H × 14 × 2 000 × p_max."""
+    + H × 14 × 2 000 × p_max. Monde du lot B : stations au plus près à 3 sauts, b'_h = 10 ;
+    b' = 5."""
     tunables = load_tunables()
     etat = generate(1, tunables)
     sans = bornes(etat, 5, AvecTransporteurs(tunables, 0, 0))  # type: ignore[arg-type]
     avec = bornes(etat, 5, AvecTransporteurs(tunables, 2, 500))  # type: ignore[arg-type]
     p = sans.p_max
-    assert sans.emission_max == 5 * 6 * 2000 * p
+    b, b_h = (5, 10) if monde_du_lot_b(tunables) else (6, 14)
+    assert sans.emission_max == 5 * b * 2000 * p
     assert (sans.n_transporteurs, sans.cycles_max_d_un_transporteur) == (0, 0)
-    assert avec.emission_max == 3 * 6 * 2000 * p + 2 * 14 * 2000 * p
-    assert (avec.n_transporteurs, avec.cycles_max_d_un_transporteur) == (2, 14)
+    assert avec.emission_max == 3 * b * 2000 * p + 2 * b_h * 2000 * p
+    assert (avec.n_transporteurs, avec.cycles_max_d_un_transporteur) == (2, b_h)
     assert avec.dotation_d_un_pnj == 500
 
 
 def test_bornes_avec_trajet_et_minage_arrondi() -> None:
     """Sur la première graine sans colocalisation, C_min compte l'aller-retour ; M arrondi vers le
-    bas (2 000 ÷ 3 = 666)."""
+    bas (2 000 ÷ 3 = 666). C'est la graine 1 dans le monde du lot B, une graine suivante avant."""
     tunables = msgspec.structs.replace(load_tunables(), mining_rate=3)
     graine, etat, limites = next(
         (g, e, b)
         for g in range(1, 200)
-        if (b := bornes(e := generate(g, tunables), 2, tunables)).d_min > 0
+        if (b := bornes(e := generate(g, tunables), 5, tunables)).d_min > 0
     )
-    assert graine > 1
+    assert (graine == 1) if monde_du_lot_b(tunables) else (graine > 1)
     c_min = 2 * limites.d_min * 400 + 666
     assert limites.duree_minimale_d_un_cycle == c_min
     assert limites.cycles_max_par_fenetre == -(-10_000 // c_min) + 1
     variables: Any = tunables
     if hasattr(tunables, "items"):
-        bases = [p for o in variables.items for p in o.base_prices[: len(etat.stations)]]
+        bases = [o.base_prices[s.id - 1] for o in variables.items for s in etat.stations]
         assert limites.p_max == -(-max(bases) * 3 // 2)  # 150 %, arrondi au-dessus
     else:
-        lignes = variables.station_ore_prices[: len(etat.stations)]
+        lignes = [variables.station_ore_prices[s.id - 1] for s in etat.stations]
         assert limites.p_max == max(p for ligne in lignes for p in ligne)
     h = limites.n_transporteurs
     cycles_h = max(limites.cycles_max_par_fenetre, limites.cycles_max_d_un_transporteur)
     par_cycle = 2000 * limites.p_max
     assert limites.emission_max == (
-        (2 - h) * limites.cycles_max_par_fenetre * par_cycle + h * cycles_h * par_cycle
+        (5 - h) * limites.cycles_max_par_fenetre * par_cycle + h * cycles_h * par_cycle
     )
 
 
 def test_un_cycle_dure_au_moins_un_tick() -> None:
-    tunables = msgspec.structs.replace(load_tunables(), mining_rate=5000)
+    """Sur la première graine où une station et un gisement partagent un système (d_min = 0),
+    un minage arrondi à 0 tick donne C_min = 0 : la graine 1 avant le lot B, la graine 5 dans
+    son monde."""
+    chargees = load_tunables()
+    tunables = msgspec.structs.replace(chargees, mining_rate=5000)
+    graine = next(g for g in range(1, 200) if bornes(generate(g, chargees), 1, chargees).d_min == 0)
+    assert graine == (5 if monde_du_lot_b(tunables) else 1)
     with pytest.raises(ValueError, match="au moins un tick"):
-        bornes(generate(1, tunables), 1, tunables)
+        bornes(generate(graine, tunables), 1, tunables)
 
 
 def test_aucun_ecart() -> None:
