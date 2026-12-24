@@ -1,5 +1,5 @@
 """Tests des bornes de l'économie (docs/designs/niveau-2-m1-noyau.md, plan détaillé, point 27 ;
-docs/designs/niveau-2-j1-commerce.md, plan détaillé, point 8 quinquies)."""
+docs/designs/niveau-2-j1-commerce.md, plan détaillé, points 8 quinquies et 8 quindecies)."""
 
 import dataclasses
 import enum
@@ -180,7 +180,7 @@ def test_bornes_avec_trajet_et_minage_arrondi() -> None:
     graine, etat, limites = next(
         (g, e, b)
         for g in range(1, 200)
-        if (b := bornes(e := generate(g, tunables), 2, tunables)).d_min > 0
+        if (b := bornes(e := generate(g, tunables), 5, tunables)).d_min > 0
     )
     assert (graine == 1) if monde_du_lot_b(tunables) else (graine > 1)
     c_min = 2 * limites.d_min * 400 + 666
@@ -188,16 +188,16 @@ def test_bornes_avec_trajet_et_minage_arrondi() -> None:
     assert limites.cycles_max_par_fenetre == -(-10_000 // c_min) + 1
     variables: Any = tunables
     if hasattr(tunables, "items"):
-        bases = [p for o in variables.items for p in o.base_prices[: len(etat.stations)]]
+        bases = [o.base_prices[s.id - 1] for o in variables.items for s in etat.stations]
         assert limites.p_max == -(-max(bases) * 3 // 2)  # 150 %, arrondi au-dessus
     else:
-        lignes = variables.station_ore_prices[: len(etat.stations)]
+        lignes = [variables.station_ore_prices[s.id - 1] for s in etat.stations]
         assert limites.p_max == max(p for ligne in lignes for p in ligne)
     h = limites.n_transporteurs
     cycles_h = max(limites.cycles_max_par_fenetre, limites.cycles_max_d_un_transporteur)
     par_cycle = 2000 * limites.p_max
     assert limites.emission_max == (
-        (2 - h) * limites.cycles_max_par_fenetre * par_cycle + h * cycles_h * par_cycle
+        (5 - h) * limites.cycles_max_par_fenetre * par_cycle + h * cycles_h * par_cycle
     )
 
 
